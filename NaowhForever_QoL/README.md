@@ -132,7 +132,7 @@ NaowhForever_QoL/
     AuctionPrices.lua   Auction Prices (ns.AuctionPrice, ns.AuctionListed, ns.AuctionOtherPrice, ns.AuctionAge, ns.AuctionScanSummary, ns.AuctionScan), from your scans (fast, or page by page), the listings you see (ns.AuctionSeen) or the release's prices, Scan on Opening, Waylaid Crate Prices, Craftsman's Writ Prices, Sold by Vendors
     AuctionSeen.lua     Auction Prices kept as you go: the browse list, an item's listings and your own posts, read as the game sends them
     FoodBar.lua         the Food & Drink Bar (its food and potion lists are Shared/Game/Consumables.lua)
-    SoulShards.lua      the Soul Shards over the number to keep, which Bag Space offers (ns.SoulShards)
+    SoulShards.lua      Soul Shards (QoL): the ones past the number to keep, which Bag Space offers and a small button can delete (ns.SoulShards)
     BagSpace.lua        Bag Space (ns.BagSpaceRescan; ns.BagSpace for its ignore list)
     DestroyCheapest.lua the bags-full offer, the state the scan, the popup and the delete share (ns.DestroyCheapest)
     DestroyCheapestScan.lua which bag and loot items are safe to offer, and what they are worth
@@ -1072,14 +1072,32 @@ NaowhForever_QoL/
   totems sell for nothing and are never offered anyway. Tiif asked for this after nearly
   deleting a Mining Pick. Enchanting materials (trade goods subclass 12: dusts, essences, shards,
   Nexus Crystals, rods and wizard oils) are kept too, after a row filled with nothing else.
-- Bag Space can offer Soul Shards, which it never could: they sell for nothing, and the scan wants a price.
-  Offer Extra Soul Shards (off to start) offers the ones in plain bags past Soul Shards to Keep, counted in
-  the order the scan reads the bags, whatever their price, quality or class, so the Protect and quality
-  settings do not hide them. The Ignore List still does. A Soul Bag is not a plain bag, so what is in it is
-  not scanned, offered or counted, and Warlocks keep their stock there. A stack is offered whole or not at
-  all, and a click on one at a vendor sells nothing, as it cannot be sold. Deleting is the same Ctrl-click
-  as for every item: Bag Space never deletes by itself. The rule is its own file because Bag Space is at
-  Lua 5.1's limit of 200 locals, and Destroy Cheapest can ask the same question.
+- Soul Shards (a card on Bags & Junk, off to start) keeps your Soul Shards to a number, and is its own feature, not a
+  part of Bag Space: Soul Shards to Keep (10 to start, 0 to 40) is the number, and the shards past it are the extra.
+  The shards in a Soul Bag count first (a Soul Bag is not a plain bag, so it is read for its shards but never offered
+  from or touched), then the plain bags in order, so with the pouch full everything that lands after it is over.
+- Bag Space offers the extra shards when Soul Shards is on, which it never could: they sell for nothing, and the scan
+  wants a price. They are offered whatever their price, quality or class, so its Protect and quality settings do not
+  hide them; its Ignore List still does. A stack is offered whole or not at all, and a click on one at a vendor sells
+  nothing, as it cannot be sold. A Soul Shard is Common quality with no sell price (Miscellaneous, a reagent), so a
+  Ctrl-click in Bag Space deletes it at once. The rule is its own file because Bag Space is at Lua 5.1's limit of 200
+  locals, and Destroy Cheapest can ask the same question.
+- There is no delete by itself, on purpose. The game lets an addon delete an item only inside a real click on the
+  item, one item for each, so the delete is Bag Space's Ctrl-click. Other shard addons get a delete by hooking any
+  key press or click in the world and deleting inside it; that hijacks input the player did not give for it, so it
+  is not done here. A first try with a timer was refused by the game outright (the shard stayed on the cursor).
+- The Soul Shards Button (off to start) is the other way to delete: a small bar made with `ItemBar.Frame`, so it has a
+  mover in the HUD Editor and is placed with `ItemBar.Put`, low on the screen to start. It shows the shard icon and how
+  many shards can go (`Past`): the plain-bag shards past the number, the Soul Bags counted first, so twelve in a Soul
+  Bag with ten to keep and two in the plain bags is two, not four. It is hidden until one is past the number, unless
+  Only When Past the Number is off, and always shown while the HUD Editor is open. A left click deletes the last one
+  past the number (`LastExtra`): the slot is read at the click, the shard put on the cursor and `DeleteCursorItem`
+  called in that same click, as Bag Space's Ctrl-click does, so the game sees a real click. It says why when it does
+  nothing (combat, something on the cursor, a vendor, bank, mail or trade window open, Soul Shard on Bag Space's Ignore
+  List, none past the number), and if the game keeps the shard on the cursor or opens a confirmation it closes the
+  dialog, puts the shard back and says which of the two it was. Its events (`BAG_UPDATE_DELAYED`,
+  `PLAYER_ENTERING_WORLD`) are registered only while it is on, and a changed Soul Shards setting asks Bag Space to
+  scan again only for the switch, the module and the number, not for the button's own settings or its place.
 - An item's worth is its vendor price, or its auction price when higher (the last Scan Prices,
   else TradeSkillMaster), so an item worth listing sorts behind ones only a vendor wants.
   Anything an unfinished quest in your log still asks for goes last, matched by item name from

@@ -1116,11 +1116,6 @@ Settings.Page("QoL/Loot & Items", S):Card({
         { key = "bagSpaceProtect", label = "Protect Needed Items", toggle = true,
           help = "Never offers reagents, ammo, quest items, keys, profession tools, enchanting materials, items in an "
               .. "equipment set or items on your BiS list." },
-        { key = "bagSpaceShards", label = "Offer Extra Soul Shards", toggle = true,
-          help = "Offers Soul Shards in your bags past the number to keep; Soul Bags are never touched." },
-        { key = "bagSpaceShardKeep", label = "Soul Shards to Keep", slider = ns.SoulShards.KEEP_RANGE,
-          needs = "bagSpaceShards",
-          help = "How many Soul Shards stay in your bags, counted in bag order." },
         { label = "Ignore List", button = ShowIgnoreList, buttonText = "Ignore List", always = true,
           help = "Items Bag Space never offers. Search for one, drag one in, or middle-click an icon "
               .. "on the row." },
