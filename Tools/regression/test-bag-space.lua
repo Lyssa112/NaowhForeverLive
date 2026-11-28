@@ -23,6 +23,7 @@ local ITEMS = {
     [9] = { "Tough Jerky", 1, 5, 20, 1, 0 },           -- food ten or more levels below: old
     [10] = { "Linen Cloth", 1, 0, 20, 13, 7 },
     [11] = { "Green Belt", 2, 0, 1, 50, 4 },
+    [6265] = { "Soul Shard", 4, 0, 1, 0, 5 },        -- no price, epic, a reagent: offered only past the number to keep
     [2901] = { "Mining Pick", 1, 0, 1, 2, 2, 14 },     -- profession tool: protected
     [6256] = { "Fishing Pole", 1, 0, 1, 5, 2, 20 },    -- fishing pole: protected
     [10940] = { "Strange Dust", 1, 0, 20, 8, 7, 12 },  -- enchanting material: protected
@@ -43,6 +44,7 @@ local function Fixture(opts)
         bagSpaceStack = true, bagSpaceOldFirst = false, bagSpacePrices = true,
         bagSpaceTipVendor = true, bagSpaceTipAuction = true, bagSpaceTipDelete = true, bagSpaceTipIgnore = true,
         bagSpaceBackground = "card", bagSpaceFont = "", bagSpaceFontSize = 12, bagSpaceOutline = "", bagCleanupMaxValue = 0,
+        bagSpaceShards = false, bagSpaceShardKeep = 10,
     }
     local db, printed, buttons = {}, {}, {}
     local made = 0                         -- frames made, all told
@@ -196,7 +198,7 @@ local function Fixture(opts)
             GetContainerNumFreeSlots = function(bag)
                 local n = 0
                 for slot = 1, bags[bag].size do if not bags[bag][slot] then n = n + 1 end end
-                return n, 0
+                return n, bags[bag].family or 0
             end,
             GetContainerItemInfo = Info,
             GetContainerItemID = function(bag, slot) local it = Item(bag, slot); return it and it.id end,
@@ -272,6 +274,9 @@ local function Fixture(opts)
         setfenv(settingsFile, env)
         settingsFile()
     end
+    local shards = assert(loadfile("NaowhForever_QoL/Loot/SoulShards.lua"))
+    setfenv(shards, env)
+    shards()
     local chunk = assert(loadstring(source)); setfenv(chunk, env)
     chunk()
     if opts.studio then cards = ns.Shared.Settings.pages["QoL/Loot & Items"].cards end
@@ -1012,6 +1017,100 @@ do
     collectgarbage("restart")
     Check("no garbage per quest log update", grown / REBUILDS < 0.05, true)
     Check("quest needs still read after the rebuilds", t.Button(1).quest.shown, true)
+end
+
+-- Soul Shards: off to start. On, the ones in the plain bags past the number to keep are offered, whatever they sell
+-- for, their quality or class, and the Protect setting; a Soul Bag is never read or counted; the Ignore List hides them.
+do
+    local function Shards(count, ...)
+        local items = {}
+        for i = 1, count do items[i] = { 6265, 1 } end
+        for _, extra in ipairs({ ... }) do items[#items + 1] = extra end
+        return items
+    end
+    local function Hand(settings, bags)
+        return Fixture({ settings = settings, bags = bags })
+    end
+
+    local t = Hand({ bagSpaceShardKeep = 0 }, { [0] = Bag(16, Shards(5, { 1, 3 })) })
+    Check("shards: with the switch off none are offered, whatever the number", t.Row(), "Small Egg")
+    local defaults = assert(io.open("Core/Settings.lua", "rb"))
+    local defaultText = defaults:read("*a")
+    defaults:close()
+    Check("shards: off to start, with 10 to keep", defaultText:find("bagSpaceShards = false, bagSpaceShardKeep = 10", 1, true) ~= nil, true)
+
+    t = Hand({ bagSpaceShards = true, bagSpaceShardKeep = 3 }, { [0] = Bag(16, Shards(5, { 1, 3 })) })
+    Check("shards: the ones past the number to keep, before everything that sells for something",
+        t.Row(), "Soul Shard, Soul Shard, Small Egg")
+    Check("shards: the last ones in bag order, the first stay", t.Button(1).pick.slot, 4)
+    t.Fire("BAG_UPDATE_DELAYED")
+    Check("shards: the same again after another scan, which counts from the start", t.Row() .. " " .. t.Button(1).pick.slot,
+        "Soul Shard, Soul Shard, Small Egg 4")
+    Check("shards: and the next one", t.Button(2).pick.slot, 5)
+    Check("shards: priced at nothing", t.Button(1).pick.value, 0)
+    Check("shards: none are offered while they are all kept", Hand({ bagSpaceShards = true, bagSpaceShardKeep = 5 },
+        { [0] = Bag(16, Shards(5, { 1, 3 })) }).Row(), "Small Egg")
+    Check("shards: and keeping none offers them all, as many as the row shows",
+        Hand({ bagSpaceShards = true, bagSpaceShardKeep = 0 }, { [0] = Bag(16, Shards(5, { 1, 3 })) }).Row(),
+        "Soul Shard, Soul Shard, Soul Shard, Soul Shard")
+
+    local soul = Bag(8, Shards(6))
+    soul.family = 4
+    t = Hand({ bagSpaceShards = true, bagSpaceShardKeep = 0 }, { [0] = Bag(16, Shards(2, { 1, 3 })), [1] = soul })
+    Check("shards: a Soul Bag is never read, so its shards are not offered", t.Row(), "Soul Shard, Soul Shard, Small Egg")
+    soul = Bag(8, Shards(6))
+    soul.family = 4
+    t = Hand({ bagSpaceShards = true, bagSpaceShardKeep = 2 }, { [0] = Bag(16, Shards(3)), [1] = soul })
+    Check("shards: nor counted: the plain bags keep their own number", t.Row(), "Soul Shard")
+
+    t = Hand({ bagSpaceShards = true, bagSpaceShardKeep = 0 }, { [0] = Bag(16, Shards(1, { 5, 10 }, { 6, 1 }, { 2901, 1 })) })
+    Check("shards: only shards are swept in: reagents, quest items and tools stay as they were", t.Row(), "Soul Shard")
+
+    t = Hand({ bagSpaceShards = true, bagSpaceShardKeep = 2 }, { [0] = Bag(16, { { 6265, 3 }, { 6265, 2 } }) })
+    Check("shards: a stack is offered whole or not at all", t.Row() .. " " .. t.Button(1).pick.count, "Soul Shard 2")
+
+    t = Hand({ bagSpaceShards = true, bagSpaceShardKeep = 0, bagSpaceProtect = false, bagSpaceMaxQuality = 0 },
+        { [0] = Bag(16, Shards(1, { 1, 3 })) })
+    Check("shards: whatever Protect and the highest quality say", t.Row(), "Soul Shard")
+
+    t = Hand({ bagSpaceShards = true, bagSpaceShardKeep = 0 }, { [0] = Bag(16, Shards(2, { 1, 3 })) })
+    t.Click(1, "MiddleButton")
+    t.Fire("BAG_UPDATE_DELAYED")
+    Check("shards: the Ignore List hides them, all of them", t.Row(), "Small Egg")
+    Check("shards: and none is deleted by it", t.Count(6265), 2)
+
+    t = Hand({ bagSpaceShards = true, bagSpaceShardKeep = 1 }, { [0] = Bag(16, Shards(3)) })
+    t.Click(1, "LeftButton", true)
+    Check("shards: Ctrl-click picks the shard up as any epic, to be deleted by the game's own question",
+        select(2, t.env.GetCursorInfo()), 6265)
+    Check("shards: one is taken out of the bag", t.Count(6265), 2)
+
+    t = Hand({ bagSpaceShards = true, bagSpaceShardKeep = 0 }, { [0] = Bag(16, Shards(1, { 1, 3 })) })
+    t.Fire("MERCHANT_SHOW")
+    t.Click(1)
+    Check("shards: a click at a vendor sells nothing, as it cannot be sold", t.Count(6265), 1)
+    local function Lines(cell)
+        cell.OnEnter(cell)
+        local out = {}
+        for _, line in ipairs(t.tipLines) do out[#out + 1] = tostring(line.text) end
+        return table.concat(out, "|")
+    end
+    Check("shards: nor does its tooltip say it sells", Lines(t.Button(1)):find("  sell", 1, true), nil)
+    Check("shards: while another item's does", Lines(t.Button(2)):find("  sell", 1, true) ~= nil, true)
+    t.Click(2)
+    Check("shards: and that one is sold as before", t.Count(1), 0)
+
+    local rows = {}
+    local studio = Fixture({ studio = true, bags = { [0] = Bag(16, { { 1, 3 } }) } })
+    for _, r in ipairs(studio.cards.bagSpace.rows) do
+        if r.key then rows[r.key] = r end
+    end
+    local on, keepRow = rows.bagSpaceShards, rows.bagSpaceShardKeep
+    Check("shards: a switch in the card, then its number", on and on.toggle == true and on.label == "Offer Extra Soul Shards"
+        and keepRow and keepRow.label == "Soul Shards to Keep" and keepRow.needs == "bagSpaceShards", true)
+    Check("shards: the number runs from 0 to 40 in ones", keepRow.slider[1] .. keepRow.slider[2] .. keepRow.slider[3], "0401")
+    Check("shards: their help is one short sentence each", on.help and #on.help < 100 and not on.help:find("%. %u")
+        and keepRow.help and #keepRow.help < 100 and not keepRow.help:find("%. %u"), true)
 end
 
 -- Shift-click links through ChatFrameUtil: ChatEdit_InsertLink is a deprecated shim Forever

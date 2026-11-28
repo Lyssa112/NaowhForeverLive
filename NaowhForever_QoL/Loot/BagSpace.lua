@@ -319,7 +319,8 @@ local function ScanSlot(n, bag, slot)
     NotePartial(bag, slot, info.itemID, info.stackCount or 1, maxStack)
     local scrap = scanScrap ~= nil and vendor > 0 and scanScrap(info.itemID)
     if scrap then scrapSlots = scrapSlots + 1 end
-    if vendor > 0 and quality <= scanMaxQuality and not Protected(info.itemID, classID, subclassID) then
+    local extraShard = ns.SoulShards.Over(info.itemID, info.stackCount or 1) and not scanIgnored[info.itemID]
+    if extraShard or (vendor > 0 and quality <= scanMaxQuality and not Protected(info.itemID, classID, subclassID)) then
         n = Offer(n, bag, slot, info, quality, classID, name, minLevel, vendor)
     end
     return n
@@ -333,6 +334,7 @@ local function StartScan()
     if setsDirty then RebuildSets() end
     if questDirty then RebuildQuestNeeds() end
     scanIgnored, scanProtect = Ignored(), S.Get("bagSpaceProtect")
+    ns.SoulShards.Begin()
     scanAuction, scanMaxQuality = S.Get("bagSpaceAuction"), S.Get("bagSpaceMaxQuality")
     scanMaxValue = S.Get("bagCleanupMaxValue")
     local scrapper = ns.ScrapMarker
@@ -366,7 +368,7 @@ end
 
 local function Snapshot(e)
     return { bag = e.bag, slot = e.slot, itemID = e.itemID, link = e.link, count = e.count, value = e.value,
-        quest = e.quest, quality = e.quality }
+        quest = e.quest, quality = e.quality, vendor = e.vendor }
 end
 
 local function Label(p)
@@ -428,7 +430,7 @@ local function Delete(p)
 end
 
 local function Sell(p)
-    if InCombatLockdown() or not StillThere(p) then return end
+    if InCombatLockdown() or p.vendor <= 0 or not StillThere(p) then return end
     C_Container.UseContainerItem(p.bag, p.slot)
 end
 
@@ -541,7 +543,9 @@ local function AddHints(e, deleteHint, ignoreHint)
         else
             GameTooltip:AddLine(ns.Color("accent", "Ctrl-click") .. ns.L("  delete now"), 1, 1, 1)
         end
-        if atMerchant then GameTooltip:AddLine(ns.Color("accent", ns.L("Click")) .. ns.L("  sell"), 1, 1, 1) end
+        if atMerchant and e.vendor > 0 then
+            GameTooltip:AddLine(ns.Color("accent", ns.L("Click")) .. ns.L("  sell"), 1, 1, 1)
+        end
     end
     if ignoreHint then GameTooltip:AddLine(ns.Color("accent", ns.L("Middle-click")) .. ns.L("  ignore this item"), 1, 1, 1) end
 end
@@ -1112,6 +1116,11 @@ Settings.Page("QoL/Loot & Items", S):Card({
         { key = "bagSpaceProtect", label = "Protect Needed Items", toggle = true,
           help = "Never offers reagents, ammo, quest items, keys, profession tools, enchanting materials, items in an "
               .. "equipment set or items on your BiS list." },
+        { key = "bagSpaceShards", label = "Offer Extra Soul Shards", toggle = true,
+          help = "Offers Soul Shards in your bags past the number to keep; Soul Bags are never touched." },
+        { key = "bagSpaceShardKeep", label = "Soul Shards to Keep", slider = ns.SoulShards.KEEP_RANGE,
+          needs = "bagSpaceShards",
+          help = "How many Soul Shards stay in your bags, counted in bag order." },
         { label = "Ignore List", button = ShowIgnoreList, buttonText = "Ignore List", always = true,
           help = "Items Bag Space never offers. Search for one, drag one in, or middle-click an icon "
               .. "on the row." },

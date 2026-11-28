@@ -182,6 +182,7 @@ local S = UI.ModuleSettings("qol", {
     bagSpacePrices = true, bagSpaceBackground = "card",
     bagSpaceShowFilled = false, bagSpaceFreeRight = false, bagSpaceBigCheapest = false,
     bagSpaceFont = "", bagSpaceFontSize = 12, bagSpaceOutline = "", bagCleanupMaxValue = 0,
+    bagSpaceShards = false, bagSpaceShardKeep = 10,
     scrapMarker = F.scrapMarker, scrapMarkerVendor = "sell", scrapMarkerScope = "account", scrapMarkerShow = true,
     scrapMarkerModifier = "alt", scrapMarkerProtect = true, scrapMarkerSave = false,
     bankMarker = F.bankMarker, bankMarkerMode = "ask", bankMarkerScope = "account", bankMarkerSave = false,

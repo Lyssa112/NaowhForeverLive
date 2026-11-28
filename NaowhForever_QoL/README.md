@@ -132,6 +132,7 @@ NaowhForever_QoL/
     AuctionPrices.lua   Auction Prices (ns.AuctionPrice, ns.AuctionListed, ns.AuctionOtherPrice, ns.AuctionAge, ns.AuctionScanSummary, ns.AuctionScan), from your scans (fast, or page by page), the listings you see (ns.AuctionSeen) or the release's prices, Scan on Opening, Waylaid Crate Prices, Craftsman's Writ Prices, Sold by Vendors
     AuctionSeen.lua     Auction Prices kept as you go: the browse list, an item's listings and your own posts, read as the game sends them
     FoodBar.lua         the Food & Drink Bar (its food and potion lists are Shared/Game/Consumables.lua)
+    SoulShards.lua      the Soul Shards over the number to keep, which Bag Space offers (ns.SoulShards)
     BagSpace.lua        Bag Space (ns.BagSpaceRescan; ns.BagSpace for its ignore list)
     DestroyCheapest.lua the bags-full offer, the state the scan, the popup and the delete share (ns.DestroyCheapest)
     DestroyCheapestScan.lua which bag and loot items are safe to offer, and what they are worth
@@ -1071,6 +1072,14 @@ NaowhForever_QoL/
   totems sell for nothing and are never offered anyway. Tiif asked for this after nearly
   deleting a Mining Pick. Enchanting materials (trade goods subclass 12: dusts, essences, shards,
   Nexus Crystals, rods and wizard oils) are kept too, after a row filled with nothing else.
+- Bag Space can offer Soul Shards, which it never could: they sell for nothing, and the scan wants a price.
+  Offer Extra Soul Shards (off to start) offers the ones in plain bags past Soul Shards to Keep, counted in
+  the order the scan reads the bags, whatever their price, quality or class, so the Protect and quality
+  settings do not hide them. The Ignore List still does. A Soul Bag is not a plain bag, so what is in it is
+  not scanned, offered or counted, and Warlocks keep their stock there. A stack is offered whole or not at
+  all, and a click on one at a vendor sells nothing, as it cannot be sold. Deleting is the same Ctrl-click
+  as for every item: Bag Space never deletes by itself. The rule is its own file because Bag Space is at
+  Lua 5.1's limit of 200 locals, and Destroy Cheapest can ask the same question.
 - An item's worth is its vendor price, or its auction price when higher (the last Scan Prices,
   else TradeSkillMaster), so an item worth listing sorts behind ones only a vendor wants.
   Anything an unfinished quest in your log still asks for goes last, matched by item name from
