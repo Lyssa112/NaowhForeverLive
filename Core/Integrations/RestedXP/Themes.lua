@@ -3,6 +3,7 @@ local ns = _G.NaowhForever
 local F = ns.FEATURES.account
 
 local RXP_ADDON = "RXPGuides"
+local QOL_ADDON = "NaowhForever_QoL"
 local NAME_PREFIX = "NaowhForever:"
 local AUTHOR = "Naowh Forever"
 local DEFAULT_KEY, DEFAULT_NAME = "default", "Naowh"
@@ -156,23 +157,30 @@ function ns.RXPFlightTimers()
     return Dig(_G.RXP, "settings", "profile", "showFlightTimers") ~= false
 end
 
-function ns.SetRXPFlightTimers(on)
-    local rxp = _G.RXP
-    local profile = Dig(rxp, "settings", "profile")
-    if type(profile) ~= "table" then return end
-    profile.showFlightTimers = on == true
-    local name = on and "ShowTimers" or "HideTimers"
-    if Has(rxp, name) then Run(name, rxp[name]) end
-end
-
 local function FlightDone()
     local account = ns.AccountSettings()
     if type(account.rxpFlightOff) ~= "table" then account.rxpFlightOff = {} end
     return account.rxpFlightOff
 end
 
+local function NaowhFlightTimerOn()
+    local qol = ns.QoLSettings
+    return C_AddOns.IsAddOnLoaded(QOL_ADDON) and qol.Get("enabled") == true and qol.Get("flightTimer") == true
+end
+
+function ns.SetRXPFlightTimers(on)
+    local rxp = _G.RXP
+    local profile = Dig(rxp, "settings", "profile")
+    if type(profile) ~= "table" then return end
+    profile.showFlightTimers = on == true
+    local guid = UnitGUID("player")
+    if type(guid) == "string" then FlightDone()[guid] = true end
+    local name = on and "ShowTimers" or "HideTimers"
+    if Has(rxp, name) then Run(name, rxp[name]) end
+end
+
 function ns.RXPFlightTimersDefault()
-    if not ns.RXPWindowEnabled() or not ns.RXPFlightTimersAvailable() then return end
+    if not (ns.RXPWindowEnabled() and ns.RXPFlightTimersAvailable() and NaowhFlightTimerOn()) then return end
     local guid = UnitGUID("player")
     if type(guid) ~= "string" then return end
     local done = FlightDone()

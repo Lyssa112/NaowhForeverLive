@@ -55,6 +55,7 @@ local function RealCore(account, rxp, up)
     env._G = env
     env.RXP = up
     env.InCombatLockdown = function() return false end
+    env.UnitGUID = function() return "Player-1" end
     setmetatable(env, { __index = _G })
     local core = assert(loadstring(coreSource, "Core"))
     setfenv(core, env)
@@ -981,7 +982,7 @@ do
         function rxp.HideTimers() rxp.calls[#rxp.calls + 1] = "hide" end
         return rxp
     end
-    local TIP = "RestedXP's flight timer bar and map tooltip time, off to start as the Naowh Flight Timer shows them."
+    local TIP = "RestedXP's flight timer bar and map tooltip time, off to start when the Naowh Flight Timer shows them."
     local profile = {}
     local up = Rxp(profile, {})
     local page = Page({ rxpWindow = true }, true, up)

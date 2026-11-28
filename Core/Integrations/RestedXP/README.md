@@ -417,12 +417,13 @@ Core/Integrations/RestedXP/
   draws while the player flies are shown or hidden at once (`ShowTimers`, `HideTimers`), so the two places are one
   setting and nothing is kept by Naowh. The row is there only when RestedXP has the flight times it needs
   (`RXP.FPDB`), as its panel hides the option without them. An unset value reads as on, RestedXP's default.
-- RestedXP's flight timer is turned off once for each character, at login, while the window is on and RestedXP has
-  its flight times (`RXPFlightTimersDefault`, kept by GUID in `rxpFlightOff`): the Naowh Flight Timer (QoL, Travel)
+- RestedXP's flight timer is turned off once for each character, at login, while the window is on, RestedXP has
+  its flight times and the Naowh Flight Timer is on with the QoL addon loaded (`RXPFlightTimersDefault`, kept by GUID
+  in `rxpFlightOff`, which the switch sets too): the Naowh Flight Timer (QoL, Travel)
   draws the same bar and the same time on the flight map, so the two would show twice. Only the option is written,
   and no bar is touched, as none can be running at login. What the player sets after, here or in RestedXP's own
   settings, is theirs and is not written again. Nothing is written while the window is off: RestedXP's own window
-  stays as RestedXP has it. It does not look whether the Naowh Flight Timer is on.
+  stays as RestedXP has it, and so does a player's without the Naowh Flight Timer, so they keep one.
 - The two placeholders RestedXP shows on its target buttons until a unit has a portrait are not in
   `RXP.icons` either (file IDs, not escapes): the Naowh window takes them (see the Active Targets bullet) and
   `RXPIconTexture(glyph)` gives it a glyph's file in the style picked, or nothing without one.

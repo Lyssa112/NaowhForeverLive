@@ -524,7 +524,7 @@ end
 local function FlightTimerRow()
     if not ns.RXPFlightTimersAvailable() then return Empty() end
     return { type = "toggle", text = "Show Flight Timers",
-        tooltip = "RestedXP's flight timer bar and map tooltip time, off to start as the Naowh Flight Timer shows them.",
+        tooltip = "RestedXP's flight timer bar and map tooltip time, off to start when the Naowh Flight Timer shows them.",
         getValue = ns.RXPFlightTimers,
         setValue = function(v) ns.SetRXPFlightTimers(v) end }
 end
