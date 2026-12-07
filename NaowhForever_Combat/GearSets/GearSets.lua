@@ -10,7 +10,7 @@ local FORM_SPELL = 4
 local RETURN, BEFORE, PUT_ON = "gearReturn", "gearBefore", "gearReturnFrom"
 local SET_EQUIPPED = 4
 local LAND_TIME = 1
-local SETTLE_TIME = 3
+local SETTLE_TIME = 10
 local QUICK_TRIES = 3
 local RETRY_TIME = 20
 local NONE = {}
@@ -187,11 +187,12 @@ local function StillOn(setID, target)
     if Gone(setID) then return false end
     local ids, ignored = C_EquipmentSet.GetItemIDs(setID), C_EquipmentSet.GetIgnoredSlots(setID)
     local back = type(target) == "number" and C_EquipmentSet.GetItemIDs(target)
+    local keep = back and C_EquipmentSet.GetIgnoredSlots(target)
     for slot, id in pairs(ids) do
         if id > 0 and not ignored[slot] and GetInventoryItemID("player", slot) == id then
             local goes
             if back then
-                goes = back[slot]
+                goes = not keep[slot] and back[slot] or id
             elseif target[slot] then
                 goes = C_Item.GetItemInfoInstant(target[slot])
             end
@@ -199,6 +200,15 @@ local function StillOn(setID, target)
         end
     end
     return false
+end
+
+local function SayMissing(setID)
+    local ignored = C_EquipmentSet.GetIgnoredSlots(setID)
+    for slot, id in pairs(C_EquipmentSet.GetItemIDs(setID)) do
+        if id > 0 and not ignored[slot] and GetInventoryItemID("player", slot) ~= id and C_Item.GetItemCount(id) == 0 then
+            ns.Print(TEXT_MISSING:format(select(2, C_Item.GetItemInfo(id)) or id))
+        end
+    end
 end
 
 local function AutoGearOn(target)
@@ -241,6 +251,7 @@ local function GoBack()
         if on or not (sentAt or Landed(target)) then
             if not sentAt or now - sentAt >= (tries < QUICK_TRIES and LAND_TIME or RETRY_TIME) then
                 Send(target, tries > 0)
+                if tries == 0 and type(target) == "number" then SayMissing(target) end
                 sentAt, tries = now, tries + 1
             end
         elseif seen or sentAt and Landed(target) or now - leftAt >= SETTLE_TIME then
@@ -380,7 +391,7 @@ function G.EquipPending()
     Equip(target, true)
     if pending then return end
     local saved, key = Store(RETURN)
-    if saved[key] == target then saved[key] = nil end
+    if saved[key] == target then Forget() end
 end
 
 local function PutOn(want)
@@ -391,8 +402,10 @@ local function PutOn(want)
     if not autoSet and not owed and EquippedSet() ~= want then
         saved[key] = Wearing()
     end
-    putOn[putOnKey] = putOn[putOnKey] or {}
-    putOn[putOnKey][want] = true
+    if saved[key] then
+        putOn[putOnKey] = putOn[putOnKey] or {}
+        putOn[putOnKey][want] = true
+    end
     autoSet = want
     Equip(want, true)
 end
@@ -404,9 +417,12 @@ function G.AutoSwap()
         if want then
             PutOn(want)
         else
+            if sent == autoSet and landTimer then
+                landTimer:Cancel()
+                sent = nil
+            end
             autoSet = nil
             Restart()
-            if landTimer then landTimer:Cancel() end
         end
     end
     GoBack()

@@ -59,8 +59,13 @@ NaowhForever_Combat/GearSets/
   should hold something else. Nothing is sent in combat, while dead, during a cast or channel, or with
   something on the cursor. A refused swap is asked again a second later, three times, then every 20
   seconds (`RETRY_TIME`), and is never given up: one dropped record left the mount set on for good,
-  since every later ride found it already worn.
-- A dismount before the mount set is on sends nothing and waits `SETTLE_TIME` for it, then takes it off.
+  since every later ride found it already worn. An item to go back that is not in your bags is named once,
+  for a gear set as for the items themselves, and put back when it is. A slot the set to go back to ignores
+  is never changed by its swap, so it does not count.
+- A dismount before the mount set is on sends nothing and waits `SETTLE_TIME` (10 seconds, for a slow
+  server) for it, then takes it off. Leaving an automatic set cancels only its own refused-swap check,
+  so a set picked by hand just before keeps its own. Only automatic sets that saved something to go back
+  to are kept in `gearReturnFrom`.
   Once those sets' items are gone, by the swap or by your hand, the record is dropped and nothing is sent
   over what you chose. Putting a set on or taking one off by hand drops it too.
 - Riding a flight path is not mounted for Wear While Mounted (`UnitOnTaxi`).
