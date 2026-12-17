@@ -818,19 +818,19 @@ do
         return s, calls, y, function() return refreshed end
     end
 
-    local s, calls, y = Section({ db = Database(), exists = false })
+    local _, calls, y = Section({ db = Database(), exists = false })
     Check(#calls == 0 and y == 0, "no EllesmereUI: the fold is not there")
 
-    s, calls = Section({ db = Database(), standalone = true })
+    _, calls = Section({ db = Database(), standalone = true })
     Check(#calls == 2 and calls[1][1] == "header" and calls[2][1] == "note", "the standalone: a note in place of the fold")
 
-    s, calls = Section({ db = Database() })
+    _, calls = Section({ db = Database() })
     Check(#calls == 2 and calls[1][1] == "fold" and calls[2][1] == "end", "off: the title with its switch, and no rows")
     local cfg = calls[1][3]
     Check(cfg.rows == false and cfg.get() == false and cfg.tooltip ~= nil, "the switch reads the feature")
 
-    local refreshed
-    s, calls, y, refreshed = Section({ db = Database(), account = { euiPalette = true } })
+    local s, refreshed
+    s, calls, _, refreshed = Section({ db = Database(), account = { euiPalette = true } })
     Check(#calls == 6 and calls[2][1] == "row" and calls[3][1] == "note" and calls[4][1] == "row" and calls[5][1] == "row"
         and calls[6][1] == "end", "on: the palette row, a line about the choice, the gradient toggle and two buttons")
     Check(calls[3][2] == s.E.ScopeText() and calls[3][2]:find("every part", 1, true) ~= nil, "the line says what everything colors")
