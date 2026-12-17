@@ -235,9 +235,9 @@ do
                 key .. " the tints are the backgrounds 0.3 of the way to the accent")
         end
         for i = 1, 3 do
-            local under = colors.windowBg[i] * 0.9 + 0.1 * ({ 0.69, 0.53, 0.34 })[i]
-            Check(colors.windowBg[i] == 0 and under >= colors.bg[i] - 1e-9 or math.abs(under - colors.bg[i]) <= 1 / 255,
-                key .. " the page art at 10% lifts the window color back to the background")
+            local cancelled = math.max(0, (colors.bg[i] - 0.1 * ({ 0.69, 0.53, 0.34 })[i]) / 0.9)
+            Check(math.abs(colors.windowBg[i] - (colors.bg[i] + (cancelled - colors.bg[i]) * 0.5)) <= 1 / 255 + 1e-9,
+                key .. " the window color is halfway from the background to the one that cancels the page art")
         end
         for _, role in ipairs({ "accent", "accentDeep", "fill", "power", "alt", "res2", "swing1", "swing2", "swing3", "swing4" }) do
             Check(Contrast(colors[role], colors.bg) >= 4.5, key .. " " .. role .. " reads on its background")
@@ -260,17 +260,17 @@ do
             fill = "#1D9DEE", power = "#F3485B", alt = "#30F27C", castbar = "#30F2CC", absorb = "#C5C8CD", glow = "#0091ED",
             border = "#373B40", bgDeep = "#191B1D", healthAlt = "#1D9DEE", res2 = "#6783F5", swing1 = "#9970F6",
             swing2 = "#DE3DF2", swing3 = "#51F23D", swing4 = "#F23DAC", slotLit = "#DBEBFF",
-            bgTint = "#15425F", bgDeepTint = "#123E5B", windowBg = "#0E151C" },
+            bgTint = "#15425F", bgDeepTint = "#123E5B", windowBg = "#161A1F" },
         midnight = { accent = "#5B8CFF", accentDeep = "#6888D5", text = "#EEF2FF", bg = "#151C30", slot = "#2A3550",
             fill = "#6D98FF", power = "#F27656", alt = "#56F2C4", castbar = "#56E0F2", absorb = "#C4CDE3", glow = "#5B8CFF",
             border = "#2A3550", bgDeep = "#0B1020", healthAlt = "#6D98FF", res2 = "#8273F4", swing1 = "#BB61F3",
             swing2 = "#F256D3", swing3 = "#56F276", swing4 = "#F25685", slotLit = "#86A9FF",
-            bgTint = "#2A3E6E", bgDeepTint = "#233563", windowBg = "#04102C" },
+            bgTint = "#2A3E6E", bgDeepTint = "#233563", windowBg = "#0C162E" },
         forever = { accent = "#FFD100", accentDeep = "#CCA700", text = "#E8DAB4", bg = "#1B1916", slot = "#6E5126",
             fill = "#FCD216", power = "#3DB8F2", alt = "#F33D5E", castbar = "#F25E30", absorb = "#C1B497", glow = "#FFD100",
             border = "#6E5126", bgDeep = "#11100E", healthAlt = "#FCD216", res2 = "#C7F23D", swing1 = "#6CF23D",
             swing2 = "#3DF277", swing3 = "#F23DB8", swing4 = "#3DF2D1", slotLit = "#FFBC58",
-            bgTint = "#5F500F", bgDeepTint = "#584A0A", windowBg = "#0A0D0F" },
+            bgTint = "#5F500F", bgDeepTint = "#584A0A", windowBg = "#131312" },
     }
     for key, roles in pairs(want) do
         local got = Hexes(key)

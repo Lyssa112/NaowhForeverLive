@@ -28,10 +28,13 @@ highlights, buttons and icons.
 "Richer Window Color" (off to start; `/nf palette windows on|off`) paints the game windows (`account.blizzWindowModernDefault`)
 the role `windowBg` in place of `bg`. EllesmereUI leaves the Spellbook's parchment page art (`BookBGLeft`, `BookBGRight`) at 10%
 over the window color (`EllesmereUIBlizzardSkin_WindowPacks.lua`), which adds about (18, 14, 9) to whatever is under it and
-turns a dark plum grey-brown. `windowBg` is `bg` less that share, `(bg - 0.1 * page art) / 0.9` per channel and at least 0
-(`UnderPageArt` in `Palettes.lua`), so the Spellbook shows `bg`; windows without that art come out a little darker. The parchment
-color `PAGE_ART_COLOR` is fitted from two screenshots of the Spellbook on different window colors, so it is good to a few
-points of 255. The line is `E.RICH_WINDOWS`, written only while the box is on; it stays in the windows-only scope.
+turns a dark plum grey-brown. Taking all of it out, `(bg - 0.1 * page art) / 0.9` per channel and at least 0 (`UnderPageArt` in
+`Palettes.lua`), makes the Spellbook show `bg` but is too dark for the NPC dialog, which has a Blizzard picture at 50% over the
+whole window, and for windows with no art. `windowBg` is therefore halfway between `bg` and that (`WINDOW_CANCEL_SHARE`):
+every window has one color, as EllesmereUI has no setting per window. On Rose Noir that is (31, 11, 26); the Spellbook comes out
+near (46, 24, 32) and the NPC dialog near (30, 17, 21), measured on the full version and worked out for this one. The parchment
+color `PAGE_ART_COLOR` is fitted from two screenshots of the Spellbook on different window colors, so it is good to a few points
+of 255. The line is `E.RICH_WINDOWS`, written only while the box is on; it stays in the windows-only scope.
 
 Saved in the account store, `ns.AccountSettings()`: `euiPalette` (the switch) and `euiPaletteState`,
 `{ palette = <key>, scope = <key>, gradient = <true or nil>, richWindows = <true or nil>, shared = { applied, backup, switched }, profiles = { [EllesmereUI profile] = { applied,

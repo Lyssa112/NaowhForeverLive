@@ -34,7 +34,7 @@ local BAR_SAT_MIN, BAR_SAT_MAX = 0.3, 0.75
 local CAST_HUE, CAST_SAT_MIN, CAST_SAT_MAX = -35, 0.35, 0.8
 local CAST_SAME_HUE, CAST_MIN_SATURATION = 25, 0.15
 local GRADIENT_TINT = 0.3
-local PAGE_ART_COLOR, PAGE_ART_SHARE = { 0.69, 0.53, 0.34 }, 0.1
+local PAGE_ART_COLOR, PAGE_ART_SHARE, WINDOW_CANCEL_SHARE = { 0.69, 0.53, 0.34 }, 0.1, 0.5
 
 E.ROLES = { "accent", "accentDeep", "text", "bg", "slot", "fill", "power", "alt", "castbar", "absorb", "glow",
     "border", "bgDeep", "healthAlt", "res2", "swing1", "swing2", "swing3", "swing4", "slotLit", "bgTint", "bgDeepTint", "windowBg" }
@@ -145,7 +145,7 @@ local function Derive(theme)
     roles.slotLit = Lit(roles.slot)
     roles.bgTint = Quantize(Mix(roles.bg, roles.accent, GRADIENT_TINT))
     roles.bgDeepTint = Quantize(Mix(roles.bgDeep, roles.accent, GRADIENT_TINT))
-    roles.windowBg = Quantize(UnderPageArt(roles.bg))
+    roles.windowBg = Quantize(Mix(roles.bg, UnderPageArt(roles.bg), WINDOW_CANCEL_SHARE))
     local accentHue, accentSat = RGBToHSV(roles.accent)
     for role, offset in pairs(BAR_HUES) do
         local c = HSVToRGB(accentHue + offset, Clamp(accentSat, BAR_SAT_MIN, BAR_SAT_MAX), SPARE_VALUE)
