@@ -41,6 +41,23 @@ Saved in the account store, `ns.AccountSettings()`: `euiPalette` (the switch) an
 backup, switched } } }`. Nothing is
 saved until the switch is on. Profile strings do not carry it.
 
+### What a window color cannot reach
+
+A window color shows only where EllesmereUI paints a solid color. Where it leaves Blizzard's own art on top, at part opacity
+or not faded at all, the art shows through and no palette color changes it. That is how EllesmereUI draws them (10.1.8), not
+something this module writes, and it needs a change in EllesmereUI:
+
+- Spellbook: the page art at 10% over the whole window. The window color makes up for half of it.
+- NPC dialog: a Blizzard picture at 50% over the whole window. This is why the window color is halfway.
+- Collections, Appearances tab: `Bg` and `BackgroundTile` kept at 50% behind the grid (`WindowPacks.lua`). On Rose Noir with
+  the box off the body measured (37, 28, 26) against a header of (39, 18, 28), brown with a green lean.
+- Progress Legacy, Tree tab: `EllesmereUIBlizzardSkin_LegacySystemForever.lua` fades five frame pictures and styles only the
+  Reward Track and Challenges pages, so the Tree page keeps its brown art and gold frames.
+- The title bar of a skinned window is a black strip at 50% with no setting.
+- Read from the code but not looked at in the game: the Talents and profession specialization trees (75%), the trainer top
+  strip, the Professions Book cards, the pet loadout cards, the Adventure Guide cards (all partly covered) and the Great Vault,
+  character sheet, dressing room and world map scenes.
+
 ## Layout
 
 ```
