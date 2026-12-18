@@ -3,6 +3,8 @@
     <Script file="Palettes.lua"/>
     <Script file="Data.lua"/>
     <Script file="Engine.lua"/>
+    <Script file="Art.lua"/>
+    <Script file="Windows.lua"/>
     <Script file="Follow.lua"/>
     <Script file="Commands.lua"/>
 </Ui>

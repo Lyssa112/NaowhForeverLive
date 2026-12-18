@@ -423,6 +423,14 @@ function E.RichWindows() return Flag("richWindows") end
 
 function E.SetRichWindows(on) SetFlag("richWindows", on) end
 
+function E.CleanArt() return Flag("cleanArt") end
+
+function E.SetCleanArt(on) SetFlag("cleanArt", on) end
+
+function E.MoreWindows() return Flag("moreWindows") end
+
+function E.SetMoreWindows(on) SetFlag("moreWindows", on) end
+
 local function ClearAlpha(p)
     local parent = Parent(p)
     if not parent then return false end

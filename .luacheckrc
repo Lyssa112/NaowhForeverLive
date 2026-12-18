@@ -134,7 +134,7 @@ read_globals = {
     "GetSpecializationInfoByID", "GetSpellBaseCooldown", "GetSubZoneText", "GetTaxiMapID",
     "GetTime", "GetTitleText", "GetTradeTargetItemLink", "GetTrainerServiceCost", "GetTrainerServiceIcon", "GetTrainerServiceInfo",
     "GetTrainerServiceSkillReq", "GetTrainerServiceTypeFilter", "GetUIPanel", "GetUnitName", "GetUnitPowerBarInfo", "GetUnitPowerBarStrings", "GetUnitSpeed", "GetWeaponEnchantInfo", "GetXPExhaustion", "GetZoneText", "GOLD_AMOUNT",
-    "HandleModifiedItemClick", "HasPetUI", "HideUIPanel", "hooksecurefunc", "IconDataProviderExtraType",
+    "HandleModifiedItemClick", "HasPetUI", "HideUIPanel", "ShowUIPanel", "hooksecurefunc", "IconDataProviderExtraType",
     "IconDataProviderMixin",
     "InCinematic", "InCombatLockdown", "INSTANCE_RESET_FAILED", "INSTANCE_RESET_FAILED_OFFLINE",
     "INSTANCE_RESET_FAILED_ZONING", "INSTANCE_RESET_SUCCESS", "InviteUnit", "INVSLOT_FIRST_EQUIPPED", "INVSLOT_LAST_EQUIPPED",

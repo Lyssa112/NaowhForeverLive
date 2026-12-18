@@ -92,6 +92,11 @@ local function InstallHooks()
     end
 end
 
+local function UpdateExtras()
+    E.UpdateArt()
+    E.UpdateWindows()
+end
+
 function E.ApplyNow()
     if not E.Active() then return nil end
     local result = E.Apply(E.MANUAL)
@@ -101,6 +106,7 @@ end
 
 function E.SetEnabled(on)
     ns.AccountSettings().euiPalette = on and true or nil
+    UpdateExtras()
     if not (on and E.Active()) then return nil end
     InstallHooks()
     return E.ApplyNow()
@@ -126,9 +132,20 @@ function E.ChooseRichWindows(on)
     return E.SetEnabled(true)
 end
 
+function E.ChooseCleanArt(on)
+    E.SetCleanArt(on)
+    return E.SetEnabled(true)
+end
+
+function E.ChooseMoreWindows(on)
+    E.SetMoreWindows(on)
+    return E.SetEnabled(true)
+end
+
 function E.RestoreOriginal()
     local count = E.Restore()
     ns.AccountSettings().euiPalette = nil
+    UpdateExtras()
     if count > 0 then E.Refresh() end
     return count
 end
@@ -136,6 +153,7 @@ end
 local function OnLogin()
     if not E.Active() then return end
     InstallHooks()
+    UpdateExtras()
     local result = E.Apply(E.LOGIN)
     if not (result and result.changed > 0) then return end
     E.Refresh()

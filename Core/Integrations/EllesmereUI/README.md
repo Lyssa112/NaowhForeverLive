@@ -37,8 +37,20 @@ near (46, 24, 32) and the NPC dialog near (30, 17, 21), measured on the full ver
 color `PAGE_ART_COLOR` is fitted from two screenshots of the Spellbook on different window colors, so it is good to a few points
 of 255. The line is `E.RICH_WINDOWS`, written only while the box is on; it stays in the windows-only scope.
 
+"Clean Window Art" (off to start; `/nf palette art on|off`) holds the Blizzard art that EllesmereUI leaves over its window
+color at alpha 0: the Spellbook's page art, the Appearances backdrop and tile, and the Progress Legacy page backgrounds. The
+Legacy cards and category bars become flat panels in the palette's `bg` with a 1px `border` edge, and the ornate divider a
+1px line, so the cards still read as cards. Turning it off puts every texture back at the alpha it had. The rules are in
+`Art.lua`.
+
+"More Windows" (off to start; `/nf palette more on|off`) skins the game and addon windows EllesmereUI leaves alone (Guild
+Control, the guild bank, the PvP and arena windows, the classic quest log and trade skill windows, chat settings, the clock,
+BtWQuests, DBM's options and more; the list is `WINDOWS` in `Windows.lua`) through EllesmereUI's own Skinning API, so they
+take the window color like the rest. A name the client does not have is never found.
+
 Saved in the account store, `ns.AccountSettings()`: `euiPalette` (the switch) and `euiPaletteState`,
-`{ palette = <key>, scope = <key>, gradient = <true or nil>, richWindows = <true or nil>, shared = { applied, backup, switched }, profiles = { [EllesmereUI profile] = { applied,
+`{ palette = <key>, scope = <key>, gradient = <true or nil>, richWindows = <true or nil>, cleanArt = <true or nil>,
+moreWindows = <true or nil>, shared = { applied, backup, switched }, profiles = { [EllesmereUI profile] = { applied,
 backup, switched } } }`. Nothing is
 saved until the switch is on. Profile strings do not carry it.
 
@@ -46,7 +58,8 @@ saved until the switch is on. Profile strings do not carry it.
 
 A window color shows only where EllesmereUI paints a solid color. Where it leaves Blizzard's own art on top, at part opacity
 or not faded at all, the art shows through and no palette color changes it. That is how EllesmereUI draws them (10.1.8), not
-something this module writes, and it needs a change in EllesmereUI:
+something the palette writes. Clean Window Art takes out the Spellbook, Appearances and Progress Legacy art below; the rest
+needs a change in EllesmereUI:
 
 - Spellbook: the page art at 10% over the whole window. The window color makes up for half of it.
 - NPC dialog: a Blizzard picture at 50% over the whole window. This is why the window color is halfway.
@@ -67,6 +80,8 @@ Core/Integrations/EllesmereUI/
   Palettes.lua      the colors: the maths, the 23 roles made from a theme's six colors, the palette list
   Data.lua          which EllesmereUI setting takes which role, in groups, and the switches that let it show
   Engine.lua        finds a setting by its path, writes it, keeps what was there, gives it back
+  Art.lua           Clean Window Art: the art rules, held at alpha 0, the flat cards and lines
+  Windows.lua       More Windows: the windows EllesmereUI does not skin, through its Skinning API
   Follow.lua        the switch, the hooks on EllesmereUI's profile calls, login, the redraw
   Commands.lua      /nf palette and the lines it prints
 Core/Options/PaletteSection.lua   the fold on the Settings page
@@ -142,3 +157,31 @@ Core/Options/PaletteSection.lua   the fold on the Settings page
   says so: two writers would fight over the same colors and each would keep its own backup.
 - Off, nothing runs: the file only defines functions, PLAYER_LOGIN is not registered, no hook is made and
   EllesmereUIDB is not read.
+- Clean Window Art never hides a frame: it sets a texture's alpha to 0 and hooks that texture's `SetAlpha`, so when
+  EllesmereUI or Blizzard sets it back (EllesmereUI puts the Spellbook page art at 10% each time the window is skinned) it
+  goes to 0 again. The alpha it had is kept and given back when the box is turned off or the palette is restored. The hook
+  cannot be taken off, so it checks the box first.
+- A texture is matched by its atlas, lower-cased, or its file ID where it has no atlas (the Appearances backdrop,
+  `APPEARANCES_BACKDROP`). The Spellbook's page art has neither in a stable form, so it is found by its keys on
+  `PlayerSpellsFrame.SpellBookFrame`. The atlas names were read off the client's frames with a region dump, not guessed.
+- The Legacy pages are scroll lists that reuse rows: a row that held a card may hold something else after a scroll or a
+  filter. Each sweep looks at every texture again, gives its alpha back when its art no longer matches a rule, and hides
+  the panel or line made for it. A panel or line follows its texture's Show and Hide.
+- A sweep runs when one of the windows or a frame up to `WATCH_DEPTH` levels in is shown, when a scroll list's data or rows
+  change (`OnDataRangeChanged`, `OnAcquiredFrame`), and when an addon loads (the windows are load-on-demand). Sweeps
+  asked for in the same frame run once (`SWEEP_DELAY`). While the box is off ADDON_LOADED is not registered and the hooks
+  return at once.
+- Richer Window Color makes up for the Spellbook's page art; with Clean Window Art on that art is gone, so the Spellbook shows
+  the deeper window color itself. The NPC dialog's picture is still there, so the two can be on together.
+- More Windows goes through `EllesmereUI.RegisterSkin`, EllesmereUI's documented way for another addon to skin its windows,
+  so the windows follow EllesmereUI's Background Style and its "Third-Party Addons" switch, where it shows as Naowh Forever.
+  EllesmereUI dispatches a skin registered after login at once.
+- A window is skinned when its addon loads (most are load-on-demand), when `ShowUIPanel` opens it, and once when the box is
+  turned on. There is no polling: a name that never exists only costs a table lookup per addon load. Inside a window,
+  Blizzard's panel buttons (`Left`, `Middle` and `Right` art, no `TabTextures`) get EllesmereUI's button skin and edit
+  boxes its edit box skin. Tabs, list rows (quest log titles, skill lines), arrows and icon buttons keep their art: a text
+  and width test also caught the rows.
+- EllesmereUI cannot take a skin off a window, so turning More Windows off stops new windows from being skinned and a
+  `/reload` takes it off the ones already skinned. The windows EllesmereUI skins itself are not in `WINDOWS`: each name was
+  checked against EllesmereUI's files, so no window gets two skins. BetterFriendlist has its own EllesmereUI skin and is left
+  out; the flight and battlefield maps are left out, as a skin would fade the map texture itself.

@@ -21,6 +21,10 @@ local TEXT_GRADIENT_ON = ns.L("EllesmereUI gradient backgrounds: on. /nf palette
 local TEXT_GRADIENT_OFF = ns.L("EllesmereUI gradient backgrounds: off. /nf palette gradient on turns them on.")
 local TEXT_WINDOWS_ON = ns.L("EllesmereUI richer window color: on. /nf palette windows off turns it off.")
 local TEXT_WINDOWS_OFF = ns.L("EllesmereUI richer window color: off. /nf palette windows on turns it on.")
+local TEXT_ART_ON = ns.L("EllesmereUI clean window art: on. /nf palette art off turns it off.")
+local TEXT_ART_OFF = ns.L("EllesmereUI clean window art: off. /nf palette art on turns it on.")
+local TEXT_MORE_ON = ns.L("EllesmereUI more windows: on. /nf palette more off turns it off.")
+local TEXT_MORE_OFF = ns.L("EllesmereUI more windows: off. A /reload takes the skin off windows already skinned.")
 local LIST_LINE = "%s %s (%s)"
 local MARK, NO_MARK = ">", " "
 local NOT_NAME = "[^%w]"
@@ -119,5 +123,14 @@ function E.Command(arg)
     local windows = arg:match("^windows%s+(%a+)$")
     if windows == "on" or windows == "off" then return E.Report(E.ChooseRichWindows(windows == "on")) end
     if arg == "windows" then return ns.Print(E.RichWindows() and TEXT_WINDOWS_ON or TEXT_WINDOWS_OFF) end
+    local art = arg:match("^art%s+(%a+)$")
+    if art == "on" or art == "off" then return E.Report(E.ChooseCleanArt(art == "on")) end
+    if arg == "art" then return ns.Print(E.CleanArt() and TEXT_ART_ON or TEXT_ART_OFF) end
+    local more = arg:match("^more%s+(%a+)$")
+    if more == "on" or more == "off" then
+        E.Report(E.ChooseMoreWindows(more == "on"))
+        return ns.Print(more == "on" and TEXT_MORE_ON or TEXT_MORE_OFF)
+    end
+    if arg == "more" then return ns.Print(E.MoreWindows() and TEXT_MORE_ON or TEXT_MORE_OFF) end
     Choose(arg)
 end

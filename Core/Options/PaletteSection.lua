@@ -11,6 +11,8 @@ local TEXT_PALETTE_TIP = "The colors EllesmereUI is painted with: your current N
 local TEXT_SCOPE_TIP = "Which parts of EllesmereUI get the palette. The rest keep EllesmereUI's own colors."
 local TEXT_GRADIENT_TIP = "Tints chat, bars and nameplates with your accent, fading to the background."
 local TEXT_WINDOWS_TIP = "Paints the game windows a deeper color, so Blizzard's art does not wash them out."
+local TEXT_ART_TIP = "Hides the Blizzard art EllesmereUI leaves in some windows, such as the Spellbook's parchment."
+local TEXT_MORE_TIP = "Skins game and addon windows EllesmereUI leaves alone, such as Guild Control."
 local TEXT_APPLY_TIP = "Writes the palette into EllesmereUI's colors again, in case something changed them."
 local TEXT_RESTORE_TIP = "Puts back the colors and switches EllesmereUI had before the palette, and turns the palette off."
 local TEXT_STANDALONE = "Palette for EUI is loaded and already colors EllesmereUI. Turn it off to use this one."
@@ -52,6 +54,16 @@ local function ChooseRichWindows(on)
     UI:RefreshPage(true)
 end
 
+local function ChooseCleanArt(on)
+    E.Report(E.ChooseCleanArt(on))
+    UI:RefreshPage(true)
+end
+
+local function ChooseMoreWindows(on)
+    E.Report(E.ChooseMoreWindows(on))
+    UI:RefreshPage(true)
+end
+
 local function Apply()
     E.Report(E.ApplyNow())
 end
@@ -83,6 +95,16 @@ local function WindowsRow()
         setValue = ChooseRichWindows }
 end
 
+local function ArtRow()
+    return { type = "toggle", text = "Clean Window Art", tooltip = TEXT_ART_TIP, getValue = E.CleanArt,
+        setValue = ChooseCleanArt }
+end
+
+local function MoreRow()
+    return { type = "toggle", text = "More Windows", tooltip = TEXT_MORE_TIP, getValue = E.MoreWindows,
+        setValue = ChooseMoreWindows }
+end
+
 local function ButtonRows()
     return { type = "button", text = "Apply Again", buttonText = "Apply", tooltip = TEXT_APPLY_TIP, onClick = Apply },
         { type = "button", text = "Restore EllesmereUI's Colors", buttonText = "Restore", tooltip = TEXT_RESTORE_TIP,
@@ -104,6 +126,7 @@ function ns.EUIPaletteSection(W, parent, y)
         _, h = W:DualRow(parent, y, PaletteRow(), ScopeRow()); y = y - h
         _, h = W:Note(parent, E.ScopeText(), y); y = y - h
         _, h = W:DualRow(parent, y, GradientRow(), WindowsRow()); y = y - h
+        _, h = W:DualRow(parent, y, ArtRow(), MoreRow()); y = y - h
         _, h = W:DualRow(parent, y, ButtonRows()); y = y - h
     end
     W:EndFold(parent)

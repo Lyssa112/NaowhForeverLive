@@ -8,7 +8,7 @@ local function Read(path)
 end
 local coreSource = Read("Core/Core.lua")
 local featuresSource = Read("Core/Features.lua")
-local PIECES = { "Palettes", "Data", "Engine", "Follow", "Commands" }
+local PIECES = { "Palettes", "Data", "Engine", "Art", "Windows", "Follow", "Commands" }
 local pieceSource = {}
 for _, name in ipairs(PIECES) do pieceSource[name] = Read("Core/Integrations/EllesmereUI/" .. name .. ".lua") end
 local sectionSource = Read("Core/Options/PaletteSection.lua")
@@ -856,8 +856,9 @@ do
 
     local s, refreshed
     s, calls, _, refreshed = Section({ db = Database(), account = { euiPalette = true } })
-    Check(#calls == 6 and calls[2][1] == "row" and calls[3][1] == "note" and calls[4][1] == "row" and calls[5][1] == "row"
-        and calls[6][1] == "end", "on: the palette row, a line about the choice, the gradient toggle and two buttons")
+    Check(#calls == 7 and calls[2][1] == "row" and calls[3][1] == "note" and calls[4][1] == "row" and calls[5][1] == "row"
+        and calls[6][1] == "row" and calls[7][1] == "end",
+        "on: the palette row, a line about the choice, the gradient toggle, the window art toggles and two buttons")
     Check(calls[3][2] == s.E.ScopeText() and calls[3][2]:find("every part", 1, true) ~= nil, "the line says what everything colors")
     Check(calls[1][3].rows == true, "the fold has rows")
     local palette = calls[2][2]
@@ -875,7 +876,10 @@ do
     local gradient, windows = calls[4][2], calls[4][3]
     Check(gradient.type == "toggle" and gradient.getValue() == false, "the gradient toggle")
     Check(windows.type == "toggle" and windows.getValue() == false, "and the richer window color beside it")
-    local apply, restore = calls[5][2], calls[5][3]
+    local art, more = calls[5][2], calls[5][3]
+    Check(art.type == "toggle" and art.getValue() == false, "the clean window art toggle")
+    Check(more.type == "toggle" and more.getValue() == false, "and more windows beside it")
+    local apply, restore = calls[6][2], calls[6][3]
     Check(apply.type == "button" and restore.type == "button", "the buttons")
     calls[1][3].set(false)
     Check(not s.E.Enabled() and refreshed() == 3, "the fold's switch turns it off")
@@ -890,6 +894,14 @@ do
     Check(s.E.RichWindows() and refreshed() == 7, "the richer window color redraws the page too")
     windows.setValue(false)
     Check(not s.E.RichWindows() and refreshed() == 8, "and off")
+    art.setValue(true)
+    Check(s.E.CleanArt() and s.E.Enabled() and refreshed() == 9, "clean window art turns the palette on and redraws the page")
+    art.setValue(false)
+    Check(not s.E.CleanArt() and refreshed() == 10, "and off")
+    more.setValue(true)
+    Check(s.E.MoreWindows() and refreshed() == 11, "more windows redraws the page too")
+    more.setValue(false)
+    Check(not s.E.MoreWindows() and refreshed() == 12, "and off")
 end
 
 -- The data -----------------------------------------------------------------------------------------------------------
