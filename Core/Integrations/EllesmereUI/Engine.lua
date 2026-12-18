@@ -22,6 +22,7 @@ local ROUND = 0.5
 E.MANUAL, E.LOGIN, E.PROFILE = "manual", "login", "profile"
 
 local parsed = {}
+local writing
 local scopes = {}
 for _, scope in ipairs(E.SCOPES) do scopes[scope.key] = scope end
 
@@ -75,7 +76,7 @@ local function ScopeRoot(p)
     if type(db) ~= "table" then return nil end
     if p.scope == "account" then return db end
     local profiles = db.profiles
-    local prof = type(profiles) == "table" and profiles[ActiveProfile()]
+    local prof = type(profiles) == "table" and profiles[writing or ActiveProfile()]
     if type(prof) ~= "table" then return nil end
     if p.scope == "profile" then return prof end
     if p.scope == "addons" then
@@ -510,12 +511,15 @@ function E.Restore()
     local store = ns.AccountSettings().euiPaletteState
     if type(store) ~= "table" then return 0 end
     local count = 0
-    local profiles = type(store.profiles) == "table" and store.profiles
-    local prof = ActiveProfile()
-    local rec = profiles and profiles[prof]
-    if type(rec) == "table" then
-        count = PutBackColors(rec.backup or {}) + PutBackSwitches(rec.switched or {})
-        profiles[prof] = nil
+    if type(store.profiles) == "table" then
+        for prof, rec in pairs(store.profiles) do
+            if type(rec) == "table" then
+                writing = prof
+                count = count + PutBackColors(rec.backup or {}) + PutBackSwitches(rec.switched or {})
+                writing = nil
+            end
+        end
+        store.profiles = {}
     end
     local shared = store.shared
     if type(shared) == "table" then

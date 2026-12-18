@@ -249,6 +249,16 @@ do
         end
     end
 
+    local saved = s.ns.THEME
+    s.ns.THEME = { bg = Rgb(0.95, 0.95, 0.95), panel = Rgb(0.88, 0.88, 0.88), line = Rgb(0.7, 0.7, 0.7),
+        fg = Rgb(0.85, 0.85, 0.85), muted = Rgb(0.5, 0.5, 0.5), accent = Rgb(0.4, 0.75, 1) }
+    local light = E.Colors("current")
+    for _, role in ipairs({ "accent", "accentDeep", "fill", "power", "alt" }) do
+        Check(Contrast(light[role], light.bg) >= 4.5, "a light theme: " .. role .. " is darkened until it reads")
+    end
+    Check(Contrast(light.text, light.bg) >= 7, "a light theme: the text is darkened until it reads")
+    s.ns.THEME = saved
+
     local function Hexes(key)
         local out = {}
         for _, role in ipairs(E.ROLES) do out[role] = Hex(E.Colors(key)[role]) end
@@ -398,8 +408,9 @@ do
     local state = s.env.NaowhForeverDB.account.euiPaletteState.profiles
     Check(state.Default and state.Other, "each profile keeps its own record")
     E.Restore()
-    Check(Close(other.addons.EllesmereUIUnitFrames.player.customFillColor.r, 0.3), "restoring one profile")
-    Check(not Close(Default(s).EllesmereUIUnitFrames.player.customFillColor.r, 0.5), "leaves the other painted")
+    Check(Close(other.addons.EllesmereUIUnitFrames.player.customFillColor.r, 0.3), "restoring gives the active profile back")
+    Check(Close(Default(s).EllesmereUIUnitFrames.player.customFillColor.r, 0.5), "and every other profile the palette painted")
+    Check(s.env.NaowhForeverDB.account.euiPaletteState.profiles.Other == nil, "and drops their records")
 end
 
 -- Account-wide colors belong to no profile ------------------------------------------------------------------------
@@ -701,6 +712,12 @@ do
     Check(#s.timers == 1 and s.eui.refreshed == 0, "the first pass waits, EllesmereUI has to enable its modules")
     s.Advance(2)
     Check(s.eui.refreshed == 1 and #s.hooked == 4 and #s.printed == 1, "then paints, hooks and says so")
+    s.env.EllesmereUIDB.profiles.Other = Profile(0.3)
+    s.eui.SwitchProfile("Other")
+    s.Advance(0.7)
+    Check(s.eui.refreshed == 1 and #s.printed == 2, "a profile change just after a redraw paints and says so")
+    s.Advance(3)
+    Check(s.eui.refreshed == 2, "and redraws once the gap has passed")
     local second = Load({ db = Copy(s.env.EllesmereUIDB), account = Copy(s.env.NaowhForeverDB.account) })
     second.Login()
     Check(second.eui.refreshed == 0 and #second.printed == 0, "a login that finds it all in place says nothing and redraws nothing")

@@ -117,7 +117,8 @@ Core/Options/PaletteSection.lua   the fold on the Settings page
   profile's.
 - What was there is kept once for each profile: a color in `backup` (`false` says it did not exist, so it
   is removed again), a switch in `switched` (the text `"unset"` for one that was missing, as `false` is a
-  value). `Restore` puts them back, drops the record and turns the palette off. A switch is not written as
+  value). `Restore` puts them back in every profile that has a record, drops the records and turns the palette
+  off, as the palette is off for all of them after it. A switch is not written as
   `x and old or nil`: it loses `false`.
 - `applied` is the text of each color as it was written. When a login or a profile change finds more than
   half of them different, the profile was replaced (an installer), what was kept belongs to the old data

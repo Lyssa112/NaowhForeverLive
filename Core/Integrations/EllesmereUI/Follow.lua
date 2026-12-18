@@ -55,7 +55,12 @@ local function Reapply()
     if not E.Active() then return end
     local result = E.Apply(E.PROFILE)
     if not (result and result.changed > 0) then return end
-    if GetTime() - lastRefresh > REFRESH_GAP then E.Refresh() end
+    local since = GetTime() - lastRefresh
+    if since > REFRESH_GAP then
+        E.Refresh()
+    else
+        C_Timer.After(REFRESH_GAP - since, E.Refresh)
+    end
     ns.Print(TEXT_REAPPLIED:format(result.changed))
 end
 

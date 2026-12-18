@@ -15,6 +15,7 @@ local BYTE_MAX = 255
 local ROUND = 0.5
 local DEGREES, SECTOR = 360, 60
 local WHITE = { 1, 1, 1 }
+local BLACK = { 0, 0, 0 }
 
 local LUMA_RED, LUMA_GREEN, LUMA_BLUE = 0.2126, 0.7152, 0.0722
 local LINEAR_KNEE, LINEAR_SLOPE, GAMMA_OFFSET, GAMMA_SCALE, GAMMA = 0.03928, 12.92, 0.055, 1.055, 2.4
@@ -100,9 +101,10 @@ local function UnderPageArt(c)
 end
 
 local function Readable(c, backdrop, minimum)
+    local toward = Contrast(WHITE, backdrop) >= Contrast(BLACK, backdrop) and WHITE or BLACK
     for _ = 1, LIGHTEN_TRIES do
         if Contrast(c, backdrop) >= minimum + ROUNDING_ROOM then break end
-        c = Mix(c, WHITE, LIGHTEN_STEP)
+        c = Mix(c, toward, LIGHTEN_STEP)
     end
     return c
 end
