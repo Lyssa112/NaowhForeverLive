@@ -1,6 +1,52 @@
 # Changelog
 
-## Unreleased
+## 2.5.0
+
+### Added
+- Settings > EllesmereUI Palette: Clean Window Art hides the Blizzard art EllesmereUI leaves in the
+  Spellbook, Appearances and Progress Legacy windows.
+- Settings > EllesmereUI Palette: More Windows skins Guild Control, the guild bank, PvP, chat
+  settings, some addons' option windows and other windows EllesmereUI leaves alone.
+- Gear & Trinkets can skip individual swaps in battlegrounds, dungeons, raids or when triggered in
+  combat.
+- Choose sets for each talent group, your own crafting window and gathering mode. Toggle gathering
+  with /nfgear gather.
+- Preview slot changes and missing gear under More or check the selected rule in Swap Exclusions.
+- Today in Azeroth shows durability, missing main-hand enchants, BiS upgrades, raid packing
+  progress, saved mail, ready crafts and net session gold on Home.
+- Right-click a stat to move or hide it. Click the chevron to collapse the dashboard or right-click
+  it to restore defaults.
+
+### Changed
+- Module headers and Quick access cards now share Classic artwork with a softer fade behind the
+  controls.
+- Home shows module windows first. Search all windows to pin planning tools or open them in their
+  related sections.
+- Click a star on a Quick access card to unpin it. Dropdowns use a subtler tint.
+- Smart Home shows how many Raid List entries still need packing and opens Smart Shopping.
+- Module headers and Quick access cards now show artwork for your character's faction where
+  available.
+- Search now shows a faction map and magnifying glass. Crafting & Market and Profiles have new
+  artwork for both factions.
+- Horde players get a new Market banner and Mulgore scenery in Quests & Exploration. Alliance
+  players see the Eastern Kingdoms behind the gryphon in Map & Travel.
+
+### Fixed
+- EllesmereUI Palette: turning it off in Settings puts EllesmereUI's own colors back.
+- Professions: clicking the profession window brings it in front of the auction house, The Market,
+  Bags and other windows, with its profession tabs, instead of leaving it or its tabs under them.
+- The Market: clicking the auction house brings The Market's panel beside it to the front too, and
+  the other way round.
+- The Market: the character pane, spellbook and other game windows opened at the auction house no
+  longer go under The Market's panel. They open beside it, and clicking one brings it to the front.
+- BiS: the Raid page matches each spec's Wowhead guide again, and Holy Paladin, Discipline Priest,
+  Holy Priest and Restoration Shaman now get Wowhead's raid list.
+- Town Pins: with a map addon that puts a Search box in the world map's top right corner, the Town
+  Pins button moves to the map's left column instead of covering it.
+- BiS: raid items' sources name their raid, so the BiS planner groups them under it instead of
+  listing each boss as a place of its own.
+- Journeys: a Crates & Writs Route shows its Journey card again when the next stop is a walk away.
+- Automatic gear changes respect a queued manual choice when combat ends.
 
 ## 2.4.0
 
