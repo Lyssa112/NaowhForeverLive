@@ -23,7 +23,7 @@ local CARD_LEVEL, UNLEARN_LEVEL, TAB_LEVEL = 3, 10, 20
 local RANK_INSET = 2
 local BURST = 0.1
 local NEXT_FRAME = 0
-local CLICKS = { "GLOBAL_MOUSE_DOWN", "GLOBAL_MOUSE_UP" }
+local CLICKS = { "GLOBAL_MOUSE_DOWN" }
 local CARD_ART = { "Background", "ProfessionName", "specialization", "missingHeader", "missingText", "StatusBar" }
 local QUIET = { ITEM_DATA_LOAD_RESULT = true, BAG_UPDATE_DELAYED = true, PLAYERBANKSLOTS_CHANGED = true,
     AUCTION_HOUSE_SHOW = true, AUCTION_HOUSE_CLOSED = true, TRACKED_RECIPE_UPDATE = true,
@@ -95,12 +95,18 @@ end
 local function LiftTab(tab, on)
     local saved = tabLayers[tab]
     if on then
-        if not saved then tabLayers[tab] = { tab:GetFrameStrata(), tab:GetFrameLevel(), tab:GetParent() } end
+        if not saved then
+            saved = { tab:GetFrameStrata(), tab:GetFrameLevel(), tab:GetParent(), tab:GetScale() }
+            tabLayers[tab] = saved
+        end
+        local size = saved[3]:GetEffectiveScale() * saved[4]
         tab:SetParent(win)
+        tab:SetScale(size / win:GetEffectiveScale())
         tab:SetFrameStrata(win:GetFrameStrata())
         tab:SetFrameLevel(win:GetFrameLevel() + TAB_LEVEL)
     elseif saved then
         tab:SetParent(saved[3])
+        tab:SetScale(saved[4])
         tab:SetFrameStrata(saved[1])
         tab:SetFrameLevel(saved[2])
         tabLayers[tab] = nil

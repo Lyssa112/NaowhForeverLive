@@ -327,9 +327,10 @@ Each layer uses only the ones above it, or reads a later one's table at call tim
 - That strata is the auction house's too while The Market is docked (it lifts the auction house to HIGH),
   and the Bags, Crafting Queue and our other windows share it. Ours is toplevel like them, so the game
   brings it to the front when it is clicked: `Raise()` alone left it under them. The profession tabs,
-  book cards' buttons and docked Shopping List are not its children, so opening it, or a press or release
-  on any of them (and only on them, not on a window lying over ours), levels them again on the next frame,
-  after the game's raise.
+  book cards' buttons and docked Shopping List are not its children, so opening it, or a press on any of
+  them (and only on them, not on a window lying over ours), levels them again on the next frame, after the
+  game's raise. Only a press: buttons act on the release, and the Skill-up Plan, Learnable and other
+  windows opened from ours by one went behind ours when a release lifted it on the next frame.
 - It goes to zero alpha in its own OnShow, before it is drawn: ours takes over on the next frame, and
   Blizzard's window, put back to full alpha whenever it closes, showed for that frame on every open.
 - Macros click `ProfessionsFrame.CraftingPage.CreateButton`, which crafts the recipe selected in
@@ -353,7 +354,9 @@ Each layer uses only the ones above it, or reads a later one's table at call tim
   and ignore their invisible parent's alpha. Docked, they also take our window's strata, `TAB_LEVEL`
   levels above it (past its own parts), and are parented to it: on Forever a window raised to the front
   brings its own children with it whatever their level, so tabs still parented to Blizzard's hidden
-  window stayed behind The Market. They go back to Blizzard's window when undocked: in Blizzard's strata,
+  window stayed behind The Market. Each keeps the size it had there: Blizzard's window can be scaled apart from
+  ours (by a window mover, or EllesmereUI), and a tab that took our window's scale with its parent grew
+  and slid over the recipe details. They go back to Blizzard's window when undocked: in Blizzard's strata,
   one below ours, a tab that another addon moves over our window would sit under it, out of reach.
 - On the left edge the tabs are mirrored so their open side faces the window, and put back when
   undocked: their atlas art is flipped and their anchors swapped; the icons keep their look. The
