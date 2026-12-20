@@ -1,9 +1,41 @@
 # Changelog
 
-## Unreleased
+## 2.6.0
+
+### Added
+- Dungeon Journal: a Delete All Runs button on the Runs tab clears this character's runs at once.
+- Group Finder Roles: right-clicking a group or player in the Group Finder has Copy Name.
+- Zone Info: Biomes shows which biomes your zone and the spot you stand in count as, for biome
+  items. QoL > Map & Pins > Zone Info > Biomes
+- Raid List has an Add to Shopping List button below the item field so you can restock without
+  opening Smart Shopping.
+- Buff Reminders: Show Count in Bags (Buffs & Consumables card) puts how many of each consumable you
+  have left in your bags on its reminder icon.
+- Buff Reminders: Cast Group Versions (Raid Buffs rows) casts Arcane Brilliance, Prayer of
+  Fortitude, Gift of the Wild and the other group buffs when two or more are missing and you can
+  cast them.
+- Open Plan My Quests with /nf plan to group objectives, select goals and preview your trip.
+- Use /nf way list to import, save, reorder and share waypoint routes.
 
 ### Changed
 - Dungeon Journal: its data is updated to WoW Forever build 1.60.2.71567.
+- Dungeon Journal: Where It Drops also shows the quest or reputation that rewards an item, or where
+  else it comes from (world drop, crafted, vendor), not only boss drops.
+- Customize the navigator in Map & Travel > Routes & Waypoints > Waypoint Pin.
+
+### Fixed
+- Professions: the profession tabs beside the profession window keep their normal size and stay on
+  its edge instead of covering the recipe details.
+- Professions: the Skill-up Plan and other windows opened from the profession window open in front
+  of it instead of behind it.
+- Journeys: while following a guide, the Journey card shows for each guide step again, not only when
+  the step needs a flight or boat.
+- /nf way places a waypoint in combat again.
+- Sharing a waypoint route with your party no longer stops partway through on longer routes or when
+  someone in the party changes role or zone.
+- Following quest progress no longer prints to chat each time the tracked quest changes in a dungeon
+  or for a quest with no known location.
+- Plan My Quests' Current zone filter finds the zone's objectives in every part of the zone.
 
 ## 2.5.0
 
