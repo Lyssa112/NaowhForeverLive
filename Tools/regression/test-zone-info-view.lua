@@ -10,7 +10,8 @@ head = head:gsub("C_AddOns = {", "C_Item = { GetItemInfo = function() end, GetIt
 local Load, New = assert(loadstring(head .. "\nreturn Load, New"))()
 local ns = Load({}, {}, {}, { "Core/Features.lua", "Core/Settings.lua", "Shared/Data/SameMaps.lua", "Shared/Game/Places.lua", "Shared/View/Kinds.lua", "Shared/Settings/Studio.lua",
     "NaowhForever_QoL/Interface/ZoneLevelsData.lua", "NaowhForever_QoL/Interface/FishingLevelsData.lua",
-    "NaowhForever_QoL/Interface/ZoneInfo/Model.lua", "NaowhForever_QoL/Interface/ZoneInfo/View.lua", "NaowhForever_QoL/Interface/ZoneInfo/MapText.lua",
+    "NaowhForever_QoL/Interface/BiomesData.lua",
+    "NaowhForever_QoL/Interface/ZoneInfo/Model.lua", "NaowhForever_QoL/Interface/ZoneInfo/Biomes.lua", "NaowhForever_QoL/Interface/ZoneInfo/View.lua", "NaowhForever_QoL/Interface/ZoneInfo/MapText.lua",
     "NaowhForever_QoL/Interface/ZoneInfo/SettingsPage.lua" })
 local settingsRoot = {}
 ns.SettingsRoot = function() return settingsRoot end
@@ -27,7 +28,8 @@ function map:GetCanvas() return canvas end
 canvas:SetFrameLevel(500)
 env.WorldMapFrame = map
 local info = { mapID = 1436, name = "Westfall", mapType = 3, parentMapID = 1415 }
-env.C_Map = { GetMapInfo = function(id) return id == 1436 and info or nil end }
+env.C_Map = { GetMapInfo = function(id) return id == 1436 and info or nil end,
+    GetAreaInfo = function(id) return id == 40 and "Westfall" or nil end }
 env.Enum = { UIMapType = { Zone = 3 } }
 Z.level, Z.fishing, Z.current, Z.professionsKnown = 16, 75, 1436, true
 local checks = 0
@@ -91,7 +93,7 @@ local page = ns.Shared.Settings.pages["QoL/Map & Pins"]
 local card = page.items[1]
 ns.Shared.Settings.SetOpen(card, true)
 parent.settingsView:Redraw()
-Check(parent.settingsView.pools.setting.used == 13, "real options page renders every setting")
+Check(parent.settingsView.pools.setting.used == 14, "real options page renders every setting")
 local found
 for i = 1, parent.settingsView.pools.setting.used do
     local row = parent.settingsView.pools.setting[i]
@@ -99,7 +101,7 @@ for i = 1, parent.settingsView.pools.setting.used do
 end
 Check(found ~= nil and found.controls.button ~= nil, "recommended action uses the real button widget")
 found.controls.button.scripts.OnClick()
-Check(S.Get("zoneInfoDungeons") and S.Get("zoneInfoFishing") and S.Get("zoneInfoTravel") and S.Get("zoneInfo"),
+Check(S.Get("zoneInfoDungeons") and S.Get("zoneInfoFishing") and S.Get("zoneInfoTravel") and S.Get("zoneInfoBiomes") and S.Get("zoneInfo"),
     "recommended button configures details through the store")
 Check(not S.Get("zoneInfoCurrent") and not S.Get("zoneInfoGathering"), "recommended setup leaves optional HUD and gathering off")
 local mapOnly
@@ -132,6 +134,16 @@ local function TextIncludes(value)
 end
 Check(TextIncludes("The Deadmines") and TextIncludes("Fishing 1 minimum"), "summary includes enabled dungeon and fishing data")
 Check(TextIncludes("Herbs: Silverleaf") and TextIncludes("Mining: Copper Vein"), "summary separates herbs and mining")
+Check(TextIncludes("Biomes: Forest and Grassland, Wasteland"), "the biomes are one labelled line")
+local loose = false
+for _, line in ipairs(summaryText.lines) do if line.shown and line.text == "Wasteland" then loose = true end end
+Check(not loose, "not a line each")
+Z.PaintHUD(hud, 1436, true)
+Check(hud.biome.text == "Forest and Grassland, Wasteland" and hud.h == 102 + 16, "the HUD grows a line for its biomes")
+S.Set("zoneInfoBiomes", false)
+Z.PaintHUD(hud, 1436, true)
+Check(hud.biome.text == "" and hud.h == 102, "and back without them")
+S.Set("zoneInfoBiomes", true)
 function summaryText:SetScale(value) self.scale = value end
 S.Set("zoneInfoMapScale", 1.5)
 Z.MapText(1436)

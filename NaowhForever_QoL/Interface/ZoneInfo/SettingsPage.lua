@@ -7,7 +7,8 @@ local PAGE, ORDER, PREVIEW_H, SAMPLE_MAP = "QoL/Map & Pins", 14, 150, 1436
 local STATES = { { key = "current", label = "Current Zone" } }
 local SCALE_RANGE = { 0.6, 1.6, 0.05 }
 local TEXT_OFF, TEXT_ON = ns.L("Off"), ns.L("Map summary and pinned zone details")
-local RECOMMENDED = { "zoneInfoDungeons", "zoneInfoFishing", "zoneInfoTravel", "zoneInfoOnlyProfessions", "zoneInfoHideCombat" }
+local RECOMMENDED = { "zoneInfoDungeons", "zoneInfoFishing", "zoneInfoTravel", "zoneInfoBiomes", "zoneInfoOnlyProfessions",
+    "zoneInfoHideCombat" }
 
 local function Recommended()
     for _, key in ipairs(RECOMMENDED) do S.Set(key, true) end
@@ -66,6 +67,8 @@ Settings.Page(PAGE, S):Card({
         { label = "Current Zone Details", buttonText = "Open Details", button = CurrentDetails,
           help = "Opens the details for your current zone." },
         Settings.Group("Content"),
+        { key = "zoneInfoBiomes", label = "Biomes", toggle = true,
+          help = "Shows which biomes the zone and the spot you stand in count as, for biome items." },
         { key = "zoneInfoDungeons", label = "Dungeons & Raids", toggle = true,
           help = "Lists dungeon entrances with Journal and waypoint shortcuts." },
         { key = "zoneInfoFishing", label = "Fishing Details", toggle = true,

@@ -22,6 +22,7 @@ __pycache__/
 !/Tools/build/
 /Tools/build/*
 !/Tools/build/auction_feed.py
+!/Tools/build/biomes.py
 !/Tools/build/presets.lua
 !/Tools/build/raid_abilities.py
 !/Tools/build/rxp_contract.py
@@ -29,6 +30,7 @@ __pycache__/
 !/Tools/tests/
 /Tools/tests/*
 !/Tools/tests/test_auction_feed.py
+!/Tools/tests/test_biomes.py
 !/Tools/tests/test_raid_abilities.py
 !/Tools/tests/test_release.py
 !/Tools/tests/test_rxp_contract.py
