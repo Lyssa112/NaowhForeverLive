@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased
+## 2.6.1
+
+### Added
+- Shamans can resize or hide the totem bar and show keybinds and active totem timers under Combat >
+  Your Class > Totem Bar.
+- With Undermine Reals on (/nf > Dungeon Journal > Journal), the Run Panel marks bosses whose Real
+  you already took today, and the Group Finder's picked group lists which of that dungeon's bosses
+  still drop a Real and which are done today.
+- Gear Set Bar: New Set Button (Visibility group) hides the bar's + button. New sets can still be
+  made from the Gear Sets window.
+- Profiles > Import > Choose Modules lets you keep personal settings when updating a profile or
+  applying a setup.
+
+### Fixed
+- Sound pickers now play shared media sounds that addons register by file ID, such as Shing! for
+  Loot Alert, instead of staying silent.
+- The custom RestedXP V2 skin no longer draws a dark strip beyond the Active Items border.
+- Dungeon Journal: a quest's prerequisite that has an Alliance and a Horde version (The Sunken
+  Temple, before Into the Depths) now names and points to your own side's quest giver.
+- The Market now credits gathering loot to the correct nodes when several sources share a loot
+  window. Hover a Farm pin or node value to see how the estimate is calculated.
 
 ## 2.6.0
 
