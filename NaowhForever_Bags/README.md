@@ -19,6 +19,8 @@ NaowhForever_Bags/
                           ns.ItemLocked for QoL)
     Items.lua             one slot's item facts for search and categories, read once per item (Bags.Items)
     Categories.lua        the sections: built-in, your own by search rule, pins; order, names, folds (Bags.Categories)
+    Sections.lua          your own By Bag sections, one set for the bags and one for the bank: order, rules, pins,
+                          folds, Ignore Sort (Bags.Sections)
     Sorter.lua            NF's sort: merges stacks, special bags first, ignored bags, Undo (Bags.Sorter)
     Mover.lua             many items moved at a pace: Sell Junk, Move Matches, deposit and withdraw (Bags.Mover)
     Saved.lua             each character's slots, gold and guild banks in the inventory store (Bags.Saved)
@@ -28,7 +30,8 @@ NaowhForever_Bags/
   View/
     Button.lua            one item button on the game's bag button template, drawing it, its free-slots count
     Grid.lua              every bag's buttons, made once per slot, placed by the layouts (Bags.Grid)
-    Layout.lua            a set of bags drawn as one grid or as category sections, and dimmed by search
+    Layout.lua            a set of bags drawn as one grid under your By Bag sections or as category sections, and
+                          dimmed by search
     BagBar.lua            the bag row: how full each bag is, hover lights it, click shows only it, drag to swap
   UI/
     Window.lua            the bag window: search, bag bar, the grid or sections, the keyring flyout, Sort (right-click undoes),
@@ -79,11 +82,27 @@ NaowhForever_Bags/
   (`catOrder`, `catNames`, `catFolded`, `catHidden`, `catCustom`, `catPins`, `catBreak`). A pin beats your
   rules, your rules beat the built-ins, and a hidden section's items go to the next section that fits, so an
   item is never out of sight. Dragging a section's name onto another moves it there; dropping an item on a
-  section's name pins it. Inside a section, items follow the Sort Order setting, as Sort does in your bags;
+  section's name pins it; one dropped from the other window (bank or bags) also moves into the first free slot
+  there that takes it. Inside a section, items follow the Sort Order setting, as Sort does in your bags;
   ties fall back to type, then name, so stacks of one item sit together. Value is the price of one item, not the
   stack, for the same reason.
   Built-in sections show only with items in them; your own show even when empty, as "Name (0)", so you can
   still edit or delete them.
+- By Bag sections are a separate store from By Type's (`bagSections` and `bagPins`, each split into `bags` and
+  `bank`), so pinning an item in one view, or in one window, never moves it in another. A pin beats the rules, and
+  the rules go in section order; anything left over stays in the main grid. Dragging a pinned item out of its
+  section, into another or onto the main grid, drops the pin, so it lands wherever its rules put it. Sections
+  claim items from every bag the window shows except the keyring, the reagent bag included, so an item Sort moves
+  to another bag stays in its section; the Reagent Bag section shows only what no section claimed. With no
+  sections, By Bag is the one grid it always was. While the window is open the layout stays still: a used-up item
+  leaves its slot where it is, and the layout is placed again only when a changed slot's item belongs to a
+  different section than the one it is drawn in, or when you drag an item out of its section, so no empty slot
+  is left behind. A slot that joins the main grid then goes at its end, or, when it holds another stack of an item
+  already there, in the first empty slot after that item, so nothing already there moves, whichever way it fills;
+  opening the window or sorting puts it back in bag order.
+- Ignore Sort on a By Bag section leaves its slots out of NF's sort the way a locked item's are, and Undo works
+  around them. The game's sort (the Sort setting "The Game's", and always the account bank) can't leave slots out,
+  so there the option is greyed out and says why.
 - Panels are placed by three layouts, Flow, Columns and Rows, plus a per-section "Start a New Row" (offered in
   Flow only, the one layout where sections share a row), rather than dragged and sized freely on a grid.
 - Lock is account-wide (`bagsLocked` in the account settings), so a locked item holds on every character. QoL's
