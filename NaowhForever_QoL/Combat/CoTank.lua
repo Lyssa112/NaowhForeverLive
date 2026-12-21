@@ -452,8 +452,11 @@ function Refresh()
     end
     unitEvents:UnregisterAllEvents()
     tank = nil
-    if not On() then
+    local waiting = On() and S.Get("coTankRaidOnly") and not unlocked and not IsInRaid()
+    if not On() or waiting then
         events:UnregisterAllEvents()
+        if waiting then events:RegisterEvent("GROUP_ROSTER_UPDATE") end
+        if debuffs then debuffs:Hide() end
         if frame then frame:Hide() end
         return
     end
@@ -517,6 +520,7 @@ ns.Shared.Settings.Page("QoL/Combat", S):Card({
         .. "in combat apply when the fight ends. Move it in the HUD Editor.",
     summary = Summary,
     rows = {
+        { key = "coTankRaidOnly", label = "Raid Groups Only", toggle = true },
         Group("Name"),
         { key = "coTankName", label = "Show Name", toggle = true },
         { key = "coTankNameLength", label = "Name Length", slider = NAME_LENGTH_RANGE, needs = "coTankName",
