@@ -1,6 +1,52 @@
 # Changelog
 
-## Unreleased
+## 2.8.0
+
+### Added
+- Boat and Zeppelin Timers: Only Near the Dock shows the Zone Timer only when you are close to a
+  dock (/nf > Map & Travel > Flights & Boats).
+- Bags: Cooldown Text Size, under Bag Window > Look; cooldown text is smaller by default.
+- More debuffs to pick in Raid Debuffs, such as Curse of Weakness, Curse of Tongues, Judgement of
+  Justice, Vampiric Embrace, Nightfall and Annihilator.
+- Max Tanks in Co-Tank Frame shows a bar for each of your group's other tanks, up to 8, for raids
+  with more than two tanks. Growth Direction and Tank Spacing set how they stack (Combat > Tank &
+  Healer > Co-Tank Frame).
+
+### Changed
+- Broker displays and the Minimap Icons list only show Naowh Forever modules and features that are
+  turned on. One you turn off stays in broker displays until a reload.
+- Bags: Square Icons zooms icons further and covers the bag bar and guild bank too.
+- Bags: with the Bag Bar on Hidden, one bag button shows or hides your bag slots and the keyring
+  keeps its button.
+- Bags: the reagent bag sits right under your bags with the same spacing, and stack counts sit
+  closer to the corner.
+- Raid Tools: boss art fills the whole boss card on the reminder pages, behind the boss's name.
+- Bags: Buy Slots and grey bank slots ask to buy the next slot in a themed popup instead of opening
+  the default bank.
+- Raid Debuffs shows one icon per effect: Armor, Faerie Fire, Attack Power, Attack Speed, Hit Chance
+  and Healing Taken each light for any debuff that gives it (Dungeons & Groups > Group Tools > Raid
+  Debuffs > Debuffs).
+- Raid Debuffs tracks the Judgements of Light, Wisdom and the Crusader from the start.
+- Generate BiS List now lets you choose Auto BiS, Pre-raid BiS or Raid BiS for your spec.
+- Bags: the open bag window no longer redraws every time the game loads an item that isn't in your
+  bags, such as while you browse the auction house.
+
+### Fixed
+- Dungeon Journal: The Barrow Deeps and Hyjal Summit show their boss art again instead of a green
+  card.
+- The Market: hovering a recipe that has no output item no longer throws a Lua error in the tooltip.
+- Bags: the guild bank window opens again instead of erroring.
+- Bags: Item Level and BoE Size also sizes the item level drawn by the BiS List's Bag Marks.
+- Bags: Sort leaves what is in your reagent bag there, soul shards included.
+- Bags: the keyring lines up with the bag window and its button has no black background.
+- Market: a Crates & Writs route no longer tells you to learn the druid-only flight in Nighthaven.
+- BiS List: generated lists and the picker leave out gear locked to other classes, such as Warrior
+  tier on a Paladin.
+- Raid Tools: the Time-Lost Battalion's card shows its face.
+- Dungeon Journal: My Class Only hides gear and tier tokens locked to other classes, such as Warrior
+  tier on a Paladin.
+- Saved Quest Rewards: your saved reward is selected as soon as the hand-in window opens (/nf >
+  Quests & Exploration > Quest Helpers).
 
 ## 2.7.0
 
