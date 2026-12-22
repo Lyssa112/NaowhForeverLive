@@ -1,6 +1,108 @@
 # Changelog
 
-## Unreleased
+## 2.7.0
+
+### Added
+- Flight Timer: Play a Sound plays a sound when your flight lands, with a choice of sound. To hear
+  it while alt-tabbed, turn on Sound in Background in the game's Sound settings. /nf > QoL > Travel
+  > Flight Timer
+- Dungeon Quest Tracker Growth Direction, so it can grow up or down from where you place it instead
+  of both ways (Dungeon Journal > Quest Tracker > Window > Growth Direction).
+- Square icons, specialty bag colors, a font picker and separate text size controls in Bags.
+- Hide the bag bar for wider search, show it on mouseover or leave it visible.
+- Main Bags Only excludes reagent space from the folded Empty count and footer.
+- Bank search shares the bag filter. Buy Slots opens the default purchase controls.
+- Debuffs per Row, Grow Left and Only Show Missing in Raid Debuffs.
+- Raid Groups Only in Co-Tank Frame.
+- Raid reminders made with Create in All Reminders, with no Boss ID, now fire on every raid boss,
+  for things like a potion on every pull (Reminders > All Reminders > Create).
+- Map & Travel > World Map > Biome Text shows your current biomes independently of Zone Info.
+- Preview running and completed runs and customize the timer, boss splits and comparison text
+  independently.
+- Top Bar: click a name in the Friends or Guild list to whisper them, or Shift-click to invite;
+  right-click a Battle.net friend to whisper their character.
+- Top Bar: Show Friend & Guild Notes puts each note after the name (QoL > Interface > Top Bar >
+  Buttons).
+- Buffs & Consumables: Mana Gem reminder for mages (Personal Buffs, off by default). It shows while
+  a gem you can conjure is missing from your bags, and a click conjures it.
+- With Undermine Reals enabled, compact Run Panel portraits show which bosses can still drop a Real
+  today.
+- Bags: make your own sections in the By Bag view of the bag and bank windows. Alt-right-click an
+  item and open Section, or drop an item on a section's name to pin it there.
+- Bags: a By Bag section can Ignore Sort, so Sort leaves its items where you put them.
+- Buffs & Consumables: mages are reminded to use a carried Scroll of Imbue when their weapon has
+  none on it (Personal Buffs to Remind > Imbue Scroll).
+- Farm mode, a tick on The Market's Farm page (off by default): while a loop runs, the minimap shows
+  every spot of it with your next stop in gold, nodes you gathered fade for 10 minutes, and the Loot
+  Session runs with the loop.
+- Farm mode: arrows on the minimap's edge point to your next stop and to the nearest spots just out
+  of view.
+- The Market: Fishing Pools on the Map and Fishing Pools on the Minimap (both off by default) show
+  the pools you have fished from, in The Market's settings and on Quality of Life's Map & Pins tab.
+- Farm mode learns from your own loops how long a gathered node usually stays empty: its dot stays
+  faded that long, and hovering it shows how often the node was up after a similar wait.
+- The Market's Farm page: tick Skip likely empty stops to have Farm mode's loop go past stops you
+  gathered that are likely still empty.
+- The Market's Farm page: tick Share gathers with my party and herbs and veins your party gathers
+  fade on your minimap in Farm mode, with who gathered them in the tooltip. Everyone sharing needs
+  it on.
+- The Market's Farm page: with Share gathers with my party on, Farm mode's loop goes past the stop a
+  party member is already riding to.
+
+### Changed
+- Home shows Raid Consumables and the Raid Ready count in Consumes.
+- Reminders uses closer crops for bundled boss portraits.
+- Reminders now shows larger, clearer boss portraits and two-line names in Hyjal Summit and The
+  Barrow Deeps.
+- Find Speedrun Splits under Raid Tools and Taunt Alerts under Raid Tools > Raid Cooldowns.
+- Top Bar: the Friends and Guild lists show up to 30 names instead of 40.
+- The Market's Farm page: Start Loop becomes Stop Loop on the zone whose loop is running.
+- The Market's Farm page: the map fades nodes you gathered for as long as Farm mode has learned they
+  stay empty, 10 minutes until then.
+
+### Fixed
+- Professions: profession tabs stay along the edge of the book instead of covering recipe controls.
+- Professions: opening the Skill-up Plan to 300, Crafting Queue or floating Shopping List brings it
+  in front of the book.
+- Professions: when using TSM crafting, click the crafting window, Crafting Queue or detached
+  Shopping List to bring it forward.
+- Slot overlays resize with icons and the bag bar clears the header.
+- Kreeg's shares Holiday Event with Mistletoe. Juju Ember and Chill have separate reminders and all
+  Jujus require a carried Cache of Mau'ari.
+- Changing bank settings after Buy Slots no longer leaves both bank windows hidden.
+- The Dungeon Quest Tracker waits for its first layout before saving its position when growing up or
+  down.
+- Buff Reminders respects the Cache of Mau'ari requirement even with Only If I Carry One turned off.
+- Professions: Buy from Vendor also offers the Shopping List materials the merchant sells that your
+  last scan has cheaper on the auction house, such as Deathweed at a poison vendor.
+- Searching for a setting inside a specific group opens that group alone.
+- The Dungeon Journal now lists 59 more boss drops across The Barrow Deeps and Hyjal Summit.
+- Raid List counts include bank and mail stock with Yellow When in Bank or Mail enabled, even when
+  you only have part of the amount you need.
+- Buffs & Consumables: the HUD Editor's sample icons no longer stay on screen after closing the
+  editor in a battleground.
+- Enemy attacks on dry ground no longer start Lava Jumps. The bar also recognizes repeated nature
+  damage while swimming in slime.
+- Disenchant Window: items in a gear set, on your BiS list or locked in Naowh Bags are now kept, so
+  Disenchant All no longer destroys them.
+- The Market: the tooltip's Best line now counts disenchanting for any character with Enchanting,
+  whatever their skill.
+- Quest Nameplates and Scan Players Nearby now include nameplates already on screen when they turn
+  on.
+- Raid Tools: reminders for whoever holds the boss now find it by its nameplate when it is not your
+  target.
+- Instance Tracker can now tell a dungeon copy from a nameplate, not only from your target or
+  mouseover.
+- Quest Reward Sell Price (QoL > Looting, Vendors & Mail) now shows the sell price on quest reward
+  tooltips. It showed nothing on Forever.
+- Upgrade Marks: the best-selling quest reward choice shows a gold coin instead of an empty dark
+  circle.
+- Consumable Bar: mage Scrolls of Imbue, familiar scrolls and Scroll of Comprehension can go on the
+  bar.
+- Buffs & Consumables: the Imbue Scroll reminder offers only scrolls you are high enough level to
+  use.
+- Glimmer: Reset on the Gathered on the Map card works again after you have opened Quality of Life's
+  Map & Pins tab.
 
 ## 2.6.1
 
