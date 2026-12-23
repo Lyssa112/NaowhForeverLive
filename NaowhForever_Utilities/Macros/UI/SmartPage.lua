@@ -33,7 +33,8 @@ local TEXT_NOTHING = ns.L("Nothing in your bags")
 local COUNT, SLOT = "x%d", ns.L("slot %s")
 
 local NOTES = { health = ns.L("Healthstone and potions"), healthstone = ns.L("Best healthstone"), healthPotion = ns.L("Best healing potion"),
-    mana = ns.L("Best mana potion"), food = ns.L("Conjured food first"), drink = ns.L("Conjured drink first"),
+    mana = ns.L("Best mana potion"), manaGem = ns.L("Best mana gem"),
+    food = ns.L("Conjured food first"), drink = ns.L("Conjured drink first"),
     bandage = ns.L("On yourself"), trinket1 = ns.L("Top trinket slot"), trinket2 = ns.L("Bottom trinket slot"),
     focus = ns.L("Marks and announces"), acceptPopup = ns.L("Ready checks, summons") }
 

@@ -7,7 +7,7 @@ beside an editor with two views. Simple, the default, is a short form: the spell
 to cast on yourself, and three switches; under it, one or two sentences say what a press does, above
 the text it writes. Advanced is the colored text editor with a line gutter, and a side panel with
 Build (each line as a sentence edited with menus, problems with a Fix it, lines and recipes to add),
-Reads as and Simulate. Export and Import on the tabs' top bar share your macros as a string. The Smart Macros (NF Health, NF Healthstone, NF Health Potion, NF Mana, NF Food, NF Drink, NF
+Reads as and Simulate. Export and Import on the tabs' top bar share your macros as a string. The Smart Macros (NF Health, NF Healthstone, NF Health Potion, NF Mana, NF Mana Gem, NF Food, NF Drink, NF
 Bandage, NF Trinket 1 and 2, NF Focus, NF Accept) are written by the module and kept on the best
 item or spell you carry, out of combat.
 The Library keeps, by class, the macros you saved to it and those your profile pack brings. Save a Macro on its
@@ -22,7 +22,7 @@ NaowhForever_Utilities/Macros/
   Macros.lua                its settings, the pack's class macros, the macro icons and the module table (ns.Macros)
   Constants.lua             the limits, icons and command sets several files share (M.C)
   Data/
-    Items.lua               the mana potions and bandages the Smart Macros use, best first (M.Items)
+    Items.lua               the mana gems, mana runes and bandages the Smart Macros use, best first (M.Items)
   Text.lua                  a macro's text read and written: problems and fixes, each line in words, one press
                             simulated, clauses built back into a line, the editor's colors, Shorten (M.Text)
   Commands.lua              the commands the game knows, whose they are, and which run a script (M.Commands)
@@ -61,7 +61,7 @@ Each layer uses only the ones above it. `M.Forge` holds the tabs' shared state (
   so a player can keep cheap buff food (an XP Well Fed) in use. `WELL_FED_BONUS` is above the
   conjured bonus, so it wins against Conjured First too. It changes NF Food only: NF Drink and the
   Food & Drink Bar keep their own pick.
-- A bag macro (health, healthstone, health potion, mana, food, drink, bandage) is made with a bare
+- A bag macro (health, healthstone, health potion, mana, mana gem, food, drink, bandage) is made with a bare
   `#showtooltip` when nothing in the bags matches, so it can be placed on a bar before the item
   arrives. It is filled when the item shows up, and a macro that already holds an item is left
   alone when the last one is used.
@@ -78,6 +78,20 @@ Each layer uses only the ones above it. `M.Forge` holds the tabs' shared state (
 - NF Health picks from the core's healing lists (`ns.HEALTHSTONES`, `ns.HEALING_POTIONS`, in
   `Shared/Game/Consumables.lua`), never Aura Buffs', so it works with Aura Buffs off. NF Mana's list
   (`ns.MANA_POTIONS`) is there too, so the Consumable Bar can tell mana potions apart without Macros.
+- NF Mana Gem is NF Mana for a mage's gems. `Items.MANA_GEMS` is Ruby, Citrine, Jade, Agate, the four items the Mana Gem
+  reminder in Aura Buffs counts; a mage can carry one of each. It is off until picked, like the reminder, and the Consumable
+  Bar does not carry it. It is a `/castsequence reset=combat` of every gem carried, best first, like NF Health's potions, not
+  a `/use` of the best: a macro only changes out of combat, so a plain `/use` of Ruby would keep naming it, greyed
+  out, once it is used up in a long fight, while a sequence moves its icon and its next press on to the next gem. Mana
+  gems share one cooldown with Demonic and Dark Runes (Wowhead's WoW Forever guide for mages), so one press uses one of
+  them, and a gem that is the only one carried is a plain `/use`. Include Runes (`manaGemRunes`, off)
+  switches to `Items.MANA_GEMS_AND_RUNES`: the two runes sit right after Ruby, before Citrine, Jade and Agate, which
+  they restore more than, at a cost in health. Runes stack, so each one carried is a step of its own, up to
+  `MAX_STEPS` as for potions: one step would leave the rest unused until the fight ends. Runes First
+  (`manaGemRunesFirst`, off) switches to `Items.RUNES_AND_MANA_GEMS`, the two runes ahead of Ruby too, so a rune is
+  the first step and the gems follow. It is read only while Include Runes is on, and its row is held off until then
+  (`RunesOn`, like Focus Marker under Mark Focus), saying "Turn on Macros" instead when Macros itself is off. Both
+  settings rewrite the macro at once (`REWRITES`, with Food Only and Well Fed First).
 - The Consumable Bar can carry every bag macro: NF Health, NF Healthstone, NF Health Potion, NF Mana,
   NF Food, NF Drink and NF Bandage (`ns.ConsumableMacros`).
   Its buttons run them by name, so this module's rewrite is all that keeps them current: a macro the

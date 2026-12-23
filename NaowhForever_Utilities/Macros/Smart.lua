@@ -27,6 +27,7 @@ local MACROS = {
     { key = "healthstone", name = "NF Healthstone" },
     { key = "healthPotion", name = "NF Health Potion" },
     { key = "mana", name = "NF Mana" },
+    { key = "manaGem", name = "NF Mana Gem" },
     { key = "food", name = "NF Food" },
     { key = "drink", name = "NF Drink" },
     { key = "bandage", name = "NF Bandage" },
@@ -36,12 +37,13 @@ local MACROS = {
     { key = "acceptPopup", name = "NF Accept", icon = C.ACCEPT_ICON },
 }
 
-local BAG_MACROS = { health = true, healthstone = true, healthPotion = true, mana = true, food = true,
+local BAG_MACROS = { health = true, healthstone = true, healthPotion = true, mana = true, manaGem = true, food = true,
     drink = true, bandage = true }
-local POTION_STEPS = 8
+local MAX_STEPS = 8
 local PLACEHOLDER = "#showtooltip"
 local EXTRA_SUFFIX = "Extra"
 local LINE_BREAK = "\\n"
+local REWRITES = { foodOnly = "food", foodWellFed = "food", manaGemRunes = "manaGem", manaGemRunesFirst = "manaGem" }
 
 local ready, pending, queued
 local warnedFull
@@ -83,14 +85,15 @@ local function Sequence(list)
     return "#showtooltip\n/castsequence reset=combat item:" .. table.concat(list, ", item:")
 end
 
-local function PotionSteps()
+local function CarriedSteps(list)
     wipe(steps)
-    for _, id in ipairs(ns.HEALING_POTIONS) do
+    for _, id in ipairs(list) do
         local count = C_Item.GetItemCount(id)
         if count > 0 and ns.ConsumableLevelAllowed(id) then
-            for _ = 1, math.min(count, POTION_STEPS - #steps) do steps[#steps + 1] = id end
+            for _ = 1, math.min(count, MAX_STEPS - #steps) do steps[#steps + 1] = id end
         end
     end
+    return steps
 end
 
 local function TrinketLines(slot)
@@ -103,7 +106,7 @@ end
 
 local BODIES = {
     health = function()
-        PotionSteps()
+        CarriedSteps(ns.HEALING_POTIONS)
         local stone = FirstCarried(ns.HEALTHSTONES)
         if stone then
             table.insert(steps, (S.Get("healthOrder") == "potion" and steps[1]) and 2 or 1, stone)
@@ -111,11 +114,15 @@ local BODIES = {
         return Sequence(steps)
     end,
     healthstone = function() return UseLines(ItemLine(FirstCarried(ns.HEALTHSTONES))) end,
-    healthPotion = function()
-        PotionSteps()
-        return Sequence(steps)
-    end,
+    healthPotion = function() return Sequence(CarriedSteps(ns.HEALING_POTIONS)) end,
     mana = function() return UseLines(ItemLine(FirstCarried(ns.MANA_POTIONS))) end,
+    manaGem = function()
+        local list = Items.MANA_GEMS
+        if S.Get("manaGemRunes") then
+            list = S.Get("manaGemRunesFirst") and Items.RUNES_AND_MANA_GEMS or Items.MANA_GEMS_AND_RUNES
+        end
+        return Sequence(CarriedSteps(list))
+    end,
     food = function()
         local food, drink = ns.BestFoodAndDrink(S.Get("foodWellFed"))
         if S.Get("foodOnly") or drink == food then drink = nil end
@@ -278,7 +285,7 @@ end
 
 local function SettingChanged(key, value)
     for _, m in ipairs(MACROS) do
-        if key == m.key .. EXTRA_SUFFIX or ((key == "foodOnly" or key == "foodWellFed") and m.key == "food") then refresh[m.key] = true end
+        if key == m.key .. EXTRA_SUFFIX or REWRITES[key] == m.key then refresh[m.key] = true end
     end
     if value == false then
         for _, m in ipairs(MACROS) do
