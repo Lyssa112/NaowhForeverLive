@@ -87,8 +87,11 @@ Each layer uses only the ones above it. `M.Forge` holds the tabs' shared state (
   them, and a gem that is the only one carried is a plain `/use`. Include Runes (`manaGemRunes`, off)
   switches to `Items.MANA_GEMS_AND_RUNES`: the two runes sit right after Ruby, before Citrine, Jade and Agate, which
   they restore more than, at a cost in health. Runes stack, so each one carried is a step of its own, up to
-  `MAX_STEPS` as for potions: one step would leave the rest unused until the fight ends. The setting rewrites the macro at once (`REWRITES`, with Food Only and
-  Well Fed First).
+  `MAX_STEPS` as for potions: one step would leave the rest unused until the fight ends. Runes First
+  (`manaGemRunesFirst`, off) switches to `Items.RUNES_AND_MANA_GEMS`, the two runes ahead of Ruby too, so a rune is
+  the first step and the gems follow. It is read only while Include Runes is on, and its row is held off until then
+  (`RunesOn`, like Focus Marker under Mark Focus), saying "Turn on Macros" instead when Macros itself is off. Both
+  settings rewrite the macro at once (`REWRITES`, with Food Only and Well Fed First).
 - The Consumable Bar can carry every bag macro: NF Health, NF Healthstone, NF Health Potion, NF Mana,
   NF Food, NF Drink and NF Bandage (`ns.ConsumableMacros`).
   Its buttons run them by name, so this module's rewrite is all that keeps them current: a macro the

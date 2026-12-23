@@ -654,6 +654,51 @@ do
     Check("only a rune carried, runes off: the macro keeps what it had", t.Body("NF Mana Gem"), "#showtooltip\n/use item:5514")
 end
 
+-- Runes First: with Include Runes on, the runes go ahead of Ruby too; with it off the setting changes nothing.
+do
+    local t = Fixture({ settings = { manaGem = true }, bags = { 8008, 12662, 20520, 8007 } })
+    t.Fire("PLAYER_ENTERING_WORLD")
+    t.Set("manaGemRunesFirst", true)
+    Check("runes first, runes off: only the gems", t.Body("NF Mana Gem"),
+        "#showtooltip\n/castsequence reset=combat item:8008, item:8007")
+    t.Set("manaGemRunes", true)
+    Check("runes first, runes on: both runes ahead of Ruby at once", t.Body("NF Mana Gem"),
+        "#showtooltip\n/castsequence reset=combat item:12662, item:20520, item:8008, item:8007")
+    t.Set("manaGemRunesFirst", false)
+    Check("runes first off again: Ruby leads at once", t.Body("NF Mana Gem"),
+        "#showtooltip\n/castsequence reset=combat item:8008, item:12662, item:20520, item:8007")
+    t.Set("manaGemRunesFirst", true)
+    t.Bags({ 8008, 12662, 12662, 12662, 5514 })
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Tick()
+    Check("a stack of runes leads, then the gems", t.Body("NF Mana Gem"),
+        "#showtooltip\n/castsequence reset=combat item:12662, item:12662, item:12662, item:8008, item:5514")
+    t.Bags({ 8008, 5514 })
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Tick()
+    Check("no rune carried: the gems as usual", t.Body("NF Mana Gem"),
+        "#showtooltip\n/castsequence reset=combat item:8008, item:5514")
+end
+
+-- The Runes First row waits for Include Runes, and says which switch is missing.
+do
+    local t = Fixture({ settings = { manaGem = true } })
+    local function Row(label)
+        for _, row in ipairs(t.cards["Macros/Settings:manaGem"].rows) do
+            if row.label == label then return row end
+        end
+    end
+    Check("Include Runes is its own switch", Row("Include Runes").key, "manaGemRunes")
+    Check("Runes First has its own setting", Row("Runes First").key, "manaGemRunesFirst")
+    Check("Runes First waits for Include Runes", Row("Runes First").needs(), false)
+    Check("and says so", Row("Runes First").why(), "Needs Include Runes")
+    t.Set("manaGemRunes", true)
+    Check("Include Runes on frees it", Row("Runes First").needs(), true)
+    t.Set("enabled", false)
+    Check("Macros off holds it again", Row("Runes First").needs(), false)
+    Check("saying Macros is what is off", Row("Runes First").why(), "Turn on Macros")
+end
+
 -- Only a rune carried: turning Include Runes off takes it out of the macro, which would otherwise keep naming it.
 do
     local t = Fixture({ settings = { manaGem = true, manaGemRunes = true }, bags = { 12662 } })

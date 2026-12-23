@@ -43,7 +43,7 @@ local MAX_STEPS = 8
 local PLACEHOLDER = "#showtooltip"
 local EXTRA_SUFFIX = "Extra"
 local LINE_BREAK = "\\n"
-local REWRITES = { foodOnly = "food", foodWellFed = "food", manaGemRunes = "manaGem" }
+local REWRITES = { foodOnly = "food", foodWellFed = "food", manaGemRunes = "manaGem", manaGemRunesFirst = "manaGem" }
 
 local ready, pending, queued
 local warnedFull
@@ -117,7 +117,10 @@ local BODIES = {
     healthPotion = function() return Sequence(CarriedSteps(ns.HEALING_POTIONS)) end,
     mana = function() return UseLines(ItemLine(FirstCarried(ns.MANA_POTIONS))) end,
     manaGem = function()
-        local list = S.Get("manaGemRunes") and Items.MANA_GEMS_AND_RUNES or Items.MANA_GEMS
+        local list = Items.MANA_GEMS
+        if S.Get("manaGemRunes") then
+            list = S.Get("manaGemRunesFirst") and Items.RUNES_AND_MANA_GEMS or Items.MANA_GEMS_AND_RUNES
+        end
         return Sequence(CarriedSteps(list))
     end,
     food = function()

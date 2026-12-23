@@ -10,6 +10,7 @@ local Group = Settings.Group
 local ORDER_KEPT, ORDER_HEALTH, ORDER_FOOD, ORDER_GEM, ORDER_EXTRA, ORDER_FOCUS = 5, 20, 22, 23, 25, 30
 local MACROS_OFF = ns.L("Turn on Macros")
 local USED_BY_BAR = ns.L("Used by Consumable Bar")
+local NEEDS_RUNES = ns.L("Needs Include Runes")
 local BAR_PAGE, BAR_CARD = "Consumable Bar/Settings", "Consumable Bar/Settings:adding"
 local TEXT_KEPT = ns.L("%d of %d kept current")
 local TEXT_ANNOUNCES_MARKS = ns.L("Announces and marks your focus")
@@ -27,6 +28,8 @@ local MARKER_ORDER = { 8, 7, 6, 5, 4, 3, 2, 1 }
 local On = Smart.On
 
 local function MarkOn() return On() and S.Get("focusMark") == true end
+local function RunesOn() return On() and S.Get("manaGemRunes") == true end
+local function RunesWhy() return On() and NEEDS_RUNES or MACROS_OFF end
 
 local function HealthSummary(store)
     return HEALTH_ORDER_VALUES[store.Get("healthOrder")] or ""
@@ -131,6 +134,9 @@ page:Card({
     rows = {
         { key = "manaGemRunes", label = "Include Runes", toggle = true, needs = On, why = MACROS_OFF,
           help = "A Demonic or Dark Rune goes before your weaker gems: more mana, at a cost in health." },
+        { key = "manaGemRunesFirst", label = "Runes First", toggle = true, needs = RunesOn,
+          why = RunesWhy,
+          help = "The runes go before every gem, your best one too, so a rune is used first and the gems come after." },
     },
 })
 
