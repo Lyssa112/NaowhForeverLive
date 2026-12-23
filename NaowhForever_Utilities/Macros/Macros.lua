@@ -6,8 +6,9 @@ local F = ns.FEATURES.macros
 local S = ns.UI.ModuleSettings("macros", {
     enabled = F.enabled, classMacros = {},
     health = F.health, healthOrder = "potion", healthstone = F.healthstone, healthPotion = F.healthPotion,
-    mana = F.mana, food = F.food, foodOnly = false, foodWellFed = false, drink = F.drink, bandage = F.bandage,
-    healthExtra = "", healthstoneExtra = "", healthPotionExtra = "", manaExtra = "", foodExtra = "",
+    mana = F.mana, manaGem = F.manaGem, manaGemRunes = false,
+    food = F.food, foodOnly = false, foodWellFed = false, drink = F.drink, bandage = F.bandage,
+    healthExtra = "", healthstoneExtra = "", healthPotionExtra = "", manaExtra = "", manaGemExtra = "", foodExtra = "",
     drinkExtra = "", bandageExtra = "",
     trinket1 = F.trinket1, trinket2 = F.trinket2,
     focus = F.focus, focusMark = true, focusMarker = 8, focusAnnounce = true,

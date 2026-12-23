@@ -27,6 +27,7 @@ local MACROS = {
     { key = "healthstone", name = "NF Healthstone" },
     { key = "healthPotion", name = "NF Health Potion" },
     { key = "mana", name = "NF Mana" },
+    { key = "manaGem", name = "NF Mana Gem" },
     { key = "food", name = "NF Food" },
     { key = "drink", name = "NF Drink" },
     { key = "bandage", name = "NF Bandage" },
@@ -36,12 +37,13 @@ local MACROS = {
     { key = "acceptPopup", name = "NF Accept", icon = C.ACCEPT_ICON },
 }
 
-local BAG_MACROS = { health = true, healthstone = true, healthPotion = true, mana = true, food = true,
+local BAG_MACROS = { health = true, healthstone = true, healthPotion = true, mana = true, manaGem = true, food = true,
     drink = true, bandage = true }
 local POTION_STEPS = 8
 local PLACEHOLDER = "#showtooltip"
 local EXTRA_SUFFIX = "Extra"
 local LINE_BREAK = "\\n"
+local REWRITES = { foodOnly = "food", foodWellFed = "food", manaGemRunes = "manaGem" }
 
 local ready, pending, queued
 local warnedFull
@@ -83,6 +85,14 @@ local function Sequence(list)
     return "#showtooltip\n/castsequence reset=combat item:" .. table.concat(list, ", item:")
 end
 
+local function CarriedSteps(list)
+    wipe(steps)
+    for _, id in ipairs(list) do
+        if C_Item.GetItemCount(id) > 0 and ns.ConsumableLevelAllowed(id) then steps[#steps + 1] = id end
+    end
+    return steps
+end
+
 local function PotionSteps()
     wipe(steps)
     for _, id in ipairs(ns.HEALING_POTIONS) do
@@ -116,6 +126,10 @@ local BODIES = {
         return Sequence(steps)
     end,
     mana = function() return UseLines(ItemLine(FirstCarried(ns.MANA_POTIONS))) end,
+    manaGem = function()
+        local list = S.Get("manaGemRunes") and Items.MANA_GEMS_AND_RUNES or Items.MANA_GEMS
+        return Sequence(CarriedSteps(list))
+    end,
     food = function()
         local food, drink = ns.BestFoodAndDrink(S.Get("foodWellFed"))
         if S.Get("foodOnly") or drink == food then drink = nil end
@@ -278,7 +292,7 @@ end
 
 local function SettingChanged(key, value)
     for _, m in ipairs(MACROS) do
-        if key == m.key .. EXTRA_SUFFIX or ((key == "foodOnly" or key == "foodWellFed") and m.key == "food") then refresh[m.key] = true end
+        if key == m.key .. EXTRA_SUFFIX or REWRITES[key] == m.key then refresh[m.key] = true end
     end
     if value == false then
         for _, m in ipairs(MACROS) do

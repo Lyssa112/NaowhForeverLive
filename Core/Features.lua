@@ -346,6 +346,7 @@ ns.FEATURES = {
         healthstone = false,
         healthPotion = false,
         mana = true,
+        manaGem = false,
         food = true,
         drink = false,
         bandage = true,

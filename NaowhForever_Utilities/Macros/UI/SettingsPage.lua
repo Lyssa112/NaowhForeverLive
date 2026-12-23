@@ -7,7 +7,7 @@ local Smart = M.Smart
 local Settings = ns.Shared.Settings
 local Group = Settings.Group
 
-local ORDER_KEPT, ORDER_HEALTH, ORDER_FOOD, ORDER_EXTRA, ORDER_FOCUS = 5, 20, 22, 25, 30
+local ORDER_KEPT, ORDER_HEALTH, ORDER_FOOD, ORDER_GEM, ORDER_EXTRA, ORDER_FOCUS = 5, 20, 22, 23, 25, 30
 local MACROS_OFF = ns.L("Turn on Macros")
 local USED_BY_BAR = ns.L("Used by Consumable Bar")
 local BAR_PAGE, BAR_CARD = "Consumable Bar/Settings", "Consumable Bar/Settings:adding"
@@ -66,6 +66,7 @@ local function KeptRows()
         KeptRow("healthstone", "NF Healthstone", "Your best healthstone alone."),
         KeptRow("healthPotion", "NF Health Potion", "Your best healing potion alone."),
         KeptRow("mana", "NF Mana", "Your best mana potion."),
+        KeptRow("manaGem", "NF Mana Gem", "Your best Mana Gem."),
         KeptRow("food", "NF Food", "Your best food and drink, conjured first."),
         KeptRow("drink", "NF Drink", "Your best drink alone, conjured first."),
         { label = "Conjured First", toggle = true, needs = On, why = MACROS_OFF,
@@ -121,6 +122,15 @@ page:Card({
           help = "NF Food uses only food, and NF Drink is the one for drink." },
         { key = "foodWellFed", label = "Well Fed First", toggle = true, needs = On, why = MACROS_OFF,
           help = "NF Food uses food that gives Well Fed before any other food." },
+    },
+})
+
+page:Card({
+    id = "manaGem", name = "Mana Gem Macro", order = ORDER_GEM,
+    help = "NF Mana Gem uses the best Mana Gem in your bags. Switch it on in Kept Current.",
+    rows = {
+        { key = "manaGemRunes", label = "Include Runes", toggle = true, needs = On, why = MACROS_OFF,
+          help = "A Demonic or Dark Rune goes before your weaker gems: more mana, at a cost in health." },
     },
 })
 

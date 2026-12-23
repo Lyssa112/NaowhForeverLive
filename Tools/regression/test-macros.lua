@@ -582,6 +582,79 @@ do
         "#showtooltip\n/use [@player] item:14529")
 end
 
+-- Mana Gem: the best gem carried, Ruby first; a bare #showtooltip with none, and the last one used leaves it as it was.
+do
+    local t = Fixture({ settings = {}, bags = { 8008 } })
+    t.Fire("PLAYER_ENTERING_WORLD")
+    Check("mana gem not made while off", t.Body("NF Mana Gem"), nil)
+end
+
+do
+    local t = Fixture({ settings = { manaGem = true }, bags = {} })
+    t.Fire("PLAYER_ENTERING_WORLD")
+    Check("placeholder gem macro without gems", t.Body("NF Mana Gem"), "#showtooltip")
+    t.Bags({ 5514, 5513 })
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Tick()
+    Check("the gems carried, best first", t.Body("NF Mana Gem"), "#showtooltip\n/castsequence reset=combat item:5513, item:5514")
+    t.Bags({ 5514, 8007, 5513, 8008 })
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Tick()
+    Check("Ruby first, the rest behind it", t.Body("NF Mana Gem"), "#showtooltip\n/castsequence reset=combat item:8008, item:8007, item:5513, item:5514")
+    t.Bags({ 5514, 8007 })
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Tick()
+    Check("the next best leads once Ruby is used", t.Body("NF Mana Gem"), "#showtooltip\n/castsequence reset=combat item:8007, item:5514")
+    t.Bags({})
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Tick()
+    Check("gem kept after the last is used", t.Body("NF Mana Gem"), "#showtooltip\n/castsequence reset=combat item:8007, item:5514")
+    Check("a mana potion is not a gem", t.Body("NF Mana"), nil)
+end
+
+do
+    local t = Fixture({ level = 50, levels = { [8008] = 58, [8007] = 48 }, settings = { manaGem = true },
+        bags = { 8008, 8007, 5513 } })
+    t.Fire("PLAYER_ENTERING_WORLD")
+    Check("under-level gem omitted", t.Body("NF Mana Gem"), "#showtooltip\n/castsequence reset=combat item:8007, item:5513")
+end
+
+-- Include Runes: a Demonic Rune, then a Dark Rune, right after Ruby and before the weaker gems; the macro follows the setting at once.
+do
+    local t = Fixture({ settings = { manaGem = true }, bags = { 12662, 20520, 8007 } })
+    t.Fire("PLAYER_ENTERING_WORLD")
+    Check("runes off: the gem, never a rune", t.Body("NF Mana Gem"), "#showtooltip\n/use item:8007")
+    t.Set("manaGemRunes", true)
+    Check("runes on: both runes before Citrine at once", t.Body("NF Mana Gem"), "#showtooltip\n/castsequence reset=combat item:12662, item:20520, item:8007")
+    t.Bags({ 20520, 8007 })
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Tick()
+    Check("then a Dark Rune ahead of Citrine", t.Body("NF Mana Gem"), "#showtooltip\n/castsequence reset=combat item:20520, item:8007")
+    t.Bags({ 20520, 5514, 12662, 8008 })
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Tick()
+    Check("Ruby, the runes, then the weakest gem", t.Body("NF Mana Gem"), "#showtooltip\n/castsequence reset=combat item:8008, item:12662, item:20520, item:5514")
+    t.Bags({ 20520, 5514 })
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Tick()
+    Check("a rune ahead of the weakest gem", t.Body("NF Mana Gem"), "#showtooltip\n/castsequence reset=combat item:20520, item:5514")
+    t.Set("manaGemRunes", false)
+    Check("runes off again: the gem at once", t.Body("NF Mana Gem"), "#showtooltip\n/use item:5514")
+    t.Bags({ 20520 })
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Tick()
+    Check("only a rune carried, runes off: the macro keeps what it had", t.Body("NF Mana Gem"), "#showtooltip\n/use item:5514")
+end
+
+-- Only a rune carried: turning Include Runes off takes it out of the macro, which would otherwise keep naming it.
+do
+    local t = Fixture({ settings = { manaGem = true, manaGemRunes = true }, bags = { 12662 } })
+    t.Fire("PLAYER_ENTERING_WORLD")
+    Check("only a rune carried, runes on: it is used", t.Body("NF Mana Gem"), "#showtooltip\n/use item:12662")
+    t.Set("manaGemRunes", false)
+    Check("runes off: the macro no longer names it", t.Body("NF Mana Gem"), "#showtooltip")
+end
+
 -- Health split in two: the stone alone, the potions alone, NF Health unchanged.
 do
     local t = Fixture({ settings = { health = true, healthstone = true, healthPotion = true },
@@ -1158,7 +1231,7 @@ do
     Check("the card is drawn again when the bar's items change", t.cards["Macros/Settings:kept"].watch[1],
         t.ns.QoLSettings)
     Check("the bar's Health cog offers the same priority", t.ns.HealthOrderChoices.values.potion, "Potion First")
-    Check("counted as kept current", t.cards["Macros/Settings:kept"].summary(t.ns.MacroSettings), "1 of 11 kept current")
+    Check("counted as kept current", t.cards["Macros/Settings:kept"].summary(t.ns.MacroSettings), "1 of 12 kept current")
 end
 
 -- A warrior on a profile shared with a caster whose bar carries NF Mana: the account-wide macro stays.
