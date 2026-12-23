@@ -67,6 +67,10 @@ NaowhForever_Bags/
   bag. The bag is the holder's ID and the slot the button's ID, both kept on the C side, so the game's own click
   code reads nothing this addon wrote and an item used from the window is used as from the game's own bags, in
   combat too. The module never sets `bagID` or any other field that click code reads.
+- The window and a button for every slot are made at login (`Window.Apply`, `Grid.Ready`), and for a bigger bag
+  once you are out of combat. On a button an addon makes in combat the game forbids using items
+  (`UseContainerItem`) until a reload, so a window first opened in a fight could not use any. Only a slot first
+  drawn during a fight, such as a bigger bag equipped with the window open, still has that.
 - `ICON_ZOOM` is 0.08: the frame drawn into the game's 64px icons, its quest border and the empty slot's art ends 5px
   in at the rounded corners (5/64), so this takes it off and no more of the picture.
   With the quest border's frame gone, a quest item's own border is gold instead.
