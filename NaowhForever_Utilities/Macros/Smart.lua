@@ -39,7 +39,7 @@ local MACROS = {
 
 local BAG_MACROS = { health = true, healthstone = true, healthPotion = true, mana = true, manaGem = true, food = true,
     drink = true, bandage = true }
-local POTION_STEPS = 8
+local MAX_STEPS = 8
 local PLACEHOLDER = "#showtooltip"
 local EXTRA_SUFFIX = "Extra"
 local LINE_BREAK = "\\n"
@@ -88,19 +88,12 @@ end
 local function CarriedSteps(list)
     wipe(steps)
     for _, id in ipairs(list) do
-        if C_Item.GetItemCount(id) > 0 and ns.ConsumableLevelAllowed(id) then steps[#steps + 1] = id end
-    end
-    return steps
-end
-
-local function PotionSteps()
-    wipe(steps)
-    for _, id in ipairs(ns.HEALING_POTIONS) do
         local count = C_Item.GetItemCount(id)
         if count > 0 and ns.ConsumableLevelAllowed(id) then
-            for _ = 1, math.min(count, POTION_STEPS - #steps) do steps[#steps + 1] = id end
+            for _ = 1, math.min(count, MAX_STEPS - #steps) do steps[#steps + 1] = id end
         end
     end
+    return steps
 end
 
 local function TrinketLines(slot)
@@ -113,7 +106,7 @@ end
 
 local BODIES = {
     health = function()
-        PotionSteps()
+        CarriedSteps(ns.HEALING_POTIONS)
         local stone = FirstCarried(ns.HEALTHSTONES)
         if stone then
             table.insert(steps, (S.Get("healthOrder") == "potion" and steps[1]) and 2 or 1, stone)
@@ -121,10 +114,7 @@ local BODIES = {
         return Sequence(steps)
     end,
     healthstone = function() return UseLines(ItemLine(FirstCarried(ns.HEALTHSTONES))) end,
-    healthPotion = function()
-        PotionSteps()
-        return Sequence(steps)
-    end,
+    healthPotion = function() return Sequence(CarriedSteps(ns.HEALING_POTIONS)) end,
     mana = function() return UseLines(ItemLine(FirstCarried(ns.MANA_POTIONS))) end,
     manaGem = function()
         local list = S.Get("manaGemRunes") and Items.MANA_GEMS_AND_RUNES or Items.MANA_GEMS
