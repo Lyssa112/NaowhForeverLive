@@ -1,6 +1,29 @@
 # Changelog
 
-## Unreleased
+## 2.9.1
+
+### Added
+- Tooltip Position puts tooltips at the cursor, always or only out of combat, with an optional key
+  to hold for the default spot (/nf > Interface > Tooltips, off by default).
+- Macros: NF Mana Gem, a Smart Macro that uses the best Mana Gem in your bags. Include Runes puts
+  your Demonic and Dark Runes right after a Mana Ruby, and Runes First puts them before it. Turn it
+  on in /nf > Action Bars & Macros > Macro Options > Kept Current; the rune options are there too,
+  under Mana Gem Macro.
+
+### Changed
+- Bags: the gold and the footer's Naowh Forever text are larger and readable on every theme (/nf >
+  Bags, Loot & Mail > Bag Window > Look > Gold Size).
+
+### Fixed
+- Profiles: Reset puts every setting in the profile back to its default and keeps your saved picks,
+  lists and layouts (/nf > Profiles). It left the settings as they were and only cleared your class
+  macros.
+- Profiles: applying one of Naowh's setups keeps your own Bags sections and pins, Watch List,
+  Consumable Bar items, Destroy Cheapest ignore list and Professions shopping favorites.
+- Top Bar: with the bar at the bottom of the screen, its tooltips open above it instead of over its
+  buttons (/nf > Interface > Top Bar).
+- Bags: the free count and the Empty tile no longer count empty slots in profession, ammo or soul
+  bags.
 
 ## 2.9.0
 
