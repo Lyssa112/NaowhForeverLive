@@ -94,17 +94,40 @@ NaowhForever_Combat/AuraBuffs/
   poison. While it is on, the menu's items say which click is which.
 - In combat the client refuses addons the player's auras outright (`GetAuraDataByIndex` errors,
   `GetPlayerAuraBySpellID` returns nil with the buff up), and it withdraws them at boss pulls
-  before `InCombatLockdown()` turns true. Every read is gated on
+  before `InCombatLockdown()` turns true. Outside battlegrounds every read is gated on
   `C_Secrets.ShouldAurasBeSecret()`, and the reminders keep what they last showed until combat
   ends, or they would read every buff as missing. `InCombatLockdown()` is still false while
   `PLAYER_REGEN_DISABLED` is handled, so that event is checked too.
-- The HUD Editor's preview is never kept that way: closing the editor while auras are secret, as they are for
-  a whole battleground, empties the row instead of leaving the sample icons up.
-- So Show in Battlegrounds can keep a kind out of a battleground but cannot make the row update in one: it
-  keeps what it showed when you entered. The switches' help says so.
+- The HUD Editor's preview is never kept that way: closing the editor while auras are secret, as they are at
+  a boss pull, empties the row instead of leaving the sample icons up.
 - `C_Spell.GetSpellTexture` returns the original icon's ID second; the card's preview takes only the first,
   or the second is drawn as the icon's count.
 - A `UNIT_AURA` unit arrives secret while auras are restricted; `PLAYER_REGEN_ENABLED` catches up.
+- Auras are secret for a whole battleground or arena, so holding the row until they are not (HateYoFace's
+  report) meant it never changed there. Out of combat it now refreshes in one (`Frozen`), and each reminder is
+  worked out from what can be read:
+  - Weapon enhancements are not auras and work as anywhere.
+  - A buff whose IDs are all `false` in `C_Secrets.ShouldSpellAuraBeSecret` is read by ID (`BySpell`), and
+    reminds, counts and glows as usual. `GetAuraDataByIndex` errors there, so nothing is listed, and a read that
+    comes back secret means unknown, not missing (`HELD`). Each lookup is kept for one refresh (`ForgetReads`), as a
+    40-player raid otherwise asks for the same spells several times.
+  - A buff with any secret ID (`Unread`) keeps its icon in the row under the aura display that Consumable Timers
+    uses: the client covers it while the buff is up. The addon cannot tell which it is, so there is no glow, count
+    or warning before it runs out, and no click that would drink a flask, turn off a toggle or sacrifice another
+    demon (`sacrifice`). The hover menu still works. Food is always shown this way when none is found, since a Well
+    Fed missing from `D.WELL_FED` cannot be matched by name there. An elixir or scroll that a secret buff may outrank
+    is too, and that buff covers it as well. The display cannot tell whose buff it is, so another hunter's Aspect of
+    the Pack covers yours. Where the display cannot be set up, these icons are left out.
+  - A secret raid buff is shown for yourself only, and only if you can cast it: the display is on you, and nothing
+    says who else lacks it. The camp and stronger versions cover it too, and it is left out while you are dead.
+    A readable raid buff counts a member who only has a secret camp or stronger version as missing it: taking that as
+    unknown would drop the group count of every raid buff with a camp version.
+  - Hunter's Mark, Feed Pet and typed Spell IDs (matched by name), and Soulstone, Thorns on tanks and Soul Link
+    (which can be on the demon) when secret, are left out.
+- In a battleground `pvpEvents` refreshes the row on your own `UNIT_AURA`, whose secret unit the main handler drops,
+  and when the restrictions start or end (`ADDON_RESTRICTION_STATE_CHANGED`). It listens only in one (`ListenPvP`);
+  leaving while auras are still secret is `waitingForAuras`' case. A teammate's buff ending is seen on the next
+  refresh; your own casts bring one while a reminder watches the group.
 - The Campfire reads your auras once a frame, on the frame after however many `UNIT_AURA` arrive in it
   (`auraQueued`). The Sleeping Bag answers `BAG_UPDATE_COOLDOWN`, which any item's cooldown fires, only
   while it shows; it reads its cooldown again each time it is shown.
@@ -166,7 +189,7 @@ NaowhForever_Combat/AuraBuffs/
   Dungeons, Raids and Battlegrounds switches, read from `IsInInstance()`: a party instance is a dungeon,
   a raid instance a raid, a battleground or arena the Battlegrounds switch (`consumablesPvP`,
   `raidBuffsPvP`, `personalBuffsPvP`), and anything else the world. Robin asked for the Battlegrounds
-  switch: the reminders are not reliable there. Its defaults match the World ones, which battlegrounds
+  switch: the reminders know less there. Its defaults match the World ones, which battlegrounds
   followed before. `PLAYER_ENTERING_WORLD` fires through every instance's loading screen, so it
   is enough to follow the place.
 - Hide in Combat (`buffsHideCombat`, off by default) is Phixuz's ask. The row does not refresh in combat and its

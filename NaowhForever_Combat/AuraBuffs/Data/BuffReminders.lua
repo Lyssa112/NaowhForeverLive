@@ -247,7 +247,7 @@ D.PERSONAL = {
         help = "Remind me to link to my living demon.", spells = { D.SOUL_LINK }, auras = { D.SOUL_LINK, D.LINK_BUFF } },
     { key = "demonArmor", name = "Demon Armor", class = "WARLOCK",
         spells = { 11735, 11734, 11733, 1086, 706, 696, 687, 403619 } },
-    { key = "demonicSacrifice", name = "Demonic Sacrifice", class = "WARLOCK", off = true,
+    { key = "demonicSacrifice", name = "Demonic Sacrifice", class = "WARLOCK", off = true, sacrifice = true,
         help = "Your sacrificed demon's buff. A click sacrifices the demon you have out.",
         spells = { 18788 }, auras = { 18789, 18790, 18791, 18792 } },
     { key = "firestone", name = "Firestone", class = "WARLOCK", weapons = { 16 }, off = true, conjure = true,
