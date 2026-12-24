@@ -1,12 +1,96 @@
 # Changelog
 
-## Unreleased
+## 3.0.0
 
 **Merry Christmas and Happy Holidays, everyone!**
 
 Thank you all for your support with Naowh Forever!
 
 There will be no new builds for the next day or two unless a critical bug pops up. Please be patient with response times, and if you're stuck, check our [FAQ](https://naowh.gg/faq/forever) and use the Search feature.
+
+### Added
+- Bags: Ctrl-right-click an item to lock or unlock it (/nf > Bags, Loot & Mail > Bag Window > Item
+  Marks).
+- Bags: Quick Actions, a button that disenchants, comprehends or picks the lock of the next item
+  with each click; right-click it to choose the items yourself (/nf > Bags, Loot & Mail > Bag Window
+  > Quick Actions, off by default).
+- Bags: Separate Gear Sets gives each of your equipment sets its own section (/nf > Bags, Loot &
+  Mail > Bag Window > Separate Gear Sets, off by default).
+- Boss Reminders: new abilities to pick for The Wild King, Umbrinoth and Gharalis the Abyssal (/nf >
+  Reminders).
+- Alt-right-click a bag item to set Protect and Pin in Place separately. Existing locks keep both
+  settings and Ctrl-right-click still toggles both.
+- Bag Header and Balances can show Tarnished Undermine Reals, other currencies and item counts.
+  Choose a compact header, hide individual buttons or add a Quick Actions shortcut.
+- Choose Quest Items Last for NF sorting and By Type sections, or Show Ammo Bag for a collapsible
+  quiver and pouch row in By Bag.
+- Bag Position can anchor bags to any screen corner and keep your previous draggable position. The
+  keyring and Bag Space adjust to available room.
+- Add Alt Dashboard to the Top Bar to see rested XP, gold and equipped item level across characters.
+- In Buffs & Consumables, override individual categories in the open world or make items and spells
+  display only. Changes to click actions made in combat take effect when combat ends.
+- Warlocks can enable a missing Soul Link reminder and hide Demonic Sacrifice while they know Soul
+  Link.
+- Upgrade Marks can show quest reward upgrades in Dialogue UI. Reload after disabling the
+  integration to restore Dialogue UI's own arrows.
+
+### Changed
+- Bags: a locked item can no longer be sold, traded, mailed, auctioned, disenchanted or deleted by a
+  click, and Sell All Junk and Auto Sell Junk skip it. Drag it to sell or mail it anyway.
+- Characters: turning it on or off now applies to your whole account, so the Alt Dashboard works on
+  every character whatever profile it uses. It is on after this update if any of your profiles had
+  it on (/nf > Bags, Loot & Mail > Loot > Characters).
+- Transport Timers: with Share Transport Timers on, coming near a dock asks players around you for
+  the timings you are missing.
+
+### Fixed
+- BiS List: anything you can wear in an empty slot is now marked as an upgrade, at every level (/nf
+  > Character & Gear > BiS List > Marks on Items > Bag Marks).
+- Bags: gear sets you save or change while your bags are closed now show in Gear Sets when you open
+  them.
+- Bags: searching for set finds the items in your gear sets whichever section they are in, so gear &
+  !set no longer picks up set pieces.
+- Characters: a character's rested XP no longer disappears from the Alt Dashboard and the Characters
+  window once you log in to another character. Log in to each character once to bring it back (/nf
+  alts).
+- Bags, QoL and The Market respect item locks even when the Bags addon is unloaded. NF warns when
+  EllesmereUI Auto Sell Junk could still sell locked items.
+- Send Groups stops if a letter's attachments change before sending. Bag actions and auction
+  confirmations recheck the selected items.
+- Profiles keep the correct character's settings when the game reports a character ID late or two
+  characters share a first name.
+- Profile imports ask before enabling automatic summons, resurrections, battleground releases and
+  marked bank transfers.
+- Raid cooldowns show a question mark when buff information is unavailable. Request alerts, macros
+  and interrupt tracking follow profile changes.
+- Craft queues handle delayed results, and Disenchant All clears its target when combat starts.
+- Loot tools handle missing Baganator and TSM features. Turning off QoL releases NF's Auctionator
+  price API.
+- Action bar imports wait for a clear cursor before continuing.
+- Instance Tracker: your other characters keep their XP and rested XP after you log out of them. Log
+  in to each character once to bring them back.
+- Bags: Sort no longer tries to put other reagents in a herb pouch or other special bag in the
+  reagent bag slot (/nf > Bags, Loot & Mail > Bag Window).
+- Bags: Sort no longer tries to put a spare herb pouch, quiver or soul bag inside another one.
+- Boss Reminders: a reminder set to certain casts with Which Ones no longer comes up on the wrong
+  cast, or twice, when BigWigs corrects a bar's time.
+- Transport Timers: the Horde zeppelins no longer say "Estimate out of date". A ship nobody has
+  timed yet says "Ride it once to time it."
+- Transport Timers: the Zephras Isle skycutters to Mulgore and Dalaran and the Stormwind Harbor to
+  Auberdine boat count down to the right times. Their saved timings are cleared once, so ride each
+  one again or get it from another player.
+- Bags: the free slot count leaves out a herb pouch or other special bag in the reagent bag slot
+  (/nf > Bags, Loot & Mail > Bag Window).
+- Professions: Create All no longer counts room in a special bag in the reagent bag slot for items
+  it won't take, or room for a crafted bag inside another special bag.
+- Destroy Cheapest: Reagent Bag When Full no longer offers items from a special bag in the reagent
+  bag slot for a reagent that bag won't take.
+- Buffs & Consumables: the settings preview no longer shows a long number on your personal buff's
+  icon.
+- Buffs & Consumables: reminders now update in battlegrounds and arenas while you are out of combat.
+  Where the game hides a buff, its icon stays up and your buff is drawn over it while you have it.
+- The Debuff Bar shows the red expiry border above the cooldown swipe, including Fire Vulnerability
+  for Mages using Glow Only for My Class.
 
 ## 2.9.2
 
