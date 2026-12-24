@@ -154,7 +154,7 @@ local function Fixture(class)
                 id = tonumber(id) or tonumber(id:match("item:(%d+)"))
                 return id, "", "", ITEMS[id] and ITEMS[id][1], 0, 4, 2
             end,
-            GetItemInfo = function() return "name", "link", 3, 10, 0 end,
+            GetItemInfo = function() return "name", "link", 3, 10, state.required or 0 end,
             GetItemStats = function(link)
                 local item = ITEMS[tonumber(link:match("item:(%d+)"))]
                 return item and item[2]
@@ -504,6 +504,43 @@ do
     check("still at level 9", Gain(41) ~= nil)
     state.level = 10
     check("from level 10 the spec's own weights decide", Gain(41) == nil)
+end
+
+-------------------------------------------------------------------------------
+--  A slot with nothing in it: anything you can wear there is an upgrade
+-------------------------------------------------------------------------------
+do
+    local ns, state = Fixture("SHAMAN")
+    local SW = ns.StatWeights
+    local function Fills(id) return SW.FillsEmpty(id, "item:" .. id) end
+    local key = SW.ActiveSpec()
+    state.level, state.worn = 6, { [17] = 11 }
+    check("the reported hammer, main hand empty and a shield on: an upgrade by its damage",
+        SW.BestGain(41, "item:41", SW.For(key), SW.Power(SW.For(key))) ~= nil and Fills(41))
+    state.level = 60
+    check("at any level", Fills(41))
+    check("a belt with no stats for an empty waist", Fills(33))
+    state.worn[6] = 32
+    check("not with a belt on", not Fills(33))
+    check("a two-hander needs both hands empty", not Fills(35))
+    state.worn = {}
+    check("then it fills them", Fills(35))
+    state.worn = { [16] = 35 }
+    check("an off-hand item has no empty hand beside a two-hander", not Fills(11))
+    state.worn = { [16] = 41 }
+    check("beside a one-hander it does", Fills(11))
+    check("a second weapon only with dual wield", not Fills(8))
+    state.dualWield = true
+    check("then it does", Fills(8))
+    state.worn = { [11] = 3 }
+    check("a second ring fills the other finger", Fills(4))
+    check("the ring you wear does not", not Fills(3))
+    state.level, state.required = 6, 7
+    check("nothing above your level", not Fills(4))
+    state.level = 7
+    check("until you reach it", Fills(4))
+    ns.ClassCanWear = function() return false end
+    check("nothing you cannot wear", not Fills(41))
 end
 
 -------------------------------------------------------------------------------
