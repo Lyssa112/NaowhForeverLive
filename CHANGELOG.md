@@ -1,6 +1,38 @@
 # Changelog
 
-## Unreleased
+## 2.9.2
+
+### Added
+- Debuff Bar: X Offset and Y Offset move the stack count (/nf > Raid Tools > Debuff Bar > Stacks,
+  both 0 by default).
+- Bags: hovering Sell Junk, Sell, Deposit, Attach or Withdraw Matches, Withdraw Quest Items or
+  Deposit Trade Goods shows how many items and slots it will move, and the vendor price when selling
+  (/nf > Bags, Loot & Mail > Bag Window).
+
+### Changed
+- Bags: the Matches button stays in place at a vendor, bank or mailbox, so your items no longer
+  shift when you search.
+
+### Fixed
+- Stat Weights: below level 10, a weapon that hits harder counts as an upgrade for casters and
+  healers too, even with no stats on it (/nf > Character & Gear > BiS List).
+- BiS List: the upgrade arrows in your bags follow a changed stat weight or spec right away (/nf >
+  Character & Gear > BiS List > Marks on Items > Bag Marks).
+- Debuff Bar: Glow When Red no longer covers the icon with a black square (/nf > Raid Tools > Debuff
+  Bar).
+- Debuff Bar: changing the countdown or stack text size no longer causes a Lua error while a debuff
+  is glowing.
+- The Market: using an item in your bags should no longer be blocked with an error that names The
+  Market.
+- Bags: gear you can't wear, by level, armor type or class, shows a red icon and item level.
+- Buff Reminders: Profession Cooldown Reminders no longer show Mooncloth to a tailor who can't make
+  it yet.
+- Dungeon Journal: item tooltips no longer change width when an item's source is long.
+- Bags: Sell Matches skips items a vendor won't buy, and the message after selling or moving counts
+  items instead of stacks.
+- Map Window: a world map moved at another UI scale or resolution no longer opens with its title bar
+  off the screen, where it could not be dragged back. Dragging it off the left edge now leaves
+  enough of the title bar to grab.
 
 ## 2.9.1
 
