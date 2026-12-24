@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 3.0.0
 
 **Merry Christmas and Happy Holidays, everyone!**
