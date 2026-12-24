@@ -63,19 +63,25 @@ function Bank.IsMarked(id)
     return Bank.On() and Bank.HasMark(id)
 end
 
+local function KeepsJunk(bag)
+    if bag == BACKPACK_CONTAINER then return C_Container.GetBackpackSellJunkDisabled() end
+    return C_Container.GetBagSlotFlag(bag, Enum.BagSlotFlags.ExcludeJunkSell)
+end
+
 local function SellGreyStep()
     greyPending = false
-    if not greyRunning or not Bank.On() or not S.Get("sellJunk") or InCombatLockdown()
+    if not greyRunning or not S.Get("enabled") or not S.Get("sellJunk") or InCombatLockdown()
         or GetCursorInfo() or not MerchantFrame or not MerchantFrame:IsShown() then
         greyRunning = false
         return
     end
     while greyBag <= LAST_BAG do
-        while greySlot <= GetContainerNumSlots(greyBag) do
+        while greySlot <= (KeepsJunk(greyBag) and 0 or GetContainerNumSlots(greyBag)) do
             local bag, slot = greyBag, greySlot
             greySlot = slot + 1
             local info = GetContainerItemInfo(bag, slot)
-            if info and not info.isLocked and not info.hasNoValue and not Bank.IsMarked(info.itemID) then
+            if info and not info.isLocked and not info.hasNoValue and not Bank.IsMarked(info.itemID)
+                and not (ns.ItemLocked and ns.ItemLocked(info.itemID)) then
                 local _, _, quality, _, _, _, _, _, _, _, price = GetItemInfo(info.itemID)
                 if quality == POOR and price and price > 0 then
                     if InCombatLockdown() or not MerchantFrame:IsShown() or GetCursorInfo() then return end
