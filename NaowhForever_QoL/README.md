@@ -604,6 +604,10 @@ NaowhForever_QoL/
   another character's surname cannot be read.
 - Forget a character exists because deleted or transferred characters otherwise stay in the
   counts and the Alts list for good.
+- Characters is switched on or off for the whole account (`charactersOn` in the account settings), like its
+  records, so a character on another profile still shows and adds to them. Until it is set there, it turns on
+  if any profile has it on, an imported one too, and stays on when that profile goes. Once it is set, no
+  profile or import changes it. Switching it also writes the profile's own `characters`, for exports.
 - Characters keeps one record per character, by its GUID, in the account settings (`characters`), across
   every realm and faction. It keeps only what no other store has: experience and rested, gear, item level,
   professions and their cooldowns, the watched reputation and the Watch List's, bag and bank slots. The
