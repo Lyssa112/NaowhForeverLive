@@ -142,6 +142,7 @@ for name, route in pairs(ns.TransportRoutes) do
     local last = 0
     for _, dock in ipairs(route.docks) do
         Check(ns.TransportData[dock.stop], name .. " docks at a known stop: " .. dock.stop)
+        Check(math.abs(dock.leave - dock.arrive - 60) < .001, name .. " waits a minute at " .. dock.stop)
         Check(english:find('L["' .. dock.place .. '"]', 1, true), "dock place is in enUS: " .. dock.place)
         Check(ns.TransportData[dock.stop].side == ns.TransportData[route.docks[1].stop].side,
             name .. "'s docks serve the same side")
@@ -195,6 +196,16 @@ Check(not Times.Ride(SHIP, 5000), "the same timing twice is not a new ride")
 Next(UC_DOCK, 5200, ship.docks[2].leave - 200, "departure")
 Check(Times.Record(UC_DOCK, "departure", 6000)
     and account.transportRides.Realm[SHIP].at == 6000 - ship.docks[2].leave, "a click at a dock times the whole ship")
+local SKYCUTTER = "Zephras Isle - Mulgore"
+account.transportRides.Other = { [SKYCUTTER] = { base = 5000, at = 5000, period = 347 }, [SHIP] = { base = 5000, at = 5000 } }
+account.transportRidesRetimed = nil
+Times.Prune(6000)
+Check(account.transportRides.Other[SKYCUTTER] == nil and account.transportRides.Other[SHIP],
+    "a timing saved with a retimed ship's old times is dropped on every realm, the others kept")
+Times.Ride(SKYCUTTER, 6000)
+Times.Prune(6010)
+Check(account.transportRides.Realm[SKYCUTTER], "only once: a new timing of it stays")
+account.transportRides.Other, account.transportRides.Realm[SKYCUTTER] = nil, nil
 local BRAVERY = "The Bravery"
 local bravery = ns.TransportRoutes[BRAVERY]
 Check(Times.Record("1424:Boat to Auberdine", "arrival", 7000)
@@ -342,6 +353,8 @@ ns.QoLSettings = {
 }
 dofile("NaowhForever_QoL/Travel/TransportRide.lua")
 dofile("NaowhForever_QoL/Travel/TransportCalls.lua")
+local atDock
+ns.TransportPeers = { AtDock = function(near, untimed) atDock = { near = near, untimed = untimed } end }
 dofile("NaowhForever_QoL/Travel/Transport.lua")
 Check(made == 0 and mapReads == 0 and layers == 0 and #tickers == 0,
     "default off builds no frames, reads no maps and watches no rides")
@@ -567,7 +580,7 @@ local function ShipTime(seconds, kind)
     return (kind == "arrival" and "Arrives in %d:%02d" or "Departs in %d:%02d"):format(math.floor(rounded / 60),
         rounded % 60)
 end
-local UNTIMED = "|cff4db5f5Not timed yet|r"
+local UNTIMED = "|cff4db5f5Ride it once to time it.|r"
 Check(#zoneTimers == 0, "the Zone Timer is not built while it is off")
 playerMap = 1454
 ns.QoLSettings.Set("transportZone", true)
@@ -581,7 +594,7 @@ Check(zone.shown and zone.names.text == "Zeppelin to Grom'gol\nZeppelin to Under
     "in Orgrimmar it lists Durotar's two zeppelins, with no minimap pins: " .. tostring(zone.names.text))
 local seconds, kind = Times.Dock(SHIP, 1, now)
 local shown = Lines(zone.times.text)
-Check(#shown == 2 and shown[1] == UNTIMED, "a ship nobody has timed says so: " .. shown[1])
+Check(#shown == 2 and shown[1] == UNTIMED, "a ship nobody has timed says how to time it: " .. shown[1])
 Check(shown[2]:find(ShipTime(seconds, kind), 1, true) and shown[2]:find("^|cff%x%x%x%x%x%x"),
     "a timed ship counts down in its color: " .. shown[2])
 Check(not zone.mover.shown, "no mover outside Unlock Mode")
@@ -719,5 +732,27 @@ Tick()
 Check(not zone.shown, "on again, still only near the dock")
 ns.QoLSettings.Set("transportZoneNear", false)
 Check(#DockChecks() == 0 and zone.shown, "turning the option off lists the zone again")
+
+-- Share Timings: the same watch tells the peers when you are at a dock, and if a ship there is not timed.
+ns.QoLSettings.Set("transportZone", false)
+Check(#DockChecks() == 0, "with the Zone Timer and sharing off, nothing watches the docks")
+account.transportRides = nil
+ns.QoLSettings.Set("transportShare", true)
+Check(#DockChecks() == 1 and not zone.shown, "sharing watches them without the Zone Timer")
+Tick()
+Check(atDock.near == false, "across the city is not at the dock")
+playerWorld = { harborDock.x, harborDock.y - 300 }
+Tick()
+Check(atDock.near and atDock.untimed, "in range of a ship nobody has timed")
+Times.Ride("Stormwind Harbor - Auberdine", now - 10)
+Tick()
+Check(atDock.near and not atDock.untimed, "and of one that is timed")
+playerMap = 1429
+Event("ZONE_CHANGED_NEW_AREA")
+Check(#DockChecks() == 0 and not atDock.near, "leaving the zone ends the watch and leaves the dock")
+playerMap = 1453
+Event("ZONE_CHANGED_NEW_AREA")
+ns.QoLSettings.Set("transportShare", false)
+Check(#DockChecks() == 0, "turning sharing off stops it")
 ns.QoLSettings.Set("transportTimers", false)
 print("transport timers: " .. checks .. " checks passed")
