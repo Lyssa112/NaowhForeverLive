@@ -28,9 +28,12 @@ local SIDE = { { right = "Right", left = "Left" }, { "right", "left" } }
 local FINISHED = { { ["end"] = "Move to the End", keep = "Keep Its Place" }, { "end", "keep" } }
 local ICON_RANGE = { 16, 80, 1 }
 local ICON_BORDER = { { quality = "Item Quality", black = "Black", none = "None" }, { "quality", "black", "none" } }
-local BORDER_COLOR = { { black = "Black", quality = "Item Quality", theme = "Theme" }, { "black", "quality", "theme" } }
-local NAME_COLOR = { { quality = "Item Quality", theme = "Theme", custom = "Custom" },
-    { "quality", "theme", "custom" } }
+local BORDER_COLOR = { { black = "Black", quality = "Item Quality" }, { "black", "quality" } }
+local NAME_COLOR = { { quality = "Item Quality", custom = "Custom" }, { "quality", "custom" } }
+if ns.foreverSkin then
+    BORDER_COLOR[1].theme, BORDER_COLOR[2][3] = "Theme", "theme"
+    NAME_COLOR[1].theme, NAME_COLOR[2] = "Theme", { "quality", "theme", "custom" }
+end
 local BAR_BG = { { bar = "Bar Color", custom = "Custom" }, { "bar", "custom" } }
 local BOE_POS = { { buttons = "Left of the Buttons", bottomleft = "Icon Bottom Left", bottomright = "Icon Bottom Right",
     topleft = "Icon Top Left", center = "Icon Centre" }, { "buttons", "bottomleft", "bottomright", "topleft", "center" } }
@@ -356,7 +359,7 @@ Settings.Page("QoL/Loot & Items", S):Card({
         { key = "lootRollBarsIconY", label = "Icon Y", slider = OFFSET_RANGE, help = "Moves the icon up or down." },
         Group("Background"),
         { key = "lootRollBarsBgColor", label = "Background Color", colour = true,
-          help = "Follows your theme until you pick a color." },
+          help = ns.foreverSkin and "Follows your theme until you pick a color." or nil },
         { key = "lootRollBarsBgAlpha", label = "Background Opacity", slider = St.ALPHA_RANGE, unit = "%",
           scale = St.PERCENT_SCALE, help = "0% leaves only the icon, text, buttons and bar." },
         { key = "lootRollBarsBorder", label = "Border", toggle = true, help = "A thin edge round each roll." },

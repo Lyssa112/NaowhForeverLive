@@ -298,10 +298,11 @@ local function Chosen(c)
         or math.abs(c.b - DEFAULT_BG.b) > CHOSEN)
 end
 
--- The theme's background until a color is picked, so an untouched Roll Bars follows the theme and the skin.
+-- On the Forever skin, the theme's background until a color is picked; the Naowh skin keeps the stored color.
 local function Background()
     local c = S.Get("lootRollBarsBgColor")
-    return Chosen(c) and c or ns.ThemeTint("bg", DEFAULT_BG)
+    if not ns.foreverSkin or Chosen(c) then return c end
+    return ns.ThemeTint("bg", DEFAULT_BG)
 end
 
 local function Tint(art, c)
@@ -526,7 +527,8 @@ function RollBars.Paint(f, d)
     end
     local q = ITEM_QUALITY_COLORS[d.quality] or ITEM_QUALITY_COLORS[Enum.ItemQuality.Common]
     local nameMode = S.Get("lootRollBarsNameColor")
-    local nameRGB = nameMode == "custom" and S.Get("lootRollBarsNameRGB") or nameMode == "theme" and T.fg or q
+    local nameRGB = nameMode == "custom" and S.Get("lootRollBarsNameRGB")
+        or nameMode == "theme" and ns.foreverSkin and T.fg or q
     f.Name:SetVertexColor(nameRGB.r, nameRGB.g, nameRGB.b)
     local edge = S.Get("lootRollBarsIconBorder") == "black" and BLACK or q
     s.iconBorder:SetColor(edge.r, edge.g, edge.b, 1)
@@ -556,7 +558,7 @@ function RollBars.Paint(f, d)
     local bis = d.bis and S.Get("lootRollBarsBis") and true or false
     Glow(f, s, bis and S.Get("lootRollBarsBisGlow"), f.rollID or d)
     local border = S.Get("lootRollBarsBorderColor")
-    local frame = bis and BIS or border == "quality" and q or border == "theme" and T.line or BLACK
+    local frame = bis and BIS or border == "quality" and q or border == "theme" and ns.foreverSkin and T.line or BLACK
     s.border:SetColor(frame.r, frame.g, frame.b, 1)
     if s.art then Tint(s.art, frame == BLACK and PLAIN or frame) end
     PlaceName(f, s, bis, nameRGB)

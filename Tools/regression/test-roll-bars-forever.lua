@@ -1,8 +1,9 @@
 -- Run with Lua 5.1 from the repository root: Roll Bars on the Forever skin and in a theme. On the Forever skin
 -- the roll takes the game's frame art (tinted by Border Color), the game's cast bar on its timer and the game's
--- quality frame on its icon, and gives all three back when Roll Bars is turned off; on the Naowh skin none of it is
--- made. The background follows the theme until a color is picked, and Border Color and Item Name Color can follow
--- it too. Frames here are stubs: this does not emulate the game's renderer or its art.
+-- quality frame on its icon, and gives all three back when Roll Bars is turned off. Its background follows the
+-- theme until a color is picked, and Border Color and Item Name Color can follow it too. The Naowh skin is left
+-- exactly as it was, theme or not: none of the art is made and a "theme" choice does nothing. Frames here are
+-- stubs: this does not emulate the game's renderer or its art.
 local checks = 0
 local function check(label, value) assert(value, label); checks = checks + 1 end
 local function near(a, b) return math.abs(a - b) < 0.001 end
@@ -224,9 +225,27 @@ do
         near(c[1], 0.06) and near(c[2], 0.06) and near(c[3], 0.07) and near(c[4], 0.92))
 end
 
--- A theme: the untouched background follows it; a color picked wins; Border Color and Item Name Color follow it too.
+-- The Naowh skin in a theme is left alone: the stored background, and a "theme" choice (from a shared profile)
+-- falls back to the quality and black it would otherwise be.
 do
     local t = Scenario({ themed = true })
+    local c = t.bg().color
+    check("on the Naowh skin the theme does not touch the background", near(c[1], 0.06) and near(c[2], 0.06)
+        and near(c[3], 0.07))
+    t.S.Set("lootRollBarsBorderColor", "theme")
+    local rgb = t.border().rgb
+    check("a theme border color is black there", near(rgb[1], 0) and near(rgb[2], 0) and near(rgb[3], 0))
+    t.S.Set("lootRollBarsNameColor", "theme")
+    local v = t.live.Name.vertex
+    check("a theme name color is the quality color there", v and near(v[1], 0.64) and near(v[2], 0.21)
+        and near(v[3], 0.93))
+    check("and no art is made", t.artCalls() == 0 and t.barCalls() == 0)
+end
+
+-- The Forever skin in a theme: the untouched background follows it; a color picked wins; Border Color and Item
+-- Name Color follow it too.
+do
+    local t = Scenario({ themed = true, forever = true })
     local c = t.bg().color
     check("in a theme the background is the theme's", near(c[1], 0.2) and near(c[2], 0.1) and near(c[3], 0.3))
     t.S.Set("lootRollBarsBgColor", { r = 0.5, g = 0.5, b = 0.5 })
