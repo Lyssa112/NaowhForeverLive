@@ -33,6 +33,8 @@ local CHOSEN = 0.005
 local ICON_FRAME, ICON_FRAME_DROP = 42 / 34, 2 / 34
 local BLIZZARD_ICON_FRAME, BLIZZARD_ICON_FRAME_DROP = 42, -2
 local ART_RAISE, BAR_ART_RAISE = 4, 2
+local OVER_RAISE, OVER_ART_RAISE = 3, ART_RAISE + 1
+local FOREVER_TIME_PLACE = "center"
 local DISABLED_ALPHA = 0.35
 local BOE_RGB = { r = 1, g = 0.82, b = 0 }
 local BIND_ON_EQUIP = Enum.ItemBind and Enum.ItemBind.OnEquip or 2
@@ -104,6 +106,13 @@ local function Active()
     return On() and not InputUtil.IsGamepadUIEnabled()
 end
 RollBars.On = On
+
+-- The Forever skin centres the countdown until a place is picked; at the bar's end the frame's border covers it.
+local function TimePlace()
+    if ns.foreverSkin and S.Raw("lootRollBarsTimePos") == nil then return FOREVER_TIME_PLACE end
+    return S.Get("lootRollBarsTimePos")
+end
+RollBars.TimePlace = TimePlace
 
 local function Snapshot(region)
     local points = {}
@@ -409,7 +418,7 @@ function RollBars.Style(f, w, h)
     Font(s.barName, size)
     f.Name:SetWordWrap(false)
     s.star:SetSize(size, size)
-    s.nameAt, s.timeAt = S.Get("lootRollBarsNamePos"), S.Get("lootRollBarsTimePos")
+    s.nameAt, s.timeAt = S.Get("lootRollBarsNamePos"), TimePlace()
     s.nameLeft = PAD + icon + GAP
     s.nameRight = PAD + 3 * bs + 2 * BUTTON_GAP + GAP
     s.mid = mid
@@ -551,7 +560,7 @@ function RollBars.Paint(f, d)
     s.barBorder._frame:SetFrameLevel(level + 2)
     if s.barArt then s.barArt:SetFrameLevel(level + BAR_ART_RAISE) end
     if s.art then s.art:SetFrameLevel(level + ART_RAISE) end
-    s.over:SetFrameLevel(level + 3)
+    s.over:SetFrameLevel(level + (s.art and OVER_ART_RAISE or OVER_RAISE))
     s.ilvl:SetText(S.Get("lootRollBarsItemLevel") and d.ilvl or "")
     s.boe:SetText(S.Get("lootRollBarsBoe") and d.boe and TEXT_BOE or "")
     PlaceBoe(f, s)

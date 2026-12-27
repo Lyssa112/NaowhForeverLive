@@ -96,8 +96,15 @@ local function Scenario(opts)
         lootRollBarsBarBgColor = { r = 0, g = 0, b = 0 }, lootRollBarsBarBgAlpha = 0.25, lootRollBarsBoe = true,
         lootRollBarsBoePos = "buttons", lootRollBarsBoeX = 0, lootRollBarsBoeY = 0,
     }
+    local defaults = {}
+    for key, value in pairs(settings) do defaults[key] = value end
+    if opts.unsetTime then settings.lootRollBarsTimePos = nil end
     local S = {}
-    function S.Get(key) return settings[key] end
+    function S.Get(key)
+        if settings[key] == nil then return defaults[key] end
+        return settings[key]
+    end
+    function S.Raw(key) return settings[key] end
     function S.Set(key, value) settings[key] = value end
 
     local borders, artCalls, barCalls, art, bar = {}, 0, 0, nil, nil
@@ -209,7 +216,12 @@ local function Scenario(opts)
     return { live = live, S = S, settings = settings, theme = theme, RollBars = RollBars, quality = quality,
         bg = function() return Find(live, "BACKGROUND", -7) end, border = FrameBorder,
         art = function() return art end, artCalls = function() return artCalls end,
-        barCalls = function() return barCalls end, bar = function() return bar end }
+        barCalls = function() return barCalls end, bar = function() return bar end,
+        time = function()
+            for _, f in ipairs(frames) do
+                if f.kind == "FontString" and f.parent and f.parent.parent == live.Timer then return f end
+            end
+        end }
 end
 
 -- The Naowh skin: nothing of the Forever art is made, the icon keeps its flat edge, the background is the literal
@@ -304,6 +316,35 @@ do
         and frame.h == 42)
     local at = frame.points[#frame.points]
     check("and its own place", at[1] == "CENTER" and at[2] == 0 and at[3] == -2)
+end
+
+-- The countdown: the Naowh skin keeps it at the bar's right end under the roll's own layer; the Forever skin draws
+-- it above the frame art, centred on the bar until a place is picked.
+local function Anchor(fontString) return fontString.points[#fontString.points] end
+local function Over(t) return t.time().parent end
+do
+    local t = Scenario({ unsetTime = true })
+    local time = t.time()
+    check("Naowh skin: the place nobody picked is the bar's right end", Anchor(time)[1] == "RIGHT")
+    check("and the setting reads right", t.RollBars.TimePlace() == "right")
+    check("the countdown layer keeps its place in the roll", Over(t).level == t.live:GetFrameLevel() + 3)
+end
+do
+    local t = Scenario({ forever = true, unsetTime = true })
+    local time = t.time()
+    check("Forever skin: the place nobody picked is the bar's centre", Anchor(time)[1] == "CENTER"
+        and Anchor(time)[2] == t.live.Timer)
+    check("and the setting reads centre, so its row shows it", t.RollBars.TimePlace() == "center")
+    check("the countdown is drawn above the frame art", Over(t).level > t.art().level)
+    t.S.Set("lootRollBarsTimePos", "right")
+    check("a picked place wins", Anchor(t.time())[1] == "RIGHT" and t.RollBars.TimePlace() == "right")
+    check("and stays above the art", Over(t).level > t.art().level)
+    t.S.Set("lootRollBarsTimePos", "none")
+    check("Hidden still hides it", t.time().shown == false)
+end
+do
+    local t = Scenario({ forever = true })
+    check("Forever skin, a place picked before: kept", Anchor(t.time())[1] == "RIGHT")
 end
 
 print(("test-roll-bars-forever: %d checks passed"):format(checks))
