@@ -551,7 +551,6 @@ function Parts.ForeverProgress(line)
     return true
 end
 
--- A StatusBar that already has a Background texture (the game's roll timer) on the game's cast bar: its track and fill, and the frame round it. Returns the frame, made once, or nil without the art.
 function Parts.ForeverStatusBar(bar)
     local spec = St.FOREVER_CAST_BAR
     if not (HasAtlas(spec.frame) and HasAtlas(spec.fill) and HasAtlas(spec.track)) then return nil end

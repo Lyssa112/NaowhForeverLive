@@ -107,7 +107,6 @@ local function Active()
 end
 RollBars.On = On
 
--- The Forever skin centres the countdown until a place is picked; at the bar's end the frame's border covers it.
 local function TimePlace()
     if ns.foreverSkin and S.Raw("lootRollBarsTimePos") == nil then return FOREVER_TIME_PLACE end
     return S.Get("lootRollBarsTimePos")
@@ -307,7 +306,6 @@ local function Chosen(c)
         or math.abs(c.b - DEFAULT_BG.b) > CHOSEN)
 end
 
--- On the Forever skin, the theme's background until a color is picked; the Naowh skin keeps the stored color.
 local function Background()
     local c = S.Get("lootRollBarsBgColor")
     if not ns.foreverSkin or Chosen(c) then return c end
@@ -583,12 +581,11 @@ local function Restore(f)
     f.Background:Show()
     f.Border:Show()
     f.IconFrame.Border:Show()
-    if s.gameIcon then
+    if ns.foreverSkin then
         local frame = f.IconFrame.Border
         frame:ClearAllPoints()
         frame:SetPoint("CENTER", 0, BLIZZARD_ICON_FRAME_DROP)
         frame:SetSize(BLIZZARD_ICON_FRAME, BLIZZARD_ICON_FRAME)
-        s.gameIcon = false
     end
     for _, key in ipairs(MOVED) do Put(f[key], snap[key]) end
     for _, key in ipairs(BUTTONS) do Put(f.LootButtonContainer[key], snap[key]) end

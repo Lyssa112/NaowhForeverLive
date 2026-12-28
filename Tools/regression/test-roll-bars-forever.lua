@@ -318,6 +318,16 @@ do
     check("and its own place", at[1] == "CENTER" and at[2] == 0 and at[3] == -2)
 end
 
+do
+    local t = Scenario({ forever = true })
+    t.S.Set("lootRollBarsIconBorder", "black")
+    t.S.Set("lootRollBars", false)
+    local frame = t.live.IconFrame.Border
+    local at = frame.points[#frame.points]
+    check("the icon frame is given back at its own size and place after Icon Border was changed", frame.shown == true
+        and frame.w == 42 and frame.h == 42 and at[3] == -2)
+end
+
 -- The countdown: the Naowh skin keeps it at the bar's right end under the roll's own layer; the Forever skin draws
 -- it above the frame art, centred on the bar until a place is picked.
 local function Anchor(fontString) return fontString.points[#fontString.points] end
