@@ -413,6 +413,39 @@ do
     Check("a pickup that does nothing is not taken for a delete", t.Count(6265) .. " " .. (#t.printed - before), "3 0")
 end
 
+-- The key binding is the same click without the button: nothing while the feature is off, one shard for each press.
+do
+    local t = Fixture({ settings = ON, bags = { [0] = Bag(16, Shards(3, { 1, 3 })) } })
+    Check("the binding's function is defined", type(t.env.NaowhForever_DeleteSoulShard), "function")
+    t.env.NaowhForever_DeleteSoulShard()
+    Check("a press deletes the last shard past the number", t.Count(6265) .. " " .. tostring(t.At(0, 3)) .. " " .. tostring(t.At(0, 2)),
+        "2 nil 6265")
+    Check("and says so", t.printed[#t.printed], "deleted [Soul Shard]: past the 1 Soul Shards you keep.")
+    Check("the egg is not touched", t.Count(1), 3)
+    t.env.NaowhForever_DeleteSoulShard()
+    Check("the next press deletes the next", t.Count(6265), 1)
+    t.env.NaowhForever_DeleteSoulShard()
+    Check("none past the number: it says so and deletes nothing", t.Count(6265) .. " " .. t.printed[#t.printed],
+        "1 no Soul Shard is past the number you keep.")
+
+    t = Fixture({ bags = { [0] = Bag(16, Shards(3)) } })
+    t.env.NaowhForever_DeleteSoulShard()
+    Check("with the feature off a press deletes nothing and says nothing", t.Count(6265) .. " " .. #t.printed, "3 0")
+    t = Fixture({ settings = { soulShards = true, enabled = false }, bags = { [0] = Bag(16, Shards(3)) } })
+    t.env.NaowhForever_DeleteSoulShard()
+    Check("nor with the QoL module off", t.Count(6265) .. " " .. #t.printed, "3 0")
+
+    t = Fixture({ settings = ON, bags = { [0] = Bag(16, Shards(3)) } })
+    t.behave.combat = true
+    t.env.NaowhForever_DeleteSoulShard()
+    Check("nothing in combat, and it says why", t.Count(6265) .. " " .. t.printed[#t.printed]:sub(1, 8), "3 not now:")
+    t.behave.combat = false
+    t.behave.deleteBlocked = true
+    t.env.NaowhForever_DeleteSoulShard()
+    Check("when the game balks the shard is back, and it says so", t.Count(6265) .. " " .. t.printed[#t.printed],
+        "3 the game did not delete that Soul Shard, so it is back in your bags.")
+end
+
 -- When the game balks: the shard goes back and it says which way, each time it is clicked.
 do
     local t = Fixture({ settings = ON, bags = { [0] = Bag(16, Shards(3)) } })
@@ -464,7 +497,9 @@ do
     Check("its help says what it does and where the number is", card.help and card.help:find("Soul Bag", 1, true) ~= nil
         and card.help:find("Bag Space", 1, true) ~= nil, true)
     local rows = {}
-    for _, row in ipairs(card.rows) do rows[row.key] = row end
+    for _, row in ipairs(card.rows) do
+        if row.key then rows[row.key] = row end
+    end
     local sizeRow, hideRow = rows.soulShardsButtonSize, rows.soulShardsButtonHide
     Check("no number or switch of its own: Bag Space's number and the card's switch are the ones",
         rows.bagSpaceShardsKeep == nil and rows.soulShardsKeep == nil and rows.soulShardsButton == nil, true)
@@ -477,7 +512,10 @@ do
         if #row.help >= 100 or row.help:find("%. %u") then short = false end
     end
     Check("their help is one short sentence each", short, true)
-    Check("there is nothing else in it", #card.rows, 2)
+    local keyRow = card.rows[3]
+    Check("and a key binding for the same click", keyRow and keyRow.label == "Delete Extra Soul Shard"
+        and keyRow.binding == "NAOWHFOREVER_SOULSHARDS_DELETE" and keyRow.key == nil, true)
+    Check("there is nothing else in it", #card.rows, 3)
     local defaults = assert(io.open("Core/Settings.lua", "rb"))
     local defaultText = defaults:read("*a")
     defaults:close()

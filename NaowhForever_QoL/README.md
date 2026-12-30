@@ -1414,6 +1414,14 @@ NaowhForever_QoL/
   the number), and if the game keeps the shard on the cursor or opens a confirmation it closes the dialog, puts the
   shard back and says which of the two it was. Its events (`BAG_UPDATE_DELAYED`, `PLAYER_ENTERING_WORLD`) are
   registered only while it is on, and a changed number in Bag Space redraws it.
+- The key binding (Delete Extra Soul Shard, unbound to start, a row in the card) is the same click without the
+  button: `NAOWHFOREVER_SOULSHARDS_DELETE` in Bindings.xml calls `NaowhForever_DeleteSoulShard`, which does nothing
+  while the feature is off, and its name and a "switched off" stand-in live in `Core/Commands.lua`, as Bag Space's
+  key does. One press deletes one shard, so it is a delete the player asked for with a key chosen for it, not a hook
+  on every key. Whether Forever lets `DeleteCursorItem` run from a binding is not settled: Bag Space's notes above
+  found it blocked, while Soul Shards Forever and Soul Shard Auto Deleter run theirs from a key press. The binding
+  does not rely on either: if the game keeps the shard on the cursor or asks to confirm, the shard is put back and
+  the same two lines say which.
 - There is no delete by itself, on purpose. The game lets an addon delete an item only inside a real click on the
   item, one item for each, so the delete is a click on the button or Bag Space's Ctrl-click. Other shard addons get a
   delete by hooking any key press or click in the world and deleting inside it; that hijacks input the player did

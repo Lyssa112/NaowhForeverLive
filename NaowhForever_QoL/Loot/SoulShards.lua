@@ -1,4 +1,4 @@
--- SoulShards.lua: the Soul Shards Button (QoL), a small movable button that deletes one Soul Shard past the number Bag Space keeps, for each click.
+-- SoulShards.lua: the Soul Shards Button (QoL), a small movable button, or a key, that deletes one Soul Shard past the number Bag Space keeps, for each click.
 local ns = _G.NaowhForever
 
 local GetContainerItemID = C_Container.GetContainerItemID
@@ -132,6 +132,10 @@ local function Click()
     ns.Print(TEXT.DELETED:format(link, Keep()))
 end
 
+function NaowhForever_DeleteSoulShard()
+    if On() then Click() end
+end
+
 local function Tip(button)
     local extra, carried = Past()
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
@@ -220,5 +224,7 @@ Settings.Page(PAGE, S):Card({
         { key = "soulShardsButtonSize", label = "Icon Size", slider = SIZE_RANGE, help = "How big each button is." },
         { key = "soulShardsButtonHide", label = "Only When Past the Number", toggle = true,
           help = "Hides the button until you carry more Soul Shards than you keep." },
+        { label = "Delete Extra Soul Shard", binding = "NAOWHFOREVER_SOULSHARDS_DELETE",
+          help = "Deletes one Soul Shard past the number, like a click on the button." },
     },
 })
