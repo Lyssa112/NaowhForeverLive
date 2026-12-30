@@ -88,18 +88,18 @@ function Frame:RegisterEvent(name) self.events[name] = true end
 function Frame:UnregisterAllEvents() self.events = {} end
 function Frame:GetUnboundedStringWidth() return 0 end
 
-local values = { ammoSection = true, ammoBag = true, fillTopDown = true }
+local values = { ammoSection = true, ammoBag = true, fillTopDown = true, categorySize = 11 }
 local ns = {
     L = function(s) return s end, Print = function() end, THEME = { accent = { r = 0, g = 0, b = 1 } },
     Font = function() return NewFrame() end, AccountSettings = function() return {} end,
-    Shared = { Bags = {}, Style = { SMALL_SIZE = 11 }, CharacterData = function() return {} end },
+    Shared = { Bags = {}, Style = { SMALL_SIZE = 11, TEXT_SIZE = 12 }, CharacterData = function() return {} end },
     Bags = {},
 }
 local B = ns.Bags
 B.Settings = { Get = function(k) return values[k] end, Set = function(k, v) values[k] = v end }
 B.On = function() return true end
 B.Lock = { Pinned = function() return false end }
-B.Themes = { Header = function() return { r = 1, g = 1, b = 1 } end }
+B.Themes = { OnChange = function() end, Header = function() return { r = 1, g = 1, b = 1 } end }
 B.Items = { Fresh = function(f) return f end }
 local sections, pins = {}, {}
 B.Sections = {
