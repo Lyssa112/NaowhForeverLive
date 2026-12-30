@@ -6,9 +6,13 @@ local GetItemInfoInstant = C_Item.GetItemInfoInstant
 local Items = ns.Shared.Items
 
 local WEAPON_CLASS = 2
+local ARMOR_CLASS = 4
+local PLATE = 4
 local NO_ARMOR_TYPE = 0
 local SHIELD_SUBCLASS = 6
 local HEAVY_ARMOR_LEVEL = 40
+local POLEARM = 6
+local POLEARM_LEVEL = 20
 local FACT_CLASS, FACT_SUBCLASS, FACT_REQUIRED = 1, 2, 4
 local TWO_HAND = "INVTYPE_2HWEAPON"
 
@@ -46,7 +50,7 @@ local ARMOR_BEFORE_HEAVY = { HUNTER = 2, SHAMAN = 2, WARRIOR = 3, PALADIN = 3 }
 local SHIELD = { WARRIOR = true, PALADIN = true, SHAMAN = true }
 local RELIC = { [7] = "PALADIN", [8] = "DRUID", [9] = "SHAMAN" }
 local WEAPONS = {
-    DRUID = { 4, 5, 10, 13, 15 },
+    DRUID = { 4, 5, 6, 10, 13, 15 },
     HUNTER = { 0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 18 },
     MAGE = { 7, 10, 15, 19 },
     PALADIN = { 0, 1, 4, 5, 6, 7, 8 },
@@ -109,7 +113,7 @@ function Items.IsTwoHand(itemID)
 end
 
 local function Worn(slot, itemID)
-    local worn = GetInventoryItemID("player", slot)
+    local worn = Items.WornID(slot)
     return worn ~= nil and (worn == itemID or worn == Items.Classic(itemID))
 end
 
@@ -146,3 +150,17 @@ function Items.ClassCanUse(class, item)
 end
 
 ns.ClassCanUse = Items.ClassCanUse
+
+-- What a class can put on at a level, any armor up to its heaviest (a druid's cloth too), unlike the BiS List's
+-- ClassCanUse, which keeps to the armor a class is meant to wear.
+function Items.ClassCanWear(class, item, level)
+    local itemClass, sub = item[FACT_CLASS], item[FACT_SUBCLASS]
+    if itemClass == WEAPON_CLASS and sub == POLEARM and level < POLEARM_LEVEL then return false end
+    if itemClass ~= ARMOR_CLASS or sub == NO_ARMOR_TYPE or sub == SHIELD_SUBCLASS or RELIC[sub] or sub > PLATE then
+        return Items.ClassCanUse(class, item)
+    end
+    local heaviest = level < HEAVY_ARMOR_LEVEL and ARMOR_BEFORE_HEAVY[class] or ARMOR[class]
+    return heaviest ~= nil and sub <= heaviest
+end
+
+ns.ClassCanWear = Items.ClassCanWear

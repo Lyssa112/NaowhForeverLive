@@ -3,8 +3,29 @@
 A bar of the raid debuffs you pick (Sunder Armor, Faerie Fire, the warlock curses, Demoralizing
 Shout, ...), one icon each, on your target. A debuff that is up shows bright, with its stacks and
 time left; a missing one shows dimmed. Highlight Missing turns that round: missing debuffs light up
-with a red edge and the ones already up fade. Its settings page is Raid Debuffs/Settings. Off by
-default (`enabled` in the `raidDebuffs` store, from `ns.FEATURES.raidDebuffs`).
+with a red edge and the ones already up fade. Its settings page is Raid Debuffs/Settings, placed
+under Raid Tools > Debuff Bar. Off by default (`enabled` in the `raidDebuffs` store, from
+`ns.FEATURES.raidDebuffs`).
+
+Show picks where the bar shows: In a Raid (the default) is inside a raid instance only, In a Group
+is any party or raid group except in a battleground or arena, and Always is everywhere.
+
+Debuffs per Row wraps the bar downwards. Grow Left starts each row at the right edge.
+Only Show Missing leaves each active debuff's place blank while the game permits access to aura
+slots. During restricted periods the bar uses Highlight Missing until access returns.
+
+The countdown is centered. Stack Position places the count on any edge or corner.
+X Offset and Y Offset move the count up to 50 pixels from that position. Positive values move it
+right and up. Set both to 0 to restore the original position.
+Choose a font and text size separately for the countdown and stacks. A size of 0 follows the icon size.
+The countdown keeps its font and size when Glow When Red is on.
+Only My Class keeps selected effects the character's class can maintain, from any caster.
+Class groups shared effects together. Spell can pin one selected spell before the alphabetical list.
+Player uses the caster of the longest remaining effect, with unknown names last. The order freezes
+in combat or under aura restrictions and refreshes when both clear.
+
+Glow When Red uses the game's duration binding for the border and its cooldown for the countdown.
+Glow Only for My Class limits the border to the same effects as Only My Class without hiding any icons.
 
 ## Layout
 
@@ -24,8 +45,10 @@ NaowhForever_Combat/RaidDebuffs/
   README.md                this file
 ```
 
-Each debuff has its own switch, `debuff_<key>`. Sunder Armor, Faerie Fire, the three curses,
-Demoralizing Shout and Thunder Clap start on.
+Each icon has its own switch, `debuff_<key>`. The Effects icons (Armor, Faerie Fire, Attack Power,
+Attack Speed, Hit Chance, Healing Taken) each light for any player debuff listed for that effect in
+`Data/Spells.lua`; the rest are one debuff each. The Effects icons except Healing Taken, Curse of
+Recklessness, Curse of the Elements and the Judgements of Light, Wisdom and the Crusader start on.
 
 ## Why
 
@@ -39,19 +62,40 @@ Demoralizing Shout and Thunder Clap start on.
 - The AuraContainer matches an enemy's debuffs by spell ID only, so the spell data lists every
   rank and the NPC and item versions, built from the game's tables. Forever renumbered some
   spells (Curse of the Elements and Curse of Shadow have none of their classic IDs).
+- From 1.60.2, Sunder Armor and Expose Armor both apply one debuff, Sundered Armor. The list keeps
+  the 1.60.1 IDs beside it until 1.60.2 is live.
+- Armor, Attack Power and Attack Speed keep the keys of the single debuffs they grew from
+  (`sunderArmor`, `demoralizingShout`, `thunderClap`), so a player's choice carries over.
+  `RD.Migrate` turns the merged icon on for a player who had picked Expose Armor, Demoralizing Roar
+  or Curse of Shadow.
+- When several debuffs fill one icon, the slot sorts by expiration, longest left first, so the time
+  and its warning are those of the effect rather than of the debuff that ends first.
+- A glow label can return a secret boolean from IsShown even when editing fonts outside combat.
+  The slot's timer signature tells us whether the native glow countdown needs its font updated.
+- Glow When Red draws Forever's UI-CooldownManager-PandemicBorder on the text frame, above
+  the cooldown swipe and below the stack count. The atlas has a clear center. Its bright red
+  line spans 44 pixels of a 61-pixel square, so scaling by 61/44 places it on the icon edge.
+  The game's duration binding controls its alpha without reading aura times in addon code.
 - The container has no way to take a slot away, so every debuff gets its slot when the bar is
   built and a debuff switched off has its slot disabled.
 - A slot's frame denies addon code while auras are secret, so the bar is built, laid out and
   restyled only out of combat with auras readable; a change made meanwhile waits for
   `PLAYER_REGEN_ENABLED` or `ADDON_RESTRICTION_STATE_CHANGED`, since auras can stay secret out of
   combat (an encounter, a battleground).
-- Without an enemy target (or outside a raid or group, by Show) the bar fades out by alpha, which
-  is safe in combat. Where the game will not say whether the target is hostile (a secret value),
-  it stays. A target turning hostile or friendly (`UNIT_FACTION`, `UNIT_FLAGS`) fades it too.
+- Without an enemy target (or outside a raid instance or group, by Show) the bar fades out by
+  alpha, which is safe in combat. In a Raid reads `IsInInstance()`'s instance type rather than
+  `IsInRaid()`: a battleground puts you in a raid group, and the bar showed there. It fades again
+  on `PLAYER_ENTERING_WORLD` and `ZONE_CHANGED_NEW_AREA`, so it goes when you leave the raid.
+  Where the game will not say whether the target is hostile (a secret value), it stays. A target turning hostile or friendly (`UNIT_FACTION`, `UNIT_FLAGS`) fades it too.
 - The slot buttons take no mouse, so a faded bar never catches a click or shows a tooltip.
 
 ## Checking
 
 - `lua Tools/regression/test-raid-debuffs.lua`: nothing made or listened to while off, the slots
-  and their spell IDs, the missing look in both modes, the layout, the fades, the combat deferral
-  and the settings page.
+  and their spell IDs, the missing look in both modes, the layout, the fades (a battleground, an
+  arena and a dungeon against In a Raid and In a Group), the combat deferral, warning layers,
+  Mage class filtering and the settings page.
+- In Forever, enable Fire Vulnerability, Show Time Left, Warn Before It Ends, Glow When Red
+  and Glow Only for My Class on a Mage. Set Red Under to 3. Let the debuff tick down, then refresh it.
+  Check for a red border below three seconds, a readable count and a clear icon after refresh.
+  An active Curse of the Elements should keep its countdown without a glow.

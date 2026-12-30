@@ -6,8 +6,9 @@ local S = P.Settings
 local Settings = ns.Shared.Settings
 local Group = Settings.Group
 
-local RECIPE_KEYS = { "recipeFinder", "rankAlert", "bagReagents", "bankReagents", "trainFavorites", "skillThresholds",
-    "skillUpChances", "skillUpPlan", "skillUpPlanLater", "skillUpPlanBest", "learnedRecipeVendors" }
+local RECIPE_KEYS = { "recipeFinder", "rankAlert", "bagReagents", "bankReagents", "trainFavorites", "favoritesOnTop",
+    "skillThresholds", "skillUpChances", "skillUpPlan", "skillUpPlanLater", "skillUpPlanBest", "skillUpPlanFull", "skillUpPlanBuy", "learnedRecipeVendors",
+    "learnList" }
 local GATHER_LIFT = 8
 local GATHER_STAGE_H = 130
 local CRAFT_STAGE_H = 100
@@ -15,12 +16,15 @@ local TIP_RANGE, ICON_RANGE, TEXT_RANGE = { 0, 50, 1 }, { 24, 80, 1 }, ns.Shared
 local ROI_RANGE = { 0, 100, 1 }
 local ORDER_RECIPES, ORDER_ORDERS, ORDER_CRAFT_TIMER, ORDER_BUYING, ORDER_GATHER = 10, 20, 30, 40, 50
 local ORDER_DISENCHANT, ORDER_TRADE_ENCHANTS, ORDER_DISENCHANT_DEALS = 60, 65, 70
+local ORDER_GUILD_CRAFTERS = 25
 local ORDER_NODE_ICONS, ORDER_NODE_TOAST = 55, 56
 local SAMPLE_ICON = "Interface\\Icons\\INV_Ingot_02"
 local SAMPLE_NAME, SAMPLE_DONE, SAMPLE_COUNT = ns.L("Smelt Copper"), 4, 10
 local SAMPLE_SHARE, SAMPLE_LEFT = 0.45, 15
 local TEXT_OFF = ns.L("Turn on Professions")
 local TEXT_NO_PRICES = ns.L("Turn on Quality of Life")
+local TEXT_NEEDS_PROFIT = ns.L("Needs Crafting Profit")
+local TEXT_NO_MARKET = ns.L("Turn on The Market")
 local TEXT_SAMPLE_TRACK = ns.L("Track Herbs / Minerals")
 local TEXT_NONE = ns.L("No professions learned yet")
 local TEXT_PROFESSION = "%s %d/%d"
@@ -29,7 +33,7 @@ local TEXT_DETAIL_ON = ns.L("Open a profession from your spellbook: Naowh's reci
 local TEXT_DETAIL_PAD = ns.L("With the Gamepad interface style, the game's own recipe window is used.")
 local TEXT_DETAIL_HIDDEN = ns.L("Naowh's recipe window hides %s. Turn off Professions to use the game's.")
 local TEXT_AND = ns.L(" and ")
-local HIDDEN_ADDONS = { "SkillUpForever", "AllTheThings" }
+local HIDDEN_ADDONS = { "AllTheThings" }
 local TEXT_RECIPE_SUMMARY = ns.L("%d of %d on")
 local TEXT_ORDERS_SUMMARY = ns.L("Suggested tip %d%% of value")
 local TEXT_NO_BUYING = ns.L("No prices or buying")
@@ -80,6 +84,15 @@ local function ProfitOn()
     return PricesOn() and S.Get("craftProfit") == true
 end
 
+local function HistoryOn()
+    return ProfitOn() and ns.Market ~= nil and ns.Market.On()
+end
+
+local function HistoryWhy()
+    if not PricesOn() then return PricesWhy() end
+    return ProfitOn() and TEXT_NO_MARKET or TEXT_NEEDS_PROFIT
+end
+
 local function ROIOn()
     return ProfitOn() and S.Get("craftROI") == true
 end
@@ -88,12 +101,24 @@ local function FavoriteSearchOn()
     return On() and S.Get("searchFavoritesAH") == true
 end
 
+local function FullPlanOn()
+    return On() and S.Get("skillUpPlanFull") == true
+end
+
 local function ShoppingOn()
     return On() and S.Get("shoppingList") == true
 end
 
+local function CraftQueueOn()
+    return ShoppingOn() and S.Get("craftQueue") == true
+end
+
 local function ShoppingVendorOn()
     return ShoppingOn() and S.Get("shoppingVendor") == true
+end
+
+local function AltsOn()
+    return PadFree() and S.Get("altProfessions") == true
 end
 
 local function DisenchantDealsOn()
@@ -214,6 +239,11 @@ page:Card({
         { key = "skillUpPlanBest", label = "Plan by Best Sale Price", toggle = true, needs = PlanValueOn,
           why = "Needs Skill-up Plan",
           help = "Values each craft at the best of its auction, disenchant and vendor prices." },
+        { key = "skillUpPlanFull", label = "Skill-up Plan to 300", toggle = true, needs = On, why = TEXT_OFF,
+          help = "Plans any crafting profession through every rank to 300, its window open or not." },
+        { key = "skillUpPlanBuy", label = "Plan Recipes You Can Buy", toggle = true, needs = FullPlanOn,
+          why = "Needs Skill-up Plan to 300",
+          help = "Also plans recipes sold by vendors or on the auction house, at their price." },
         { key = "recipeFinder", label = "Unlearned Recipes", toggle = true, needs = On, why = TEXT_OFF,
           help = "Lists the recipes you have not learned yet below your own. Click one to see the skill it "
               .. "needs, what it costs and where it comes from: the nearest trainers, the vendor selling its "
@@ -221,6 +251,9 @@ page:Card({
         { key = "learnedRecipeVendors", label = "Learned Recipe Vendors", toggle = true, needs = FinderOn,
           why = "Needs Unlearned Recipes",
           help = "Also shows where your learned recipes are sold; click a vendor to set a waypoint." },
+        { key = "learnList", label = "Recipes to Learn", toggle = true, needs = FinderOn,
+          why = "Needs Unlearned Recipes",
+          help = "A To Learn button lists the recipes you can still learn in all your professions." },
         { key = "rankAlert", label = "Next Rank Alert", toggle = true, needs = On, why = TEXT_OFF,
           help = "When a profession's skill is high enough for its next rank (Journeyman, Expert, Artisan), a "
               .. "banner under the skill bar and on its card in the overview says what it takes and who "
@@ -235,6 +268,11 @@ page:Card({
           help = "At a profession trainer who teaches any of your favourite recipes that you can learn now "
               .. "(star one before its name, or right-click it in the list), a window beside the trainer's "
               .. "lists them with their cost: Learn one, or Learn All." },
+        { key = "favoritesOnTop", label = "Favorites at the Top", toggle = true, needs = On, why = TEXT_OFF,
+          help = "Lists your learned favourite recipes in their own group at the top of the recipe list." },
+        { label = "Create Selected Recipe", binding = "CLICK NaowhForeverCreate:LeftButton",
+          help = "Presses Create in the profession window. When the game asks to replace an enchant, the next "
+              .. "press answers Yes, so one key enchants the same item again and again." },
     },
 })
 
@@ -272,6 +310,11 @@ page:Card({
           why = "Needs Crafting Profit",
           help = "Also shows each recipe's profit at the right of its row in the list, green or red. Recipes "
               .. "whose profit is not known show none." },
+        { key = "craftHistory", label = "Price History", toggle = true, needs = HistoryOn, why = HistoryWhy,
+          help = "The chosen recipe also shows its item's average price over The Market's last 7 days of scans, "
+              .. "how much it moved, and a line of its price and craft cost over the last two weeks. Alt-click "
+              .. "the recipe's icon or a reagent to see its Price Graph.",
+          search = "market trend average change graph history" },
         { key = "recipeAvailability", label = "Recipe Availability Marks", toggle = true, needs = On,
           why = TEXT_OFF,
           help = "Shows small markers on recipe rows when the result is in your bags or bank, or the recipe "
@@ -330,6 +373,9 @@ page:Card({
         { key = "craftQueue", label = "Crafting Queue", toggle = true, needs = ShoppingOn,
           why = "Needs Shopping List",
           help = "Queues crafts and prerequisites, and adds their missing materials to the Shopping List." },
+        { key = "craftGather", label = "Gathering Plan", toggle = true, needs = CraftQueueOn,
+          why = "Needs Crafting Queue",
+          help = "A Gather tab in the Crafting Queue: where each missing material is, and how to get it." },
         { key = "shoppingVendor", label = "Vendor Items on Shopping List", toggle = true, needs = ShoppingOn,
           why = "Needs Shopping List",
           help = "Lists materials vendors sell under Buy from Vendor, with Buy buttons beside the merchant." },
@@ -344,6 +390,9 @@ page:Card({
           help = "A Reagents button beside Shopping List: what each reagent makes, and whether to craft or sell it." },
         { key = "altProfessions", label = "Your Alts' Professions", toggle = true, needs = PadFree, why = PadWhy,
           help = "An Alts button opens your other characters' professions, once each has opened them with this on." },
+        { key = "altRecipeTooltip", label = "Alts on Recipe Tooltips", toggle = true, needs = AltsOn,
+          why = "Needs Your Alts' Professions",
+          help = "Recipe tooltips say which of your alts know the recipe or could learn it." },
         Group("Vendors"),
         { key = "vendorMaterials", label = "Crafts with Vendor Buys", toggle = true, needs = On,
           why = TEXT_OFF,
@@ -356,6 +405,12 @@ page:Card({
               .. "crafts as you set beside it. The total cost shows beside the button; hover Buy for each "
               .. "reagent." },
     },
+})
+
+page:Card({
+    id = "guildCrafters", name = "Guild Crafters", order = ORDER_GUILD_CRAFTERS, switch = "guildCrafters",
+    help = "Shares your recipes with guildmates and shows who in your guild can make an item.",
+    search = "guild recipe crafter who can make tooltip share",
 })
 
 page:Card({

@@ -7,8 +7,9 @@ local C = Market.C
 local COMMODITY_SORTS = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
 local ITEM_SORTS = { { sortOrder = Enum.AuctionHouseSortOrder.Buyout, reverseSort = false },
     { sortOrder = Enum.AuctionHouseSortOrder.Bid, reverseSort = false } }
+local LINK_NAME = "|h%[(.-)%]|h"
 local EVENTS = { "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
-    "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" }
+    "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "AUCTION_HOUSE_FAVORITES_UPDATED" }
 
 local rows = {}
 local wanted = {}
@@ -29,7 +30,7 @@ local function Row(n, price, quantity, own, auctionID, ownID, link, ownLink)
         rows[n] = row
     end
     row.price, row.quantity, row.own, row.auctionID, row.ownID = price, quantity, own, auctionID, ownID
-    row.link, row.ownLink = link, ownLink
+    row.link, row.ownLink, row.newest = link, ownLink, auctionID
 end
 
 local function ReadCommodities(itemID)
@@ -45,12 +46,18 @@ local function ReadCommodities(itemID)
     return n
 end
 
+local function Wanted(result)
+    if not wanted.variant then return true end
+    local link = result.itemLink
+    return link ~= nil and link:match(LINK_NAME) == wanted.variant
+end
+
 local function ReadItems(itemKey)
     local n = 0
     for i = 1, math.min(C_AuctionHouse.GetNumItemSearchResults(itemKey), C.MAX_ROWS) do
         local result = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
         local price = result and result.buyoutAmount
-        if price then
+        if price and Wanted(result) then
             local own = result.containsOwnerItem and result.quantity or 0
             local other = not result.containsOwnerItem and result.auctionID or nil
             local mine = result.containsOwnerItem and result.auctionID or nil
@@ -58,6 +65,7 @@ local function ReadItems(itemKey)
             if n > 0 and last.price == price then
                 last.quantity, last.own = last.quantity + result.quantity, last.own + own
                 if other and not last.auctionID then last.auctionID, last.link = other, result.itemLink end
+                if other and (not last.newest or other > last.newest) then last.newest = other end
                 if mine and not last.ownID then last.ownID, last.ownLink = mine, result.itemLink end
             else
                 n = n + 1
@@ -126,6 +134,10 @@ function Send()
 end
 
 local function OnEvent(_, event, arg)
+    if event == "AUCTION_HOUSE_FAVORITES_UPDATED" then
+        if Listings.onFavourites then Listings.onFavourites() end
+        return
+    end
     if event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
         if Listings.state ~= "waiting" then return end
         Send()
@@ -145,8 +157,23 @@ function Listings.Want(entry)
     wanted.itemID = entry and entry.itemID
     if not entry then return end
     wanted.commodity, wanted.link, wanted.bag, wanted.slot = entry.commodity, entry.link, entry.bag, entry.slot
-    wanted.itemKey = entry.itemKey
+    wanted.itemKey, wanted.favouriteKey, wanted.variant = entry.itemKey, nil, entry.variant
     Send()
+end
+
+function Listings.FavouriteKey()
+    if not wanted.itemID then return end
+    if not wanted.favouriteKey then
+        if wanted.itemKey then
+            wanted.favouriteKey = wanted.itemKey
+        elseif wanted.commodity then
+            wanted.favouriteKey = C_AuctionHouse.MakeItemKey(wanted.itemID)
+        else
+            local location = Market.Bags.Location(wanted)
+            wanted.favouriteKey = location and C_AuctionHouse.GetItemKeyFromItem(location)
+        end
+    end
+    return wanted.favouriteKey
 end
 
 function Listings.Cheapest()

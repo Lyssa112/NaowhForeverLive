@@ -10,7 +10,6 @@ local C = P.C
 local TIER_ORANGE, TIER_YELLOW, TIER_GREEN, TIER_GREY = 0, 1, 2, 3
 local EVENTS = { "SKILL_LINES_CHANGED", "PLAYER_ENTERING_WORLD" }
 local TEXT_REQUIRES = ns.L("Requires %s %d")
-local TEXT_NAMED = "%s: %s"
 local TEXT_PROFESSION = { herb = ns.L("Herbalism"), ore = ns.L("Mining") }
 local PICK_PX = 9
 local SAME_PX = 2
@@ -19,6 +18,30 @@ local RECHECK = 0.1
 local ROTATE_CVAR = "rotateMinimap"
 local KEY = "%d:%d:%d:%d:%s"
 local KEY_PER_YARD = 2
+-- These ores spawn on the same spots as other ores, and Glimmer often stores such a spot under only one
+-- of them, so the spot cannot tell which one is up.
+local SHARED = {
+    ["Tin Vein"] = true,
+    ["Incendicite Mineral Vein"] = true,
+    ["Silver Vein"] = true,
+    ["Ooze Covered Silver Vein"] = true,
+    ["Iron Deposit"] = true,
+    ["Cold Iron Deposit"] = true,
+    ["Gold Vein"] = true,
+    ["Ooze Covered Gold Vein"] = true,
+    ["Mithril Deposit"] = true,
+    ["Ooze Covered Mithril Deposit"] = true,
+    ["Truesilver Deposit"] = true,
+    ["Ooze Covered Truesilver Deposit"] = true,
+    ["Dark Iron Deposit"] = true,
+    ["Small Thorium Vein"] = true,
+    ["Ooze Covered Thorium Vein"] = true,
+    ["Starsilver Vein"] = true,
+    ["Rich Thorium Vein"] = true,
+    ["Ooze Covered Rich Thorium Vein"] = true,
+    ["Small Obsidian Chunk"] = true,
+    ["Large Obsidian Chunk"] = true,
+}
 
 local events, hooked
 local found, said, hits = {}, {}, {}
@@ -136,15 +159,14 @@ local function Lookup()
             found[#found + 1] = hit.node
         end
     end
+    if #found > 1 or SHARED[found[1][3]] then wipe(found) end
 end
 
-local function AddNeed(tooltip, node, named)
+local function AddNeed(tooltip, node)
     local kind, need = node[1], node[2]
     local over = Scan.Skill(kind) - need
     local c = over < 0 and Style.RED_RGB or Style.DIFFICULTY_RGB[Tier(over)]
-    local text = TEXT_REQUIRES:format(TEXT_PROFESSION[kind], need)
-    if named then text = TEXT_NAMED:format(node[3], text) end
-    tooltip:AddLine(text, c.r, c.g, c.b)
+    tooltip:AddLine(TEXT_REQUIRES:format(TEXT_PROFESSION[kind], need), c.r, c.g, c.b)
 end
 
 local function OnMinimapTooltip(tooltip)
@@ -158,8 +180,8 @@ local function OnMinimapTooltip(tooltip)
         lastKey, lastCheck = key, now
         Lookup()
     end
-    if #found == 0 then return end
-    for _, node in ipairs(found) do AddNeed(tooltip, node, #found > 1) end
+    if not found[1] then return end
+    AddNeed(tooltip, found[1])
     tooltip:Show()
 end
 

@@ -1,4 +1,4 @@
--- SoulShards.lua: Soul Shards (QoL), the ones past the number to keep, which Bag Space offers to delete and a button can delete.
+-- SoulShards.lua: the Soul Shards Button (QoL), a small movable button that deletes one Soul Shard past the number Bag Space keeps, for each click.
 local ns = _G.NaowhForever
 
 local GetContainerItemID = C_Container.GetContainerItemID
@@ -14,12 +14,11 @@ local PAGE = "QoL/Loot & Items"
 local CARD = PAGE .. ":soulShards"
 local PREFIX = "soulShardsButton"
 local DEFAULT_Y = -270
-local KEEP_RANGE = { 0, 40, 1 }
 local SIZE_RANGE = { 20, 70, 1 }
 local DIALOGS = { "DELETE_ITEM", "DELETE_QUEST_ITEM", "DELETE_GOOD_ITEM", "DELETE_GOOD_QUEST_ITEM" }
 local NONE = {}
-local TEXT_HELP = "Keeps your Soul Shards to a number: the ones past it are offered in Bag Space, where a Ctrl-click "
-    .. "deletes one. Shards in a Soul Bag count first and are never touched."
+local TEXT_HELP = "A movable button that deletes one Soul Shard past the number you keep in Bag Space, for each click. "
+    .. "Shards in a Soul Bag count first and are never touched."
 local TEXT = {
     TITLE = ns.L("Soul Shards"),
     CARRIED = ns.L("%d carried, keeping %d."),
@@ -34,10 +33,6 @@ local TEXT = {
     DIALOG = ns.L("the game asks you to confirm deleting a Soul Shard, so it is back in your bags."),
 }
 
-local Shards = {}
-ns.SoulShards = Shards
-
-local keep, seen = nil, 0
 local bar, events, moving
 local here = ItemLocation:CreateEmpty()
 
@@ -45,8 +40,8 @@ local function On()
     return S.Get("enabled") and S.Get("soulShards")
 end
 
-local function ButtonOn()
-    return On() and S.Get("soulShardsButton") == true
+local function Keep()
+    return S.Get("bagSpaceShardsKeep")
 end
 
 local function Count(plain)
@@ -65,18 +60,6 @@ local function Count(plain)
     return count
 end
 
-function Shards.Begin()
-    keep = On() and S.Get("soulShardsKeep") or nil
-    seen = keep and Count(false) or 0
-end
-
-function Shards.Over(itemID, count)
-    if not keep or itemID ~= SOUL_SHARD then return false end
-    local before = seen
-    seen = seen + count
-    return before >= keep
-end
-
 local function Ignored()
     local list = ns.BagSpace and ns.BagSpace.Ignored and ns.BagSpace.Ignored()
     return list and list[SOUL_SHARD]
@@ -84,11 +67,11 @@ end
 
 local function Past()
     local soul, plain = Count(false), Count(true)
-    return math.max(0, math.min(plain, soul + plain - S.Get("soulShardsKeep"))), soul + plain
+    return math.max(0, math.min(plain, soul + plain - Keep())), soul + plain
 end
 
 local function LastExtra()
-    local number = S.Get("soulShardsKeep")
+    local number = Keep()
     local total = Count(false)
     local lastBag, lastSlot
     for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS do
@@ -146,14 +129,14 @@ local function Click()
         ClearCursor()
         return ns.Print(asked and TEXT.DIALOG or TEXT.CURSOR)
     end
-    ns.Print(TEXT.DELETED:format(link, S.Get("soulShardsKeep")))
+    ns.Print(TEXT.DELETED:format(link, Keep()))
 end
 
 local function Tip(button)
     local extra, carried = Past()
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
     GameTooltip:SetText(TEXT.TITLE)
-    GameTooltip:AddLine(TEXT.CARRIED:format(carried, S.Get("soulShardsKeep")), 1, 1, 1)
+    GameTooltip:AddLine(TEXT.CARRIED:format(carried, Keep()), 1, 1, 1)
     GameTooltip:AddLine(extra > 0 and TEXT.CLICK:format(extra) or TEXT.NONE_PAST, 1, 1, 1)
     if Ignored() then GameTooltip:AddLine(TEXT.IGNORED, 1, 1, 1) end
     GameTooltip:Show()
@@ -190,7 +173,7 @@ end
 
 local function Apply()
     if events then events:UnregisterAllEvents() end
-    if not ButtonOn() then
+    if not On() then
         if bar then
             bar:Hide()
             bar.mover:Hide()
@@ -214,11 +197,10 @@ local function Apply()
 end
 
 S.OnChange(function(key)
-    if key == "soulShardsButtonPos" or (key ~= "enabled" and not key:find("^soulShards")) then return end
-    Apply()
-    if (key == "enabled" or key == "soulShards" or key == "soulShardsKeep") and ns.BagSpaceRescan then
-        ns.BagSpaceRescan()
+    if key == "soulShardsButtonPos" or (key ~= "enabled" and key ~= "bagSpaceShardsKeep" and not key:find("^soulShards")) then
+        return
     end
+    Apply()
 end)
 ns.OnApply(Apply)
 hooksecurefunc(ns, "ShowUnlockMode", function()
@@ -233,15 +215,10 @@ end)
 local Settings = ns.Shared and ns.Shared.Settings
 if not Settings then return end
 Settings.Page(PAGE, S):Card({
-    id = "soulShards", name = "Soul Shards", order = 63, switch = "soulShards", help = TEXT_HELP,
+    id = "soulShards", name = "Soul Shards Button", order = 63, switch = "soulShards", help = TEXT_HELP,
     rows = {
-        { key = "soulShardsKeep", label = "Soul Shards to Keep", slider = KEEP_RANGE,
-          help = "How many Soul Shards you keep, the ones in your Soul Bags counted first." },
-        { key = "soulShardsButton", label = "Soul Shards Button", toggle = true,
-          help = "A movable button that deletes one extra Soul Shard for each click." },
-        { key = "soulShardsButtonSize", label = "Icon Size", slider = SIZE_RANGE, needs = "soulShardsButton",
-          help = "How big each button is." },
-        { key = "soulShardsButtonHide", label = "Only When Past the Number", toggle = true, needs = "soulShardsButton",
+        { key = "soulShardsButtonSize", label = "Icon Size", slider = SIZE_RANGE, help = "How big each button is." },
+        { key = "soulShardsButtonHide", label = "Only When Past the Number", toggle = true,
           help = "Hides the button until you carry more Soul Shards than you keep." },
     },
 })

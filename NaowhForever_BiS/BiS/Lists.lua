@@ -8,6 +8,7 @@ local Items = ns.Shared.Items
 local SLOT_NAME = Items.SLOT_NAME
 local Picks, Store = B.Picks, B.Store
 local REPLACED = ns.Shared.Replaced
+local SW = ns.StatWeights
 
 local NAME_MAX = C.NAME_MAX
 local TEXT_DEFAULT_NAME = "My BiS"
@@ -18,6 +19,10 @@ local TEXT_NOT_GEAR = ns.L("That is not an item you can equip.")
 local TEXT_ADDED = ns.L("Added %s to your BiS %s.")
 local TEXT_ADDED_AS = ns.L("Added %s to your BiS %s as #%d.")
 local TEXT_AUTO_NAME = ns.L("Auto %s")
+local READY = {
+    preRaid = { read = "PreRaid", name = ns.L("Pre-raid BiS %s") },
+    raid = { read = "Raid", name = ns.L("Raid BiS %s") },
+}
 local FREE_NAME = "%s %d"
 local SPEC_SHORT = "^(.-)%s+%S+$"
 local NONE = {}
@@ -28,7 +33,7 @@ local forever = setmetatable({}, { __mode = "k" })
 
 local function ClassLists()
     local account = ns.AccountSettings()
-    local _, class = UnitClass("player")
+    local class = SW.Class()
     account.bisLists = account.bisLists or {}
     local store = account.bisLists[class] or { lists = {}, nextID = 1 }
     account.bisLists[class] = store
@@ -85,9 +90,12 @@ end
 
 local function CharKey()
     local account = ns.AccountSettings()
+    local planned = SW.Planned()
+    if planned then return planned.plan.charKey end
     ns.CharKey(account.bis)
     ns.CharKey(account.bisActive)
     ns.CharKey(account.bisClassActive)
+    ns.CharKey(account.bisSecond)
     return ns.CharKey(account.bisSpecActive)
 end
 
@@ -191,9 +199,12 @@ local function SwapPicks(list, key)
         return list
     end
     list.bySpec = list.bySpec or {}
-    if previous then list.bySpec[previous] = { slots = list.slots, extra = list.extra, route = list.route } end
+    if previous then
+        list.bySpec[previous] = { slots = list.slots, extra = list.extra, route = list.route, enchants = list.enchants }
+    end
     local picks = list.bySpec[key] or { slots = {}, extra = {} }
     list.slots, list.extra, list.route, list.spec = picks.slots, picks.extra, picks.route, key
+    list.enchants = picks.enchants
     return list
 end
 
@@ -311,6 +322,8 @@ B.Lists = L
 L.FreeSlot = FreeSlot
 L.List = List
 L.Changed = Changed
+L.CharKey = CharKey
+L.SpecOf = SpecOf
 
 function L.CurrentSpec()
     local specs = R.ClassSpecs()
@@ -331,8 +344,19 @@ function L.All()
     return (ClassLists()).lists
 end
 
+function L.Find(id)
+    return FindList((ClassLists()), id)
+end
+
+function L.UseOn(id, key)
+    local _, account = ClassLists()
+    account.bisActive[CharKey()] = id
+    Use(SwapPicks(List(), key))
+    Changed()
+end
+
 function L.PicksOn(id, key)
-    local list = FindList((ClassLists()), id)
+    local list = L.Find(id)
     if list then return PicksOn(list, key) end
 end
 
@@ -345,8 +369,8 @@ function L.AddList(name, spec, slots, extra, specOnly, route)
     return list
 end
 
-function L.SlotOf(itemID)
-    local list, best, bestRank = List(), nil, nil
+function L.SlotOf(itemID, from)
+    local list, best, bestRank = from or List(), nil, nil
     for slot in pairs(SLOT_NAME) do
         local picks = Picks(list, slot)
         for rank = 1, #picks do
@@ -355,6 +379,11 @@ function L.SlotOf(itemID)
     end
     return best
 end
+
+SW.OnPlan(function()
+    lookup = nil
+    B.ListChanged()
+end)
 
 function ns.IsBisItem(itemID)
     if not (B.On() and itemID) then return nil end
@@ -433,6 +462,25 @@ function ns.LoadBisAuto()
     Use(list)
     B.Auto.Fill(list)
     Changed()
+end
+
+function ns.LoadBisReady(field)
+    local spec = L.CurrentSpec()
+    if not spec then return end
+    local ready = READY[field]
+    local slots, extra = R[ready.read](spec.key)
+    if not slots or not next(slots) then return end
+    local store = ClassLists()
+    local list
+    for _, l in ipairs(store.lists) do
+        if l.ready == field and l.spec == spec.key and SpecOnly(l) then list = l end
+    end
+    list = list or AddList(store, { spec = spec.key, specOnly = true, ready = field,
+        name = FreeName(store, ready.name:format(L.SpecShort(spec))) })
+    list.slots, list.extra = slots, extra
+    Use(list)
+    Changed()
+    return true
 end
 
 function ns.RenameBisList(name)

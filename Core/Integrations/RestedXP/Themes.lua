@@ -3,6 +3,7 @@ local ns = _G.NaowhForever
 local F = ns.FEATURES.account
 
 local RXP_ADDON = "RXPGuides"
+local QOL_ADDON = "NaowhForever_QoL"
 local NAME_PREFIX = "NaowhForever:"
 local AUTHOR = "Naowh Forever"
 local DEFAULT_KEY, DEFAULT_NAME = "default", "Naowh"
@@ -17,6 +18,7 @@ local TEXTURES = RXP_TEXTURES .. "DarkMode/"
 local RXP_ARROW = RXP_TEXTURES .. "rxp_navigation_arrow-1"
 local RXP_ARROW_V2 = RXP_TEXTURES .. "v2/rxp_navigation_arrow-1"
 local WHITE = "Interface/BUTTONS/WHITE8X8"
+local ARROW_STRATA = "LOW"
 
 local HIGHLIGHT_ALPHA = 0.5
 local RULE_ALPHA = 0.6
@@ -147,6 +149,46 @@ local function Run(name, fn, ...)
 end
 
 ns.RXPSafe = { Has = Has, Dig = Dig, Run = Run }
+
+function ns.RXPFlightTimersAvailable()
+    return type(Dig(_G.RXP, "FPDB")) == "table" and type(Dig(_G.RXP, "settings", "profile")) == "table"
+end
+
+function ns.RXPFlightTimers()
+    return Dig(_G.RXP, "settings", "profile", "showFlightTimers") ~= false
+end
+
+local function FlightDone()
+    local account = ns.AccountSettings()
+    if type(account.rxpFlightOff) ~= "table" then account.rxpFlightOff = {} end
+    return account.rxpFlightOff
+end
+
+local function NaowhFlightTimerOn()
+    local qol = ns.QoLSettings
+    return C_AddOns.IsAddOnLoaded(QOL_ADDON) and qol.Get("enabled") == true and qol.Get("flightTimer") == true
+end
+
+function ns.SetRXPFlightTimers(on)
+    local rxp = _G.RXP
+    local profile = Dig(rxp, "settings", "profile")
+    if type(profile) ~= "table" then return end
+    profile.showFlightTimers = on == true
+    local guid = UnitGUID("player")
+    if type(guid) == "string" then FlightDone()[guid] = true end
+    local name = on and "ShowTimers" or "HideTimers"
+    if Has(rxp, name) then Run(name, rxp[name]) end
+end
+
+function ns.RXPFlightTimersDefault()
+    if not (ns.RXPWindowEnabled() and ns.RXPFlightTimersAvailable() and NaowhFlightTimerOn()) then return end
+    local guid = UnitGUID("player")
+    if type(guid) ~= "string" then return end
+    local done = FlightDone()
+    if done[guid] then return end
+    done[guid] = true
+    _G.RXP.settings.profile.showFlightTimers = false
+end
 
 local function Visible(region)
     return region ~= nil and region:IsVisible()
@@ -644,6 +686,7 @@ function StartArrow()
     if not arrow then return end
     if not hookedArrow then
         hookedArrow = arrow
+        arrow:SetFrameStrata(ARROW_STRATA)
         HookRestyle(arrow)
         OnRxpUpdate()
     end
@@ -892,7 +935,10 @@ local function OnBootEvent(self, event, name)
             HookRules()
             HookShown()
         end
-        if ns.RXPWindowEnabled() then ns.RXPWindowStart() end
+        if ns.RXPWindowEnabled() then
+            ns.RXPFlightTimersDefault()
+            ns.RXPWindowStart()
+        end
     end
 end
 

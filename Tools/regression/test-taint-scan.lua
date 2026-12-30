@@ -10,16 +10,20 @@ local LOOKBACK = 40
 
 local FRAME_METHODS = { "SetScript", "Hide", "SetParent", "ClearAllPoints", "SetPoint",
     "SetAllPoints", "SetSize", "SetWidth", "SetHeight", "SetScale", "UnregisterAllEvents",
-    "UnregisterEvent", "RegisterEvent", "EnableMouse", "SetAttribute", "SetFrameStrata" }
+    "UnregisterEvent", "RegisterEvent", "EnableMouse", "SetAttribute", "SetFrameStrata", "SetPostItem",
+    "ClearPostItem", "SetDisplayMode", "SelectBrowseResult", "SendBrowseQuery" }
 
 local FRAME_FREE = { ["GameTooltip:Hide"] = true }
 
 local FRAME_ALLOWED = {
     ["NaowhForever_BiS/CharacterPanel/Chrome.lua"] = {
-        why = "the level line, not protected, put on the badge row while the panel is on and back on the game's strip when off",
-        calls = { ["PaperDollLevelInfo:ClearAllPoints"] = 1, ["PaperDollLevelInfo:SetPoint"] = 2 } },
-    ["NaowhForever_QoL/TopBar/UI/Tooltips.lua"] = { why = "the bar's own tooltip size, put back on hide",
-        calls = { ["GameTooltip:SetScale"] = 1 } },
+        why = "the level line, not protected, put on the badge row while the panel is on and back on the game's strip when off; on Forever the window (no secure frames) a little taller, its main-hand slot kept in place, its model scene (not protected) fitted to the box between the slots, all put back off",
+        calls = { ["PaperDollLevelInfo:ClearAllPoints"] = 1, ["PaperDollLevelInfo:SetPoint"] = 2,
+            ["CharacterFrame:SetHeight"] = 1, ["CharacterModelScene:ClearAllPoints"] = 1,
+            ["CharacterModelScene:SetAllPoints"] = 1, ["CharacterModelScene:SetPoint"] = 1,
+            ["CharacterMainHandSlot:ClearAllPoints"] = 1, ["CharacterMainHandSlot:SetPoint"] = 1 } },
+    ["NaowhForever_QoL/TopBar/UI/Tooltips.lua"] = { why = "the bar's own tooltip size, put back on hide; places the tooltip it owns above the bar",
+        calls = { ["GameTooltip:SetScale"] = 1, ["GameTooltip:SetPoint"] = 1 } },
     ["NaowhForever_QoL/TopBar/UI/Widgets.lua"] = {
         why = "the top-centre scores (no secure frames, only GhostFrame hangs from them) moved below the bar, put back when it goes",
         calls = { ["UIWidgetTopCenterContainerFrame:ClearAllPoints"] = 1, ["UIWidgetTopCenterContainerFrame:SetPoint"] = 1 } },
@@ -37,17 +41,23 @@ local FRAME_ALLOWED = {
             ["WorldMapFrame:SetPoint"] = 3 } },
     ["NaowhForever_QoL/Loot/LootFeed.lua"] = { why = "loot window shrunk and restored, never hidden",
         calls = { ["LootFrame:SetScale"] = 2 } },
+    ["NaowhForever_QoL/Loot/RollBars.lua"] = {
+        why = "the roll container (not protected) stops taking clicks while our bars stand in for it; clicks back on when they go",
+        calls = { ["GroupLootContainer:EnableMouse"] = 2 } },
     ["NaowhForever_Professions/UI/Takeover.lua"] = {
-        why = "pinned under ours out of combat (its SetPoint called from the metatable, past window movers' hooks); its overview tab docked beside ours, its points put back",
-        calls = { ["ProfessionsFrame:ClearAllPoints"] = 1,
-            ["ProfessionsFrame.ProfessionsOverviewTab:ClearAllPoints"] = 2,
-            ["ProfessionsFrame.ProfessionsOverviewTab:SetPoint"] = 2 } },
+        why = "pinned under ours and scaled with it, and moved back on screen when widened for another addon's page, out of combat (its SetPoint and SetScale called from the metatable, past window movers' hooks)",
+        calls = { ["ProfessionsFrame:ClearAllPoints"] = 3 } },
     ["NaowhForever_BiS/InspectPanel/InspectPanel.lua"] = {
-        why = "the inspect window (no secure frames) a pane wider, its tabs' frames and inset kept left; put back off",
-        calls = { ["InspectFrame:SetWidth"] = 1, ["InspectFrame.Inset:SetPoint"] = 1,
-            ["_G[...]:ClearAllPoints"] = 1, ["_G[...]:SetPoint"] = 2, ["_G[...]:SetAllPoints"] = 1 } },
+        why = "the inspect window (no secure frames) a pane wider, on Forever as tall as the character panel, its two slot columns hung lower, its model fitted to the box between them and its weapons centered under it, its tabs' frames and inset kept left; put back off",
+        calls = { ["InspectFrame:SetWidth"] = 1, ["InspectFrame:SetHeight"] = 1, ["InspectFrame.Inset:SetPoint"] = 1,
+            ["InspectModelFrame:ClearAllPoints"] = 1, ["InspectModelFrame:SetAllPoints"] = 1,
+            ["InspectModelFrame:SetPoint"] = 1,
+            ["InspectMainHandSlot:ClearAllPoints"] = 1, ["InspectMainHandSlot:SetPoint"] = 2,
+            ["_G[...]:ClearAllPoints"] = 2, ["_G[...]:SetPoint"] = 4, ["_G[...]:SetAllPoints"] = 1 } },
     ["NaowhForever_BiS/CharacterPanel/SpecStats.lua"] = { why = "the stats list moved under your score; put back off",
         calls = { ["CharacterStatsPaneScrollBox:ClearAllPoints"] = 1, ["CharacterStatsPaneScrollBox:SetPoint"] = 2 } },
+    ["Core/Integrations/RestedXP/Themes.lua"] = { why = "the guide arrow (not protected) drawn one layer below windows so they cover it",
+        calls = { ["RXPG_ARROW:SetFrameStrata"] = 1 } },
     ["Shared/Game/Played.lua"] = { why = "the chat frames' /played line muted while ours asks, registered again after",
         calls = { ["_G[...]:UnregisterEvent"] = 1 } },
 }
@@ -61,6 +71,11 @@ local PROTECTED = { "PickupAction", "PlaceAction", "SetBinding", "CreateMacro", 
     "C_Spell.PickupSpell", "C_Item.ReplaceEnchant", "HideUIPanel", "ShowUIPanel" }
 
 local UNGUARDED_ALLOWED = {
+    ["NaowhForever_RaidTools/Cooldowns/Requests.lua"] = {
+        why = "WriteMacro is called only from UpdateMacros, which waits for PLAYER_REGEN_ENABLED in combat",
+        calls = { CreateMacro = 1, EditMacro = 1 } },
+    ["NaowhForever_RaidTools/Markers.lua"] = { why = "the marker bar's Ready Check button's own click",
+        calls = { ["C_PartyInfo.DoReadyCheck"] = 1 } },
     ["NaowhForever_QoL/Loot/BagSpace.lua"] = { why = "straight from a click on its own row or key",
         calls = { ["C_Container.PickupContainerItem"] = 1, DeleteCursorItem = 1 } },
     ["NaowhForever_QoL/Loot/Mail.lua"] = { why = "attachments from a click at the open mailbox",
@@ -77,8 +92,8 @@ local UNGUARDED_ALLOWED = {
     ["NaowhForever_Utilities/Macros/Smart.lua"] = { why = "Update() and the Pickup entry points refuse in combat",
         calls = { EditMacro = 1, CreateMacro = 1 } },
     ["NaowhForever_Combat/GearSets/GearSets.lua"] = {
-        why = "PutBack is reached only through Equip, which holds the swap while in combat",
-        calls = { ["C_Item.EquipItemByName"] = 1 } },
+        why = "Send is reached only through Equip and GoBack, which both hold it in combat",
+        calls = { ["C_Item.EquipItemByName"] = 1, ["C_EquipmentSet.UseEquipmentSet"] = 1 } },
     ["NaowhForever_Combat/GearSets/Trinkets.lua"] = {
         why = "RunSlot is reached only through RunQueue, which returns in combat and while dead",
         calls = { ["C_Item.EquipItemByName"] = 1 } },
@@ -104,6 +119,7 @@ local function ReadGlobals()
 end
 
 local BLIZZARD = ReadGlobals()
+BLIZZARD.AuctionHouseFrame = true -- only reached through _G, so .luacheckrc has no entry for it
 assert(BLIZZARD.UIParent and BLIZZARD.GameTooltip, "read_globals has no game frames")
 
 local function Lines(path)
@@ -151,23 +167,59 @@ local function FrameCalls(line, counts, aliases)
     end
 end
 
+-- The values of a local's list, split at its top-level commas (local a, b = X, _G.Y).
+local function Values(text)
+    local parts, depth, start, quote = {}, 0, 1, nil
+    for i = 1, #text do
+        local c = text:sub(i, i)
+        if quote then
+            if c == quote then quote = nil end
+        elseif c == "\"" or c == "'" then
+            quote = c
+        elseif c == "(" or c == "{" or c == "[" then
+            depth = depth + 1
+        elseif c == ")" or c == "}" or c == "]" then
+            depth = depth - 1
+        elseif c == "," and depth == 0 then
+            parts[#parts + 1] = text:sub(start, i - 1)
+            start = i + 1
+        end
+    end
+    parts[#parts + 1] = text:sub(start)
+    return parts
+end
+
 -- Locals that hold one of the game's frames (local frame = InspectFrame, local inset =
--- InspectFrame.Inset, local sub = _G[name]), until the name is declared again or a function starts.
+-- InspectFrame.Inset, local sub = _G[name], each name of local frame, weapon = CharacterFrame,
+-- _G.CharacterMainHandSlot), until the name is declared again or a function starts.
 local function Aliases(line, aliases)
     if line:find("^%s*local%s+function%f[%W]") or line:find("^%s*function%f[%W]") then
         for k in pairs(aliases) do aliases[k] = nil end
     end
-    for name, value in line:gmatch("local%s+([%w_]+)[%w_,%s]*=%s*([^\n]+)") do
-        local path = value:match("^_G%.([%w_%.]+)") or value:match("^([%w_%.]+)")
-        local root = path and path:match("^[%w_]+")
-        if value:find("^_G%[") then
-            aliases[name] = "_G[...]"
-        elseif root and BLIZZARD[root] and not value:find("^[%w_%.]+%s*[%(:]") then
-            aliases[name] = path
-        else
-            aliases[name] = nil
+    for names, list in line:gmatch("local%s+([%w_][%w_,%s]-)%s*=%s*([^\n]+)") do
+        local values, n = Values(list), 0
+        for name in names:gmatch("[%w_]+") do
+            n = n + 1
+            local value = (values[n] or ""):match("^%s*(.-)%s*$")
+            local path = value:match("^_G%.([%w_%.]+)") or value:match("^([%w_%.]+)")
+            local root = path and path:match("^[%w_]+")
+            if value:find("^_G%[") then
+                aliases[name] = "_G[...]"
+            elseif root and (BLIZZARD[root] or value:find("^_G%.") and not root:find("^Naowh"))
+                and not value:find("^[%w_%.]+%s*[%(:]") then
+                aliases[name] = path
+            else
+                aliases[name] = nil
+            end
         end
     end
+end
+
+do
+    local probe = {}
+    Aliases('local pick, weapon = Pick(a, "b, c"), _G.CharacterMainHandSlot', probe)
+    assert(probe.weapon == "CharacterMainHandSlot" and probe.pick == nil,
+        "a local list is split at its top-level commas only")
 end
 
 local function ProtectedCalls(lines, i, counts)

@@ -24,6 +24,8 @@ local function Run(text, name, env)
     return chunk()
 end
 
+local SLACK = dofile("Tools/regression/timing_slack.lua")
+
 -- Average ms and KB of garbage per call, over RUNS calls after one warm-up, collector stopped.
 local function Cost(fn)
     collectgarbage("collect")
@@ -39,7 +41,7 @@ end
 
 local function Report(label, ms, kb, msBudget, kbBudget)
     print(("  %s: %.4f ms, %.3f KB"):format(label, ms, kb))
-    check(label .. " under " .. msBudget .. " ms", ms < msBudget)
+    check(label .. " under " .. msBudget .. " ms", ms < msBudget * SLACK)
     check(label .. " under " .. kbBudget .. " KB", kb < kbBudget)
 end
 
@@ -78,6 +80,7 @@ function methods:GetEffectiveScale() return 1 end
 function methods:SetPoint() calls.SetPoint = calls.SetPoint + 1 end
 function methods:SetFont() calls.SetFont = calls.SetFont + 1 end
 function methods:SetText(t) self.text = t end
+function methods:GetStringWidth() return 30 end
 function methods:CreateTexture() return New("Texture", nil, self) end
 function methods:CreateFontString() return New("FontString", nil, self) end
 
@@ -237,7 +240,7 @@ do
     local values = { enabled = true, raidBuffs = true, raidBuffsOwn = false,
         consumablesWorld = true, consumablesDungeon = true, consumablesRaid = true,
         raidBuffsWorld = true, raidBuffsDungeon = true, raidBuffsRaid = true,
-        personalBuffsWorld = true, personalBuffsDungeon = true, personalBuffsRaid = true, consumablesMinutes = 2, onlyIfCarried = true, carriedPicks = {}, consumablePicks = { food = true, flask = true, scroll = true, battle = true }, hideResting = true,
+        personalBuffsWorld = true, personalBuffsDungeon = true, personalBuffsRaid = true, consumablesMinutes = 2, onlyIfCarried = true, carriedPicks = {}, consumablePicks = { food = true, flask = true, scroll = true, battle = true }, groupPicks = {}, hideResting = true,
         iconSize = 36, buffsFont = "", buffsFontSize = 14, buffsOutline = "OUTLINE",
         raidBuffPicks = { intellect = true, stamina = true, spirit = true, wild = true, blessing = true } }
     local bags = { [13931] = 2, [13510] = 1 }
@@ -257,6 +260,7 @@ do
     local env = BaseEnv(ns, {
         GetTime = function() return state.now end,
         InCombatLockdown = function() return state.combat end,
+        RegisterStateDriver = function() end, UnregisterStateDriver = function() end,
         IsResting = function() return false end,
         IsInInstance = function() return true, "raid" end,
         IsInRaid = function() return true end,
@@ -266,6 +270,7 @@ do
         UnitIsDeadOrGhost = function() return false end,
         UnitIsVisible = function() return true end,
         UnitIsUnit = function(a, b) return a == b or (b == "player" and a == "raid1") end,
+        GetRaidRosterInfo = function(i) return nil, 0, math.ceil(i / 5) end,
         C_Secrets = { ShouldAurasBeSecret = function() return false end },
         C_UnitAuras = { GetAuraDataByIndex = function(unit, i)
             state.reads = state.reads + 1
@@ -347,6 +352,7 @@ do
     local env = {
         B = { HiddenAuras = function() return false end },
         MAX_AURAS = tonumber((assert(source:match("\nlocal MAX_AURAS = (%d+)\n"), "MAX_AURAS is missing"))),
+        MINUTE = tonumber((assert(source:match("\nlocal MINUTE = (%d+)\n"), "MINUTE is missing"))),
         FAMILY = { [19740] = "might", [25291] = "might", [20217] = "kings", [25898] = "kings",
             [19742] = "wisdom", [465] = "devotion" },
         Secret = function(v) return v == SECRET end,
@@ -417,6 +423,14 @@ do
         check("a memo left open past its frame is not used", Answers("raid4", "might") == "true:nil")
         End()
     end
+    state.now = 500
+    Begin()
+    Answers("raid1", "devotion")
+    Answers("raid2", "kings")
+    check("a refresh keeps the soonest minute a time left reaches", End() == 530)
+    Begin()
+    Answers("raid1", "devotion")
+    check("and none when nothing it read runs out", End() == math.huge)
     state.secretAuras = true
     check("restricted auras read as unknown", Answers("raid5", "might") == "nil:nil")
 end

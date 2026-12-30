@@ -1,4 +1,4 @@
--- StatWeights.lua: what each stat is worth to your spec (ns.StatWeights): its settings, specs and weights.
+-- StatWeights.lua: what each stat is worth to your spec (ns.StatWeights): its settings, specs, weights and weight profiles.
 local ns = _G.NaowhForever
 
 local UI = ns.UI
@@ -7,10 +7,11 @@ local F = ns.FEATURES.statWeights
 local SAME = 1e-9
 local PER_POINT = 1
 local EMPTY = {}
+local DEFAULT_PROFILE = ""
 
 local STATS = {
     { "str", ns.L("Strength"), 0, 3, 0.05 }, { "agi", ns.L("Agility"), 0, 3, 0.05 },
-    { "sta", ns.L("Stamina"), 0, 3, 0.05 }, { "int", ns.L("Intellect"), 0, 3, 0.05 },
+    { "sta", ns.L("Stamina"), 0, 3, 0.05 }, { "int", ns.L("Intellect"), 0, 5, 0.05 },
     { "spi", ns.L("Spirit"), 0, 3, 0.05 }, { "ap", ns.L("Attack Power"), 0, 3, 0.05 },
     { "rap", ns.L("Ranged Attack Power"), 0, 3, 0.05 }, { "dps", ns.L("Weapon DPS"), 0, 20, 0.1 },
     { "hit", ns.L("Hit %"), 0, 30, 0.5 },
@@ -64,7 +65,9 @@ local TREES = {
 local STAT_KEY, STAT_NAME = {}, {}
 for _, stat in ipairs(STATS) do STAT_KEY[stat[1]], STAT_NAME[stat[1]] = true, stat[2] end
 
-local classSpecs, byKey
+local classSpecs, specsClass, byKey
+local planned
+local planListeners = {}
 local talentSpec, talentRead = nil, false
 local watcher
 local groupIDs, spentBy = {}, {}
@@ -102,14 +105,22 @@ local function ReadTalents()
     return best
 end
 
-local function TalentsChanged()
-    talentRead = false
-end
-
 local function Changes(create)
     local account = ns.AccountSettings()
     if create and type(account.statWeights) ~= "table" then account.statWeights = {} end
     return type(account.statWeights) == "table" and account.statWeights or nil
+end
+
+local function SpecProfiles(key, create)
+    local account = ns.AccountSettings()
+    if create and type(account.statWeightProfiles) ~= "table" then account.statWeightProfiles = {} end
+    local all = type(account.statWeightProfiles) == "table" and account.statWeightProfiles or nil
+    local mine = all and all[key]
+    if create and type(mine) ~= "table" then
+        mine = { saved = {} }
+        all[key] = mine
+    end
+    return type(mine) == "table" and type(mine.saved) == "table" and mine or nil
 end
 
 local function Changed(key)
@@ -117,11 +128,18 @@ local function Changed(key)
     for i = 1, #listeners do listeners[i](key) end
 end
 
+local function TalentsChanged()
+    local was = talentSpec
+    talentSpec = ReadTalents()
+    if talentSpec ~= was then Changed(nil) end
+end
+
 local SW = { MAX_WORTH = 1000, PERCENT = 100 }
 ns.StatWeights = SW
 
-local S = UI.ModuleSettings("statWeights", { enabled = F.enabled, allSpecs = F.allSpecs, healerMana = F.healerMana,
-    manaUpgrades = F.manaUpgrades, upgradeMarks = F.upgradeMarks, fightLength = FIGHT_LENGTH })
+local S = UI.ModuleSettings("statWeights", { enabled = F.enabled, allSpecs = F.allSpecs, itemPercent = F.itemPercent,
+    healerMana = F.healerMana, manaUpgrades = F.manaUpgrades,
+    upgradeMarks = F.upgradeMarks, planAlts = F.planAlts, fightLength = FIGHT_LENGTH })
 SW.Settings = S
 ns.StatWeightSettings = S
 SW.STATS = STATS
@@ -161,10 +179,56 @@ function SW.On()
     return S.Get("enabled") == true
 end
 
+function SW.Planned()
+    return planned
+end
+
+function SW.Class()
+    if planned then return planned.class end
+    return (select(2, UnitClass("player")))
+end
+
+function SW.ClassID()
+    if planned then return planned.plan.classID end
+    return (select(3, UnitClass("player")))
+end
+
+function SW.RaceID()
+    if planned then return planned.plan.raceID end
+    return (select(3, UnitRace("player")))
+end
+
+function SW.Level()
+    if planned then return planned.level end
+    return UnitLevel("player")
+end
+
+function SW.Faction()
+    if planned then return planned.faction end
+    return UnitFactionGroup("player")
+end
+
+function SW.CanDualWield()
+    if planned then return planned.plan.dualWield == true end
+    return CanDualWield()
+end
+
+function SW.PlanFor(char)
+    if char == planned then return end
+    planned = char
+    ns.Shared.Items.PlanFor(char and char.gear, char and SW.Owned(char))
+    for i = 1, #planListeners do planListeners[i]() end
+    Changed(nil)
+end
+
+function SW.OnPlan(fn)
+    planListeners[#planListeners + 1] = fn
+end
+
 function SW.ClassSpecs()
-    if not classSpecs then
-        classSpecs = {}
-        local _, class = UnitClass("player")
+    local class = SW.Class()
+    if not classSpecs or specsClass ~= class then
+        classSpecs, specsClass = {}, class
         for _, spec in ipairs(ns.StatWeightDefaults) do
             if spec.class == class then classSpecs[#classSpecs + 1] = spec end
         end
@@ -177,15 +241,22 @@ function SW.Spec(key)
     return byKey[key]
 end
 
-function SW.TalentSpec()
+function SW.OwnTalentSpec()
     if talentRead then return talentSpec end
     if not watcher then
         watcher = CreateFrame("Frame")
         watcher:RegisterEvent("TRAIT_CONFIG_UPDATED")
+        watcher:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
+        watcher:RegisterEvent("ACTIVE_COMBAT_CONFIG_CHANGED")
         watcher:SetScript("OnEvent", TalentsChanged)
     end
     talentSpec, talentRead = ReadTalents(), true
     return talentSpec
+end
+
+function SW.TalentSpec()
+    if planned then return planned.plan.talentSpec end
+    return SW.OwnTalentSpec()
 end
 
 local function Picks()
@@ -194,11 +265,16 @@ local function Picks()
     return account.statWeightSpec
 end
 
+local function PickKey(picks)
+    if planned then return planned.plan.charKey end
+    return ns.CharKey(picks)
+end
+
 function SW.PickedSpec()
     local picks = Picks()
-    local picked = picks[ns.CharKey(picks)]
+    local picked = picks[PickKey(picks)]
     -- Picks used to be one per profile.
-    if picked == nil then picked = S.Get("spec") end
+    if picked == nil and not planned then picked = S.Get("spec") end
     for _, spec in ipairs(SW.ClassSpecs()) do
         if spec.key == picked then return picked end
     end
@@ -206,7 +282,7 @@ end
 
 function SW.PickSpec(key)
     local picks = Picks()
-    picks[ns.CharKey(picks)] = key or false
+    picks[PickKey(picks)] = key or false
     Changed(nil)
 end
 
@@ -241,7 +317,7 @@ SW.Own = Merged
 
 function SW.HealerOn(key)
     local spec = key and SW.Spec(key)
-    return spec ~= nil and spec.healer == true and S.Get("healerMana") == true
+    return spec ~= nil and spec.healer == true and S.Get("healerMana") == true and not planned
 end
 
 function SW.For(key)
@@ -280,6 +356,66 @@ function SW.Reset(key)
     local changes = Changes()
     if not (changes and changes[key]) then return end
     changes[key] = nil
+    Changed(key)
+end
+
+function SW.Profile(key)
+    local mine = SpecProfiles(key)
+    return mine and type(mine.active) == "string" and mine.active or nil
+end
+
+function SW.Profiles(key, out)
+    out = out and wipe(out) or {}
+    local mine = SpecProfiles(key)
+    for name in pairs(mine and mine.saved or EMPTY) do
+        if name ~= DEFAULT_PROFILE then out[#out + 1] = name end
+    end
+    local active = SW.Profile(key)
+    if active then out[#out + 1] = active end
+    table.sort(out)
+    return out
+end
+
+function SW.HasProfile(key, name)
+    local mine = SpecProfiles(key)
+    return name == SW.Profile(key) or (mine ~= nil and name ~= DEFAULT_PROFILE and mine.saved[name] ~= nil)
+end
+
+local function Park(mine, key)
+    local changes = Changes(true)
+    mine.saved[mine.active or DEFAULT_PROFILE] = changes[key] or {}
+    return changes
+end
+
+function SW.UseProfile(key, name)
+    if not SW.Spec(key) or name == SW.Profile(key) or (name and not SW.HasProfile(key, name)) then return end
+    local mine = SpecProfiles(key, true)
+    local changes = Park(mine, key)
+    local loaded = mine.saved[name or DEFAULT_PROFILE]
+    mine.saved[name or DEFAULT_PROFILE] = nil
+    changes[key] = loaded and next(loaded) and loaded or nil
+    mine.active = name
+    Changed(key)
+end
+
+function SW.NewProfile(key, name)
+    if type(name) ~= "string" or name == DEFAULT_PROFILE or not SW.Spec(key) or SW.HasProfile(key, name) then
+        return false
+    end
+    local mine = SpecProfiles(key, true)
+    local changes = Park(mine, key)
+    local copy = {}
+    for stat, worth in pairs(mine.saved[mine.active or DEFAULT_PROFILE]) do copy[stat] = worth end
+    changes[key] = next(copy) and copy or nil
+    mine.active = name
+    Changed(key)
+    return true
+end
+
+function SW.DeleteProfile(key, name)
+    if not (name and SW.HasProfile(key, name)) then return end
+    if name == SW.Profile(key) then SW.UseProfile(key, nil) end
+    SpecProfiles(key).saved[name] = nil
     Changed(key)
 end
 

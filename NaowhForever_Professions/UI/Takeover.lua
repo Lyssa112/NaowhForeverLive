@@ -10,8 +10,10 @@ local Style = P.Style
 
 local STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG" }
 local FALLBACK_STRATA = "HIGH"
-local TABS_DROP = -60
+local TABS_DROP, TAB_GAP = -60, 2
 local FIT_SLACK = 1
+local SCALE_SLACK = 0.001
+local ZOOM_KEY = "professions"
 local FLIP = { LEFT = "RIGHT", RIGHT = "LEFT", TOPLEFT = "TOPRIGHT", TOPRIGHT = "TOPLEFT",
     BOTTOMLEFT = "BOTTOMRIGHT", BOTTOMRIGHT = "BOTTOMLEFT" }
 local UNLEARN_GAP = 6
@@ -19,9 +21,11 @@ local UNLEARN_ATLAS = "Profession-button-red-crossmark"
 local UNLEARN_FALLBACK = "Interface/RAIDFRAME/ReadyCheck-NotReady"
 local UNLEARN_SIZE = 20
 local TAB_OUTLINE_ATLAS, TAB_OUTLINE_SUBLEVEL = "common-sidetab-hover", 7
-local CARD_LEVEL, UNLEARN_LEVEL = 3, 10
+local CARD_LEVEL, UNLEARN_LEVEL, TAB_LEVEL = 3, 10, 20
 local RANK_INSET = 2
 local BURST = 0.1
+local NEXT_FRAME = 0
+local CLICKS = { "GLOBAL_MOUSE_DOWN" }
 local CARD_ART = { "Background", "ProfessionName", "specialization", "missingHeader", "missingText", "StatusBar" }
 local QUIET = { ITEM_DATA_LOAD_RESULT = true, BAG_UPDATE_DELAYED = true, PLAYERBANKSLOTS_CHANGED = true,
     AUCTION_HOUSE_SHOW = true, AUCTION_HOUSE_CLOSED = true, TRACKED_RECIPE_UPDATE = true,
@@ -29,6 +33,7 @@ local QUIET = { ITEM_DATA_LOAD_RESULT = true, BAG_UPDATE_DELAYED = true, PLAYERB
 local REREAD = { APPLY = true, ADDON_LOADED = true, TRADE_SKILL_SHOW = true, TRADE_SKILL_CLOSE = true,
     TRADE_SKILL_DATA_SOURCE_CHANGED = true, TRADE_SKILL_NAME_UPDATE = true, NEW_RECIPE_LEARNED = true,
     SKILL_LINES_CHANGED = true, TRADE_SKILL_FAVORITES_CHANGED = true }
+local OPENS = { APPLY = true, ADDON_LOADED = true, TRADE_SKILL_SHOW = true }
 local EVENTS = { "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE",
     "TRADE_SKILL_DATA_SOURCE_CHANGED", "TRADE_SKILL_NAME_UPDATE", "NEW_RECIPE_LEARNED",
     "SKILL_LINES_CHANGED", "BAG_UPDATE_DELAYED", "ITEM_DATA_LOAD_RESULT", "PLAYER_REGEN_ENABLED",
@@ -38,7 +43,7 @@ local REDRAW_KEYS = { vendorMaterials = true, bagReagents = true, bankReagents =
     skillThresholds = true, skillUpChances = true, skillUpPlan = true, skillUpPlanLater = true, skillUpPlanBest = true,
     learnedRecipeVendors = true,
     craftProfit = true, craftProfitList = true, buyMaterials = true, buyVendor = true, craftOrders = true,
-    orderTip = true, ownedAuctions = true, makeReagents = true }
+    orderTip = true, ownedAuctions = true, makeReagents = true, favoritesOnTop = true, craftHistory = true }
 local GUARD_DRIVER = "[combat] on; off"
 local GUARD_SNIPPET = [[
     if newstate ~= "on" then return end
@@ -52,7 +57,7 @@ local EMPTY = {}
 local waiting = R.waiting
 local win, hooked, lastMode, tsmHooked, guard
 local queued = false
-local savedTabPoints, tabsLeft
+local savedTabPoints, tabsLeft, tabsPending
 local mirrored = {}
 local flippedArt = setmetatable({}, { __mode = "k" })
 local hookedArt = setmetatable({}, { __mode = "k" })
@@ -60,7 +65,10 @@ local placing = false
 local docked = {}
 local bookCards = {}
 local outlines = setmetatable({}, { __mode = "k" })
+local tabLayers = {}
 local bookDocked, bookPending = false, nil
+local gameScale, ourScale
+local aside, asideFrom = false, nil
 local events = CreateFrame("Frame")
 
 local function On()
@@ -73,6 +81,7 @@ local function NextStrata(strata)
     end
     return FALLBACK_STRATA
 end
+P.Window.NextStrata = NextStrata
 
 local function OutlineTab(tab, on)
     local outline = outlines[tab]
@@ -86,6 +95,27 @@ local function OutlineTab(tab, on)
         outlines[tab] = outline
     end
     if outline then outline:SetShown(on) end
+end
+
+local function LiftTab(tab, on)
+    local saved = tabLayers[tab]
+    if on then
+        if not saved then
+            saved = { tab:GetFrameStrata(), tab:GetFrameLevel(), tab:GetParent(), tab:GetScale() }
+            tabLayers[tab] = saved
+        end
+        local size = saved[3]:GetEffectiveScale() * saved[4]
+        tab:SetParent(win)
+        tab:SetScale(size / win:GetEffectiveScale())
+        tab:SetFrameStrata(win:GetFrameStrata())
+        tab:SetFrameLevel(win:GetFrameLevel() + TAB_LEVEL)
+    elseif saved then
+        tab:SetParent(saved[3])
+        tab:SetScale(saved[4])
+        tab:SetFrameStrata(saved[1])
+        tab:SetFrameLevel(saved[2])
+        tabLayers[tab] = nil
+    end
 end
 
 local function ShowUnlearn(button)
@@ -165,43 +195,80 @@ local function Unmirror()
     wipe(mirrored)
 end
 
-local function DockTabs(on)
-    local head = ProfessionsFrame.ProfessionsOverviewTab
-    if not head then return end
-    local tabs = ProfessionsFrame.rightProfessionTabs or EMPTY
-    if on then
-        if not savedTabPoints then
-            savedTabPoints = Points(head)
-            if tabsLeft then
-                MirrorTab(head)
-                for _, tab in ipairs(tabs) do MirrorTab(tab) end
-            end
-        end
-        local point, relPoint = "TOPLEFT", "TOPRIGHT"
-        if tabsLeft then point, relPoint = "TOPRIGHT", "TOPLEFT" end
-        head:ClearAllPoints()
-        head:SetPoint(point, win, relPoint, 0, TABS_DROP)
-    elseif savedTabPoints then
-        placing = true
-        head:ClearAllPoints()
-        for _, pt in ipairs(savedTabPoints) do head:SetPoint(unpack(pt)) end
-        placing = false
-        savedTabPoints = nil
-        Unmirror()
+local function AnchorTab(tab, previous)
+    local point = tabsLeft and "TOPRIGHT" or "TOPLEFT"
+    local relative = tabsLeft and "TOPLEFT" or "TOPRIGHT"
+    if previous then relative = tabsLeft and "BOTTOMRIGHT" or "BOTTOMLEFT" end
+    local drop = previous and -TAB_GAP or TABS_DROP
+    local a, frame, b, x, y = tab:GetPoint(1)
+    if tab:GetNumPoints() == 1 and a == point and frame == (previous or win)
+        and b == relative and x == 0 and y == drop then return end
+    placing = true
+    tab:ClearAllPoints()
+    tab:SetPoint(point, previous or win, relative, 0, drop)
+    placing = false
+end
+
+local function DockTab(tab, previous, on)
+    if on and not savedTabPoints[tab] then
+        savedTabPoints[tab] = Points(tab)
+        if tabsLeft then MirrorTab(tab) end
     end
-    local outline = on and not tabsLeft
-    if head.SetIgnoreParentAlpha then head:SetIgnoreParentAlpha(on) end
-    OutlineTab(head, outline)
-    for _, tab in ipairs(tabs) do
-        if tab.SetIgnoreParentAlpha then tab:SetIgnoreParentAlpha(on) end
-        OutlineTab(tab, outline)
+    if tab.SetIgnoreParentAlpha then tab:SetIgnoreParentAlpha(on) end
+    OutlineTab(tab, on and not tabsLeft)
+    LiftTab(tab, on)
+    if on then
+        AnchorTab(tab, previous)
+    elseif savedTabPoints[tab] then
+        placing = true
+        tab:ClearAllPoints()
+        for _, pt in ipairs(savedTabPoints[tab]) do tab:SetPoint(unpack(pt)) end
+        placing = false
     end
 end
 
-local function OnHeadTabPlaced(head)
-    if placing or not savedTabPoints then return end
-    local _, rel = head:GetPoint(1)
-    if rel ~= win or head:GetNumPoints() ~= 1 then DockTabs(true) end
+local function TabsLocked(head)
+    if not InCombatLockdown() then return false end
+    if win:IsProtected() or head:IsProtected() then return true end
+    for _, tab in ipairs(ProfessionsFrame.rightProfessionTabs or EMPTY) do
+        if tab:IsProtected() then return true end
+    end
+    return false
+end
+
+local function DockTabs(on)
+    local head = ProfessionsFrame.ProfessionsOverviewTab
+    tabsPending = false
+    if not head or not (on or savedTabPoints) then return end
+    if TabsLocked(head) then
+        tabsPending = true
+        return
+    end
+    savedTabPoints = savedTabPoints or {}
+    DockTab(head, nil, on)
+    local previous = head
+    for _, tab in ipairs(ProfessionsFrame.rightProfessionTabs or EMPTY) do
+        DockTab(tab, previous, on)
+        previous = tab
+    end
+    if not on then
+        savedTabPoints = nil
+        Unmirror()
+    end
+end
+
+local function OnTabPlaced(tab)
+    if placing or not (savedTabPoints and savedTabPoints[tab]) then return end
+    if TabsLocked(ProfessionsFrame.ProfessionsOverviewTab) then
+        tabsPending = true
+        return
+    end
+    local previous = ProfessionsFrame.ProfessionsOverviewTab
+    if tab == previous then return AnchorTab(tab) end
+    for _, other in ipairs(ProfessionsFrame.rightProfessionTabs or EMPTY) do
+        if tab == other then return AnchorTab(tab, previous) end
+        previous = other
+    end
 end
 
 local function Place(frame, place, level)
@@ -305,6 +372,36 @@ local function DockBook(on)
     P.BookStandIn.Hide()
 end
 
+local function ScaleBlizzard(scale)
+    local widget = getmetatable(ProfessionsFrame).__index
+    local ratio, points = ProfessionsFrame:GetScale() / scale, Points(ProfessionsFrame)
+    widget.SetScale(ProfessionsFrame, scale)
+    ProfessionsFrame:ClearAllPoints()
+    for _, pt in ipairs(points) do
+        widget.SetPoint(ProfessionsFrame, pt[1], pt[2], pt[3], pt[4] * ratio, pt[5] * ratio)
+    end
+end
+
+local function MatchScale(zoom)
+    win:SetScale(zoom)
+    local scale = ProfessionsFrame:GetScale()
+    if math.abs(scale - zoom) < SCALE_SLACK then return end
+    if not ourScale or math.abs(scale - ourScale) >= SCALE_SLACK then gameScale = scale end
+    ourScale = zoom
+    ScaleBlizzard(zoom)
+    if savedTabPoints then DockTabs(true) end
+end
+
+local function RestoreScale()
+    if not gameScale then return end
+    if InCombatLockdown() then
+        tabsPending = true
+        return
+    end
+    ScaleBlizzard(gameScale)
+    gameScale, ourScale = nil, nil
+end
+
 local function Deactivate()
     wipe(waiting)
     ns.ProfBagChanges = ns.ProfBagChanges + 1
@@ -316,6 +413,7 @@ local function Deactivate()
     if ProfessionsFrame and hooked then
         DockTabs(false)
         DockBook(false)
+        RestoreScale()
         ProfessionsFrame:SetAlpha(1)
     end
 end
@@ -330,14 +428,17 @@ end
 local Drag = {}
 
 function Drag.Follow()
-    local pos = S.Get("windowPos")
-    if not (win and win:IsShown() and pos) or Drag.moving then return end
+    local pos, zoom = S.Get("windowPos"), win and win.nfZoom
+    if not (win and win:IsShown() and (pos or zoom)) or Drag.moving then return end
     if InCombatLockdown() then
         Drag.pending = true
+        if zoom and not win:IsProtected() then win:SetScale(math.max(zoom, ProfessionsFrame:GetScale())) end
         return
     end
     Drag.pending = nil
-    local scale = win:GetEffectiveScale() / ProfessionsFrame:GetEffectiveScale()
+    if zoom then MatchScale(zoom) end
+    if not pos then return end
+    local scale = UIParent:GetEffectiveScale() / ProfessionsFrame:GetEffectiveScale()
     local x, y = pos.x * scale, pos.y * scale
     local eui = _G.EllesmereUIDB
     if type(eui) == "table" and eui.shifterEnabled then
@@ -345,7 +446,6 @@ function Drag.Follow()
         eui.shifterPositions.ProfessionsFrame = { point = "TOPLEFT", relPoint = "BOTTOMLEFT", x = x, y = y }
     end
     ProfessionsFrame:ClearAllPoints()
-    -- Window movers (BlizzMove, MoveAny) put it back at their own spot from a SetPoint hook; the widget's own method runs no hooks.
     getmetatable(ProfessionsFrame).__index.SetPoint(ProfessionsFrame, "TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
     Drag.Place()
 end
@@ -355,8 +455,9 @@ function Drag.Place()
     win:SetPoint("TOPLEFT", ProfessionsFrame, "TOPLEFT", 0, 0)
 end
 
-function Drag.Save()
-    S.Set("windowPos", { x = win:GetLeft(), y = win:GetTop() })
+function Drag.Save(dx, dy)
+    local scale = win:GetScale()
+    S.Set("windowPos", { x = (win:GetLeft() + (dx or 0)) * scale, y = (win:GetTop() + (dy or 0)) * scale })
 end
 
 local function Stretch(frame, scale, left, right, bottom, top)
@@ -374,33 +475,55 @@ local function Shift(low, high, size)
     return 0
 end
 
-function Drag.Fit()
-    if not (win and win:IsShown() and savedTabPoints) or Drag.pending then return end
-    local winLeft, winTop = win:GetLeft(), win:GetTop()
-    if not (winLeft and winTop) then return end
-    local scale = win:GetEffectiveScale()
-    local left, right, bottom, top = math.huge, -math.huge, math.huge, -math.huge
+local function StretchTabs(scale, left, right, bottom, top)
     left, right, bottom, top = Stretch(ProfessionsFrame.ProfessionsOverviewTab, scale, left, right, bottom, top)
     for _, tab in ipairs(ProfessionsFrame.rightProfessionTabs or EMPTY) do
         left, right, bottom, top = Stretch(tab, scale, left, right, bottom, top)
     end
-    left, right, bottom, top = Stretch(ns.DockedShoppingList(), scale, left, right, bottom, top)
+    return left, right, bottom, top
+end
+
+function Drag.FitBlizzard()
+    local pf, scale = ProfessionsFrame, ProfessionsFrame:GetEffectiveScale()
+    local left, right, bottom, top = StretchTabs(scale, Stretch(pf, scale, math.huge, -math.huge, math.huge, -math.huge))
     if left == math.huge then return end
     local screen = UIParent:GetEffectiveScale() / scale
     local dx = Shift(left, right, UIParent:GetWidth() * screen)
     local dy = Shift(bottom, top, UIParent:GetHeight() * screen)
     if math.abs(dx) < FIT_SLACK and math.abs(dy) < FIT_SLACK then return end
-    S.Set("windowPos", { x = winLeft + dx, y = winTop + dy })
+    local x, y = pf:GetLeft() + dx, pf:GetTop() + dy
+    pf:ClearAllPoints()
+    getmetatable(pf).__index.SetPoint(pf, "TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+end
+
+function Drag.Fit()
+    if not (win and win:IsShown() and savedTabPoints) or Drag.pending then return end
+    local winLeft, winTop = win:GetLeft(), win:GetTop()
+    if not (winLeft and winTop) then return end
+    local scale = win:GetEffectiveScale()
+    local left, right, bottom, top = StretchTabs(scale, math.huge, -math.huge, math.huge, -math.huge)
+    left, right, bottom, top = Stretch(ns.DockedShoppingList(), scale, left, right, bottom, top)
+    if left == math.huge then return end
+    if win.nfZoom and not S.Get("windowPos") then left, right, bottom, top = Stretch(win, scale, left, right, bottom, top) end
+    local screen = UIParent:GetEffectiveScale() / scale
+    local dx = Shift(left, right, UIParent:GetWidth() * screen)
+    local dy = Shift(bottom, top, UIParent:GetHeight() * screen)
+    if math.abs(dx) < FIT_SLACK and math.abs(dy) < FIT_SLACK then return end
+    Drag.Save(dx, dy)
     Drag.Follow()
+end
+
+function Drag.Detach()
+    local x, y = win:GetLeft(), win:GetTop()
+    win:ClearAllPoints()
+    win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+    Drag.moving = true
 end
 
 local function OnDragStart(self)
     if InCombatLockdown() then return end
-    local x, y = self:GetLeft(), self:GetTop()
-    self:ClearAllPoints()
-    self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+    Drag.Detach()
     self:StartMoving()
-    Drag.moving = true
 end
 
 local function OnDragStop(self)
@@ -412,11 +535,101 @@ local function OnDragStop(self)
     Drag.Fit()
 end
 
+local function OnGripUp()
+    if not Drag.zooming then return end
+    Drag.zooming = nil
+    OnDragStop(win)
+end
+
+local function BuildGrip()
+    local grip = ns.Shared.Parts.ZoomGrip(win, ZOOM_KEY)
+    local begin = grip:GetScript("OnMouseDown")
+    grip:SetScript("OnMouseDown", function(self, button)
+        Drag.Detach()
+        Drag.zooming = true
+        begin(self, button)
+    end)
+    grip:HookScript("OnMouseUp", OnGripUp)
+    grip:HookScript("OnHide", OnGripUp)
+end
+
+local function Lift()
+    if not win:IsShown() or win:GetAlpha() == 0 or (InCombatLockdown() and win:IsProtected()) then return end
+    win:Raise()
+    local list = ns.DockedShoppingList()
+    if list then list:Raise() end
+    DockTabs(true)
+    if bookDocked then DockCards(ProfessionsFrame.BookPage.ProfessionsContentFrame) end
+end
+
+local function Owns(frame)
+    local list = ns.DockedShoppingList()
+    while frame do
+        if frame == win or frame == list or tabLayers[frame] or docked[frame] then return true end
+        frame = frame:GetParent()
+    end
+    return false
+end
+
+local liftPending = false
+local floating = {}
+local tsmStrata
+
+local function FlushLift()
+    if not liftPending then return end
+    liftPending = false
+    Lift()
+end
+
+local function LiftSoon()
+    if liftPending then return end
+    liftPending = true
+    C_Timer.After(NEXT_FRAME, FlushLift)
+end
+
+local function OnClick()
+    if Owns(GetMouseFoci()[1]) then LiftSoon() else liftPending = false end
+end
+
+local function FloatStrata()
+    if tsmStrata then return tsmStrata end
+    if win and win:IsShown() and win:GetAlpha() > 0 then return win:GetFrameStrata() end
+    return FALLBACK_STRATA
+end
+
+local function SetFloatStrata(frame, strata)
+    if InCombatLockdown() and frame:IsProtected() then return end
+    if frame:GetFrameStrata() ~= strata then frame:SetFrameStrata(strata) end
+end
+
+local function SyncFloating()
+    local strata = FloatStrata()
+    for frame in pairs(floating) do
+        if frame:IsShown() then SetFloatStrata(frame, strata) end
+    end
+end
+
+function P.Window.ShowFloating(frame)
+    liftPending = false
+    floating[frame] = true
+    SetFloatStrata(frame, FloatStrata())
+    if frame:IsShown() then
+        if not (InCombatLockdown() and frame:IsProtected()) then frame:Raise() end
+    else
+        frame:Show()
+    end
+end
+
+function P.Window.StopFloating(frame)
+    floating[frame] = nil
+end
+
 local function FirstBuild(strata)
     tabsLeft = S.Get("shoppingListDock")
     win = P.Window.Build()
     if ns.ShoppingListAttach then ns.ShoppingListAttach(win) end
     win:SetFrameStrata(NextStrata(strata))
+    win:SetToplevel(true)
     win:SetMovable(true)
     win:SetClampedToScreen(true)
     ns.AllowOffscreen(win)
@@ -424,6 +637,17 @@ local function FirstBuild(strata)
     win:SetScript("OnDragStart", OnDragStart)
     win:SetScript("OnDragStop", OnDragStop)
     win:HookScript("OnHide", OnDragStop)
+    win:HookScript("OnShow", function(self)
+        SyncFloating()
+        for _, event in ipairs(CLICKS) do self:RegisterEvent(event) end
+    end)
+    win:HookScript("OnHide", function(self)
+        liftPending = false
+        SyncFloating()
+        for _, event in ipairs(CLICKS) do self:UnregisterEvent(event) end
+    end)
+    win:SetScript("OnEvent", OnClick)
+    BuildGrip()
     Drag.Place()
 end
 
@@ -441,6 +665,7 @@ local function Activate(mode)
     if not win then FirstBuild(pf:GetFrameStrata()) end
     pf:SetAlpha(0)
     win:SetAlpha(1)
+    win.resizeGrip:SetShown(not InCombatLockdown())
     local linked = mode == "linked"
     local orders = linked and not R.Alt()
     local width = orders and Style.WINDOW_W + Style.ORDER_W + Style.PAD or Style.WINDOW_W
@@ -453,6 +678,8 @@ local function Activate(mode)
     local opening = not win:IsShown() or linked ~= W.linked or orders ~= W.orders
     if opening then
         win:Show()
+        Lift()
+        LiftSoon()
         Drag.Follow()
     end
     W.linked, W.orders = linked, orders
@@ -483,8 +710,34 @@ local function TsmShown()
     return TSM_API ~= nil and TSM_API.IsUIVisible(TSM_UI)
 end
 
+local function EndAside()
+    aside, asideFrom = false, nil
+end
+
+local function ForeverPageOpen()
+    local tabs = ForeverCore and ForeverCore.ProfessionTabs
+    if not tabs or InCombatLockdown() and win and win:IsShown() then return false end
+    local profession = R.Profession()
+    local at = BookOpen() and "book" or profession and profession.id ~= 0 and profession.id
+    if asideFrom and at and at ~= asideFrom then
+        EndAside()
+        if tabs.Selected() then tabs.ShowNative() end
+        return false
+    end
+    if tabs.Selected() then aside = true end
+    if aside then asideFrom = asideFrom or at end
+    return aside
+end
+
+local function StepAside()
+    local ours = win and win:IsShown()
+    Deactivate()
+    if ours then Drag.FitBlizzard() end
+end
+
 local function Update()
     if not (On() and ProfessionsFrame and ProfessionsFrame:IsShown()) or TsmShown() then return Deactivate() end
+    if ForeverPageOpen() then return StepAside() end
     if BookOpen() and InCombatLockdown() and not bookPending then return Deactivate() end
     if BookOpen() and not Links.Viewing() and not C_TradeSkillUI.IsTradeSkillGuild() then
         return Activate("book")
@@ -527,8 +780,15 @@ local function OnBlizzardShow()
 end
 
 local function OnBlizzardHide()
+    EndAside()
     Links.End()
     Deactivate()
+end
+
+local function OnNativeTab()
+    if not aside then return end
+    EndAside()
+    Queue()
 end
 
 local function OnBlizzardPlaced()
@@ -536,29 +796,58 @@ local function OnBlizzardPlaced()
 end
 
 local function OnBlizzardCreate()
+    if not (hooked and ProfessionsFrame) or W.linked then return end
     local info = win and win:IsShown() and R.SelectedInfo()
     if not info then return end
     local page = ProfessionsFrame.CraftingPage
+    local count = page.CreateMultipleInputBox:GetValue()
     local shown = page.SchematicForm:GetRecipeInfo()
-    if not (shown and shown.recipeID == info.recipeID) then page:SelectRecipe(info) end
+    local changed = not (shown and shown.recipeID == info.recipeID)
+    if changed then page:SelectRecipe(info) end
     local loc = P.EnchantSlot.Location(info.recipeID)
     local guid = loc and C_Item.GetItemGUID(loc)
     local transaction = page.SchematicForm:GetTransaction()
     local held = transaction:GetEnchantAllocation()
     if (held and held:GetItemGUID()) ~= guid then
         transaction:SetEnchantAllocation(guid and Item:CreateFromItemGUID(guid))
+        changed = true
     end
+    if not changed then return end
+    page:ValidateControls()
+    if count > 1 and not guid then page.CreateMultipleInputBox:SetValue(count) end
 end
+
+local function EnableBlizzardCreate()
+    if not hooked or W.linked or not (win and win:IsShown()) then return end
+    local info = R.SelectedInfo()
+    if not info then return end
+    local page = ProfessionsFrame.CraftingPage
+    local enchant = P.EnchantSlots[info.recipeID] ~= nil
+    local can = R.Craftable(info) > 0 and (not enchant or P.EnchantSlot.Valid(info.recipeID))
+    page.CreateButton:SetEnabled(can)
+    page.CreateAllButton:SetEnabled(can and not enchant and info.canCreateMultiple == true)
+end
+
+P.EnableBlizzardCreate = EnableBlizzardCreate
 
 local function HookBlizzard()
     hooked = true
     ProfessionsFrame.CraftingPage.CreateButton:HookScript("PreClick", OnBlizzardCreate)
+    ProfessionsFrame.CraftingPage.CreateAllButton:HookScript("PreClick", OnBlizzardCreate)
+    hooksecurefunc(ProfessionsFrame.CraftingPage, "ValidateControls", EnableBlizzardCreate)
     ProfessionsFrame:HookScript("OnShow", OnBlizzardShow)
     ProfessionsFrame:HookScript("OnHide", OnBlizzardHide)
     ProfessionsFrame:HookScript("OnSizeChanged", Queue)
     hooksecurefunc(ProfessionsFrame, "SetPoint", OnBlizzardPlaced)
     local head = ProfessionsFrame.ProfessionsOverviewTab
-    if head then hooksecurefunc(head, "SetPoint", OnHeadTabPlaced) end
+    if head then
+        hooksecurefunc(head, "SetPoint", OnTabPlaced)
+        head:HookScript("OnMouseUp", OnNativeTab)
+    end
+    for _, tab in ipairs(ProfessionsFrame.rightProfessionTabs or EMPTY) do
+        hooksecurefunc(tab, "SetPoint", OnTabPlaced)
+        tab:HookScript("OnMouseUp", OnNativeTab)
+    end
     local book = ProfessionsFrame.BookPage
     if not book then return end
     book:HookScript("OnShow", Queue)
@@ -580,10 +869,22 @@ local function OnEvent(_, event, name, loaded)
         if name ~= PROFESSIONS_ADDON then return end
         events:UnregisterEvent("ADDON_LOADED")
     elseif event == "PLAYER_REGEN_DISABLED" then
+        if win then win.resizeGrip:Hide() end
         if Drag.moving and win:IsProtected() then OnDragStop(win) end
         if bookDocked then StandAside() end
         return
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if win then win.resizeGrip:Show() end
+        if tabsPending or bookPending ~= nil then
+            if not On() then
+                events:UnregisterAllEvents()
+                Deactivate()
+                SyncFloating()
+                return
+            end
+            if tabsPending then Queue() end
+        end
+        SyncFloating()
         if bookPending ~= nil then DockBook(bookPending) end
         if Drag.pending then
             Drag.Follow()
@@ -593,17 +894,28 @@ local function OnEvent(_, event, name, loaded)
     if not hooked and ProfessionsFrame then HookBlizzard() end
     if REREAD[event] then W.stale = true end
     if event == "TRADE_SKILL_LIST_UPDATE" then W.listChanged = true end
+    if not (OPENS[event] or win and win:IsShown() or ProfessionsFrame and ProfessionsFrame:IsShown()) then return end
     if QUIET[event] or event == "TRADE_SKILL_LIST_UPDATE" then return Soon() end
     Queue()
 end
 
-local function OnTsmCrafting()
-    if On() then Queue() end
+local function OnTsmCrafting(shown, frame)
+    if not On() then return end
+    liftPending = false
+    tsmStrata = shown and frame and frame:GetFrameStrata() or nil
+    SyncFloating()
+    Queue()
 end
 
 local function Apply()
     events:UnregisterAllEvents()
-    if not On() then return Deactivate() end
+    if not On() then
+        tsmStrata = nil
+        Deactivate()
+        if tabsPending or bookPending ~= nil then events:RegisterEvent("PLAYER_REGEN_ENABLED") end
+        SyncFloating()
+        return
+    end
     if TSM_API and not tsmHooked then
         tsmHooked = true
         TSM_API.RegisterUICallback(TSM_UI, TSM_TAG, OnTsmCrafting)

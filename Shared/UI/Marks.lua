@@ -28,12 +28,14 @@ local MARK_LEVEL = 4
 local SHADE_SHARE, SHADE_ALPHA = 0.5, 0.8
 local MARK_STAR_DROP = -1
 local MARK_UP = 14
+local MARK_SET = 12
 local BADGE_SIZE, BADGE_ART, BADGE_ALPHA, BADGE_IN = 14, 12, 0.75, 1
 local TEXT_BIS = ns.L("Your BiS")
 local TEXT_SECOND = ns.L("Your second pick")
 local TEXT_RANKED = ns.L("#%d on your BiS list")
 local TEXT_UPGRADE = ns.L("% upgrade|r")
 local TEXT_WITH = ns.L("with %s")
+local TEXT_WITH_BANK = ns.L("with %s in your bank")
 local TEXT_NEW = ns.L("New in WoW Forever|r")
 
 local marks = {}
@@ -87,6 +89,13 @@ local function UpgradeArrow(set)
     return up
 end
 
+local function SetMark(set)
+    local mark = Smooth(set:CreateTexture(nil, "OVERLAY"), St.HANGER)
+    mark:SetVertexColor(T.accent.r, T.accent.g, T.accent.b)
+    mark:SetSize(MARK_SET, MARK_SET)
+    return mark
+end
+
 Parts.MARK_IN = MARK_IN
 
 function Parts.RankColor(rank)
@@ -110,12 +119,13 @@ function Parts.RankLine(rank, listName)
         .. (listName and ns.Color("muted", PLACE_DOT .. listName) or "")
 end
 
-function Parts.UpgradeLine(gain, specName, word, partner)
+function Parts.UpgradeLine(gain, specName, word, partner, inBank)
     upgradeArrow = upgradeArrow or UPGRADE_ICON:format(St.UPGRADE_ATLAS, -Parts.TOOLTIP_DROP)
     local name = partner and C_Item.GetItemInfo(partner)
+    local with = inBank and TEXT_WITH_BANK or TEXT_WITH
     return upgradeArrow .. " " .. St.UPGRADE_CODE .. "+" .. math.floor(gain + 0.5) .. (word or TEXT_UPGRADE)
         .. (specName and ns.Color("muted", PLACE_DOT .. specName) or "")
-        .. (name and ns.Color("muted", PLACE_DOT .. TEXT_WITH:format(name)) or "")
+        .. (name and ns.Color("muted", PLACE_DOT .. with:format(name)) or "")
 end
 
 function Parts.IsForever(kind, id)
@@ -184,13 +194,23 @@ function Parts.ItemMarks(icon, size)
     return set
 end
 
-function Parts.PaintItemMarks(set, level, rank, forever, upgrade)
+function Parts.PaintItemMarks(set, level, rank, forever, upgrade, inSet, second)
     local shown = level and level > 1 or false
     set.level:SetText(shown and level or "")
-    set.rank:SetText(rank and Parts.RankMark(rank, MARK_STAR_DROP) or "")
+    set.rank:SetText((rank and Parts.RankMark(rank, MARK_STAR_DROP) or "") .. (second or ""))
     set.forever:SetShown(forever == true)
     set.up:SetShown(upgrade == true)
-    set.shade:SetShown(shown or rank ~= nil)
+    if inSet and not set.gearMark then set.gearMark = SetMark(set) end
+    if set.gearMark then
+        set.gearMark:ClearAllPoints()
+        if forever then
+            set.gearMark:SetPoint("TOPLEFT", set.forever, "BOTTOMLEFT")
+        else
+            set.gearMark:SetPoint("TOPLEFT", ICON_EDGE, -ICON_EDGE)
+        end
+        set.gearMark:SetShown(inSet == true)
+    end
+    set.shade:SetShown(shown or rank ~= nil or second ~= nil)
     return shown
 end
 

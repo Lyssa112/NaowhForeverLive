@@ -110,6 +110,7 @@ local function Fixture(saved)
         Button = function(parent) return Frame(parent) end,
         UIFontPath = function() return "font" end,
         AccountSettings = function() return {} end,
+        CharKey = function() return "Me-Realm" end,
         Print = NOTHING,
         TTSVoiceChoices = function() return {}, {} end,
         Apply = NOTHING, ShowUnlockMode = NOTHING, HideUnlockMode = NOTHING,
@@ -127,6 +128,7 @@ local function Fixture(saved)
                 return mover
             end,
             SetMoverChoices = function(mover, choices) state.movers[mover.label].choices = choices end,
+            SetMoverExtras = function() end,
             ModuleSettings = function(_, given)
                 for key, value in pairs(given) do defaults[key] = value end
                 return S
@@ -191,8 +193,8 @@ local function Fixture(saved)
         C_ClassColor = { GetClassColor = function()
             return { WrapTextInColorCode = function(_, name) return name end }
         end },
-        LOCALIZED_CLASS_NAMES_MALE = { ROGUE = "Rogue", WARRIOR = "Warrior", HUNTER = "Hunter" },
-        C_Item = { RequestLoadItemDataByID = NOTHING },
+        LOCALIZED_CLASS_NAMES_MALE = { ROGUE = "Rogue", WARRIOR = "Warrior", HUNTER = "Hunter", WARLOCK = "Warlock" },
+        C_Item = { RequestLoadItemDataByID = NOTHING, IsItemDataCachedByID = function() return true end },
         ItemLocation = { CreateEmpty = function() return {} end },
         C_SpellBook = { IsSpellKnown = function(id) return state.known ~= nil and state.known[id] == true end },
         Enum = { LuaCurveType = { Step = 1 }, UIMapType = { Zone = 3, Continent = 2 },

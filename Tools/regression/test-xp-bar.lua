@@ -4,7 +4,8 @@
 -- measured again only when one of them changed; and its Played text comes from Shared.Played.
 -- Its look: the defaults draw today's flat bar and outlined texts, and Font, Font Size, Outline,
 -- Bar Texture and Background Opacity each apply. It hides in battlegrounds and arenas, and in
--- combat with Hide in Combat on.
+-- combat with Hide in Combat on. Hunter Pet XP is off by default and listens only while it or
+-- the Pet XP text is in use.
 -- Its preview fills the stage with the bar, marks empty spots with + chips that never cover a
 -- text, and keeps both resets in the bar's right-click menu.
 local checks = 0
@@ -226,7 +227,8 @@ do
         function t.SetColor() end
         return t
     end
-    local b = { fill = Tex(), done = Tex(), open = Tex(), rested = Tex(), restedEdge = Tex(), bg = Tex(), edge = Tex() }
+    local b = { fill = Tex(), done = Tex(), open = Tex(), rested = Tex(), restedEdge = Tex(), bg = Tex(), edge = Tex(),
+        pet = Tex(), petBack = Tex() }
     local env = { S = S, T = { accent = { r = 0, g = 0.5, b = 1 }, bg = { r = 0.1, g = 0.1, b = 0.1 } },
         CreateColor = function(r, g, bl, a) return { r = r, g = g, b = bl, a = a } end,
         ns = { XPBarFX = { Paint = function(bar, q, r) bar.painted = { q, r } end },
@@ -247,6 +249,7 @@ do
     check("Bar Texture applies to the fill and every segment", b.fill.texture == "lsm:Smooth"
         and b.done.texture == "lsm:Smooth" and b.rested.texture == "lsm:Smooth")
     check("Background Opacity applies", b.bg.color[4] == 0.5)
+    check("the pet line takes the texture too", b.pet.texture == "lsm:Smooth")
 end
 
 -- The texts' font: the Addon Font outlined at 13 by default, then the picked font, size and outline.
@@ -293,7 +296,7 @@ do
         and source:find('if event == "PLAYER_ENTERING_WORLD" then\n        inPvP = InPvP()', 1, true))
     check("turning it on checks too", source:match("local function Apply%(%).-inPvP = InPvP%(%).-\nend\n"))
     check("in PvP it hides, except in the HUD Editor",
-        source:find('if not unlocked and (inPvP or (maxed and not S.Get("xpBarMaxLevel")) '
+        source:find('if not unlocked and (inPvP or (maxed and not S.Get("xpBarMaxLevel")) or ns.RepBarAtMaxLevel() '
             .. 'or (inCombat and S.Get("xpBarHideCombat"))) then', 1, true))
 end
 
@@ -318,6 +321,59 @@ do
         .. '        events:UnregisterEvent("PLAYER_REGEN_DISABLED")\n'
         .. '        events:UnregisterEvent("PLAYER_REGEN_ENABLED")', 1, true))
     check("they are not in the always-on list", not source:match("local EVENTS = {[^}]-PLAYER_REGEN"))
+end
+
+-- Hunter Pet XP: off by default; the Pet XP text shows only for a hunter pet below max level,
+-- while the player is at max level too; the line under the bar follows the pet's share; and the pet
+-- events are registered only while the line or the text is in use.
+do
+    local source = Read("NaowhForever_QoL/XP/XPBar.lua")
+    local settings = Read("Core/Settings.lua")
+    check("Hunter Pet XP is off by default", settings:find("xpBarPet = false,", 1, true))
+    local chunk = Consts(source) .. assert(source:match("\n(local Pet = .-)\nlocal OPEN_ALPHA"))
+        .. "\n" .. assert(source:match("(function Pet%.XP%(%).-\nend)\n"))
+        .. "\n" .. assert(source:match("(function Pet%.Hex%(%).-\nend)\n"))
+        .. "\n" .. assert(source:match("(local function Short%(n%).-\nend)\n"))
+        .. "\n" .. assert(source:match("(local function Duration%(seconds%).-\nend)\n"))
+        .. "\n" .. assert(source:match("(local function SlotText%(which, maxed, max%).-\nend)\n"))
+        .. "\nlocal Look = {}\n" .. assert(source:match("(function Look%.Pet%(b, total, share%).-\nend)\n"))
+    local hunterPet, petXP, petNeed, petLevel = false, 0, 0, 21
+    local env = { S = Settings({}), sessionStart = 0, sessionXP = 0, time = function() return 0 end,
+        HasPetUI = function() return hunterPet, hunterPet end,
+        GetPetExperience = function() return petXP, petNeed end,
+        UnitLevel = function() return petLevel end, GetMaxLevelForPlayerExpansion = function() return 60 end,
+        ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower,
+            Color = function() return "" end } }
+    local SlotText = Load(chunk .. "\nLookPet = Look.Pet\nreturn SlotText", env)
+    check("no hunter pet: the text is blank", SlotText("pet", false, 1000) == "")
+    hunterPet, petXP, petNeed = true, 310, 500
+    check("a hunter pet: its level and how far through it", SlotText("pet", false, 1000)
+        == "Pet:|r Lvl 21 |cff5fc24a62.0%|r")
+    check("and at max level too", SlotText("pet", true, 1000) == SlotText("pet", false, 1000))
+    petLevel = 60
+    check("a pet at max level: blank, even with XP still reported", SlotText("pet", false, 1000) == "")
+    petLevel, petXP, petNeed = 21, 0, 0
+    check("no XP to go reported: blank", SlotText("pet", false, 1000) == "")
+
+    local function Tex() return { Show = function(t) t.shown = true end, Hide = function(t) t.shown = false end,
+        SetShown = function(t, on) t.shown = on end, SetWidth = function(t, w) t.w = w end } end
+    local b = { pet = Tex(), petBack = Tex() }
+    env.LookPet(b, 500, 0.62)
+    check("the line runs the pet's share of the bar", b.petBack.shown and b.pet.shown and b.pet.w == 310)
+    env.LookPet(b, 500, 0)
+    check("a pet just levelled: the track, no fill", b.petBack.shown and not b.pet.shown)
+    env.LookPet(b, 500, nil)
+    check("no pet, or the line off: nothing", not b.petBack.shown and not b.pet.shown)
+
+    local apply = assert(source:match("local function Apply%(%).-\nend\n"))
+    check("the pet events only while the line or its text is in use",
+        apply:find('if S.Get("xpBarPet") or ShowsText("pet") then\n'
+        .. '        events:RegisterEvent("UNIT_PET_EXPERIENCE")\n'
+        .. '        events:RegisterUnitEvent("UNIT_PET", "player")\n'
+        .. '    else\n'
+        .. '        events:UnregisterEvent("UNIT_PET_EXPERIENCE")\n'
+        .. '        events:UnregisterEvent("UNIT_PET")', 1, true))
+    check("they are not in the always-on list", not source:match("local EVENTS = {[^}]-UNIT_PET"))
 end
 
 -- The preview: the bar scaled up to fill the stage, its empty spots marked by small + chips that
@@ -601,24 +657,87 @@ do
 end
 
 -- Keep Blizzard XP Bar: off, the bar fades Blizzard's experience bar out; on, it stays up and
--- keeps its space between the action bars.
+-- keeps its space between the action bars. The Reputation Bar fades the reputation bar the same
+-- way, and neither brings back the bar the other faded.
 do
     local source = Read("NaowhForever_QoL/XP/XPBar.lua")
     local chunk = 'local BLIZZARD_BARS = { "MainMenuExpBar" }\n'
-        .. assert(source:match("(local hideBlizzard = false\n.-\nlocal function SetBlizzardHidden%(hide%).-\nend)\n"))
-    local exp = { alpha = 1, SetAlpha = function(self, a) self.alpha = a end, HookScript = function() end }
-    local env = { MainMenuExpBar = exp, hooksecurefunc = function() end }
+        .. assert(source:match("(local hideBlizzard = {}\n.-\nfunction ns%.HideBlizzardBar%(kind, hide%).-\nend)\n"))
+    local function Bar(index)
+        return { alpha = 1, shownBarIndex = index, SetAlpha = function(self, a) self.alpha = a end,
+            HookScript = function() end }
+    end
+    local exp = Bar()
+    local ns = {}
+    local env = { MainMenuExpBar = exp, hooksecurefunc = function() end, ns = ns }
     env._G = env
-    local SetBlizzardHidden = Load(chunk .. "\nreturn SetBlizzardHidden", env)
-    SetBlizzardHidden(true)
+    Load(chunk, env)
+    ns.HideBlizzardBar("Experience", true)
     check("the XP Bar fades Blizzard's out", exp.alpha == 0)
-    SetBlizzardHidden(false)
+    ns.HideBlizzardBar("Experience", false)
     check("Keep Blizzard XP Bar brings it back", exp.alpha == 1)
     check("Apply hides it only while the setting is off",
-        source:find('SetBlizzardHidden(not S.Get("xpBarKeepBlizzard"))', 1, true) ~= nil)
+        source:find('ns.HideBlizzardBar("Experience", not S.Get("xpBarKeepBlizzard"))', 1, true) ~= nil)
+
+    local xp, rep = Bar(4), Bar(1)
+    env.StatusTrackingBarInfo = { BarsEnum = { None = -1, Reputation = 1, Experience = 4 } }
+    env.StatusTrackingBarManager = { barContainers = { xp, rep } }
+    ns.HideBlizzardBar("Experience", true)
+    check("with both bars up, only the experience one fades", xp.alpha == 0 and rep.alpha == 1)
+    ns.HideBlizzardBar("Reputation", true)
+    check("the Reputation Bar fades the reputation one", xp.alpha == 0 and rep.alpha == 0)
+    ns.HideBlizzardBar("Experience", false)
+    check("bringing back the experience bar leaves the reputation one faded", xp.alpha == 1 and rep.alpha == 0)
+    xp.shownBarIndex, rep.shownBarIndex = 1, 4
+    ns.HideBlizzardBar("Experience", true)
+    check("a container follows the bar it shows now", xp.alpha == 0 and rep.alpha == 0)
+    ns.HideBlizzardBar("Reputation", false)
+    check("and comes back when that bar is kept", xp.alpha == 1 and rep.alpha == 0)
 end
 
--- Rested starts after the quest XP shown, not under it.
+-- The 1 s clock rewrites only the texts that follow the clock, measures again only when one of
+-- them changed, and runs only while such a text is shown.
+do
+    local source = Read("NaowhForever_QoL/XP/XPBar.lua")
+    local chunk = Consts(source)
+        .. assert(source:match("(local Clock = .-\nfunction Clock%.Shown%(%).-\nend)\n"))
+    local S = Settings({ xpBarTopLeft = "played", xpBarTop = "completed", xpBarTopRight = "none",
+        xpBarLeft = "none", xpBarRight = "none", xpBarBottomLeft = "none", xpBarBottom = "none",
+        xpBarBottomRight = "none" })
+    local now = { played = "Played: 1m", completed = "Completed: 5%", session = "Session: 1m" }
+    local fits, hovers, sets = 0, 0, 0
+    local function FS() return { GetText = function(self) return self.text end,
+        SetText = function(self, t) self.text = t; sets = sets + 1 end } end
+    local bar = { shown = true, slots = {}, IsShown = function(self) return self.shown end,
+        GetWidth = function() return 520 end, GetHeight = function() return 26 end }
+    for i = 1, 8 do bar.slots[i] = FS() end
+    local env = { S = S, bar = bar, AtMaxLevel = function() return false end, UnitXPMax = function() return 100 end,
+        SlotText = function(which) return now[which] or "" end,
+        Look = { Fit = function() fits = fits + 1 end }, Hover = { Update = function() hovers = hovers + 1 end } }
+    Load(chunk .. "\nTickFn, ShowsFn = Clock.Tick, Clock.Shown", env)
+
+    env.TickFn()
+    check("a tick writes the clock text and leaves the others", bar.slots[1].text == "Played: 1m"
+        and bar.slots[2].text == nil and fits == 1 and hovers == 1)
+    env.TickFn()
+    check("a tick with nothing new measures nothing", fits == 1 and hovers == 1 and sets == 1)
+    now.played = "Played: 2m"
+    env.TickFn()
+    check("a new minute measures again", bar.slots[1].text == "Played: 2m" and fits == 2)
+    now.played = "Played: 3m"
+    bar.shown = false
+    env.TickFn()
+    check("a hidden bar is left alone", bar.slots[1].text == "Played: 2m" and fits == 2)
+    check("Played Time keeps the clock running", env.ShowsFn())
+    S.db.xpBarTopLeft = "rested"
+    check("no clock text: no clock", not env.ShowsFn())
+    S.db.xpBarBottom = "pace"
+    check("Leveling Pace starts it again", env.ShowsFn())
+    check("Apply stops the clock when no text needs it", source:find(
+        "if not Clock.Shown() then\n        if Clock.ticker then Clock.ticker:Cancel(); Clock.ticker = nil end", 1, true) ~= nil)
+end
+
+-- Rested starts after the quest XP shown, not under it; with no room left after it, it runs over it as stripes alone.
 do
     local source = Read("NaowhForever_QoL/XP/XPBar.lua")
     local chunk = Consts(source) .. "local Look = {}\n"
@@ -631,24 +750,53 @@ do
         function t.SetWidth(self, w) self.w = w end
         function t.Show(self) self.shown = true end
         function t.Hide(self) self.shown = false end
+        function t.SetShown(self, on) self.shown = on end
         return t
     end
-    local S = Settings({ xpBarIncomplete = false })
-    local restedEnd
-    local FX = { Segments = function(_, _, _, e) restedEnd = e end }
+    local S = Settings({ xpBarQuests = true, xpBarIncomplete = false })
+    local restedEnd, over
+    local FX = { Segments = function(_, _, _, e, _, _, o) restedEnd, over = e, o end }
     local Look = Load(chunk .. "\nreturn Look", { S = S, FX = FX })
     local b = { fill = Tex(), done = Tex(), open = Tex(), rested = Tex() }
     Look.Segments(b, 1000, 20, 100, 50, 150, 1000, false)
     check("rested starts where the completed quests end", b.rested.points.TOPLEFT == 300 and b.rested.w == 150
-        and restedEnd == 450)
+        and restedEnd == 450 and b.rested.shown and not over)
     S.Set("xpBarIncomplete", true)
     Look.Segments(b, 1000, 20, 100, 50, 150, 1000, false)
     check("with Incomplete Quests on, after those too", b.rested.points.TOPLEFT == 350 and restedEnd == 500)
     S.Set("xpBarIncomplete", false)
     Look.Segments(b, 1000, 80, 100, 0, 150, 1000, false)
-    check("rested past the end of the bar is cut at the end", b.rested.w == 100 and restedEnd == 1000)
-    Look.Segments(b, 1000, 90, 100, 0, 150, 1000, false)
-    check("no room left after the quests: no rested band", not b.rested.shown and restedEnd == nil)
+    check("rested past the end of the bar is cut at the end", b.rested.w == 100 and restedEnd == 1000 and not over)
+    Look.Segments(b, 1000, 60, 500, 0, 150, 1000, false)
+    check("no room left after the quests: over them from your XP on, as stripes with no band", over
+        and not b.rested.shown and b.rested.points.TOPLEFT == 600 and b.rested.w == 150 and restedEnd == 750)
+    Look.Segments(b, 1000, 60, 500, 0, 1500, 1000, false)
+    check("and cut at the end of the bar there too", over and b.rested.w == 400 and restedEnd == 1000)
+    Look.Segments(b, 1000, 60, 398, 0, 150, 1000, false)
+    check("less room than the smallest band counts as none", over and restedEnd == 750)
+    Look.Segments(b, 1000, 60, 397, 0, 150, 1000, false)
+    check("with room for it, the band is back after the quests", b.rested.shown and not over
+        and b.rested.points.TOPLEFT == 997)
+    Look.Segments(b, 1000, 60, 500, 0, 0, 1000, false)
+    check("not rested: nothing over the quests", not b.rested.shown and restedEnd == nil)
+    Look.Segments(b, 1000, 99.8, 0, 0, 150, 1000, false)
+    check("almost level with no quest XP: still a band, as there is nothing to run over", b.rested.shown and not over)
+    S.Set("xpBarIncomplete", true)
+    Look.Segments(b, 1000, 60, 100, 500, 150, 1000, false)
+    check("quests in progress filling the bar are run over too", over and b.rested.points.TOPLEFT == 600)
+    S.Set("xpBarQuests", false)
+    Look.Segments(b, 1000, 60, 100, 50, 150, 1000, false)
+    check("Completed Quests off: the ones in progress start at your XP", not b.done.shown
+        and b.open.points.TOPLEFT == 600 and b.rested.points.TOPLEFT == 650)
+    S.Set("xpBarIncomplete", false)
+    Look.Segments(b, 1000, 60, 500, 0, 150, 1000, false)
+    check("and rested is a plain band from your XP, however much the quests give", not b.done.shown
+        and b.rested.shown and not over and b.rested.points.TOPLEFT == 600 and restedEnd == 750)
+    S.Set("xpBarQuests", true)
+    Look.Segments(b, 1000, 20, 100, 0, 150, 1000, false)
+    check("on again: the quests are back, rested after them", b.done.shown and b.rested.points.TOPLEFT == 300)
+    Look.Segments(b, 1000, 100, 0, 0, 0, 1, true)
+    check("at max level: nothing", not b.rested.shown and restedEnd == nil and not over)
 end
 
 print(("test-xp-bar: %d checks passed"):format(checks))

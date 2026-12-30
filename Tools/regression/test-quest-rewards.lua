@@ -1,8 +1,9 @@
 -- Run with Lua 5.1 from the repository root: the saved quest rewards list reads, removes and clears the picks,
 -- keeps them per class and hands old classless picks to the first class to log in, unconfirmed until that class picks
 -- them again, tolerates damaged entries, and falls back to the title kept at save time; the window's X removes that
--- quest's pick, and its subtitle stays on one line that stops before the close button, loaded with the Shared files
--- and the window against stubs.
+-- quest's pick, its Confirm All asks first and confirms only this class's unconfirmed picks and is hidden when there are
+-- none, and its subtitle stays on one line that stops before the close button; a confirmed pick is selected as the
+-- hand-in window opens and again as late items redraw it. Loaded with the Shared files and the window against stubs.
 local Load = dofile("Tools/regression/load_files.lua")
 local TocFiles = dofile("Tools/regression/toc_files.lua")
 
@@ -36,6 +37,7 @@ local METHODS = {
     IsForbidden = function() return false end,
     GetEffectiveScale = function() return 1 end,
     CreateTexture = function(f) return Frame(f) end,
+    CreateMaskTexture = function(f) return Frame(f) end,
     CreateFontString = function(f) return Frame(f) end,
     CreateAnimationGroup = function(f) return Frame(f) end,
     CreateAnimation = function(f) return Frame(f) end,
@@ -57,8 +59,9 @@ local db, account = { questRewards = { [10] = 111, [20] = 222, [30] = 333, bad =
     PALADIN = { [10] = 999, [50] = 555 } } }, {}
 local class = "DRUID"
 local settings = {}
+local buttons, confirms = {}, {}
 local S = { Get = function(key) return settings[key] end, Set = function() end, DB = function() return db end }
-local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower,
+local ns = { FitPixels = function(_, fit) fit(1) end, L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower,
     QoLSettings = S, Print = NOTHING, Apply = NOTHING, AccountSettings = function() return account end,
     GamepadStandDown = function() return false end, GamepadFree = function() return true end, GamepadWhy = NOTHING,
     THEME = setmetatable({}, { __index = function() return WHITE end }),
@@ -72,13 +75,16 @@ local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.up
     Border = function() return { SetColor = NOTHING } end,
     AccentBorder = function() return { SetColor = NOTHING } end,
     AllowOffscreen = NOTHING,
-    Button = function(parent, text)
+    Button = function(parent, text, _, _, onClick)
         local button = Frame(parent)
         if text == "x" then parent.closeButton = button end
+        button.onClick = onClick
+        buttons[text] = button
         return button
     end,
     UIFontPath = function() return "font" end,
     UIScale = function() return 1 end,
+    Confirm = function(text, onYes) confirms[#confirms + 1] = { text = text, yes = onYes } end,
     UI = { Keep = NOTHING, SlimScroll = function(parent) return Frame(parent) end, CloseOnEscape = NOTHING },
 }
 function ns.OnApply(fn) local was = ns.Apply ns.Apply = function(...) was(...) fn(...) end end
@@ -140,6 +146,7 @@ local env = setmetatable({
     UIParent = Frame(),
 }, { __index = _G })
 env._G = env
+env.Enum = { UITextureSliceMode = { Stretched = 1 } }
 
 local files = TocFiles("^Shared/.*%.lua$")
 for i = #files, 1, -1 do
@@ -221,6 +228,21 @@ check("its X removes that quest's reward only", mine[20] == nil and mine[10] == 
 while #timers > 0 do table.remove(timers, 1)() end
 check("and the row goes", Find(20) == nil and Find(10) ~= nil)
 
+local confirmAll = buttons["Confirm All"]
+check("Confirm All shows while a pick is not confirmed", confirmAll.shown == true)
+mine[40] = -444
+db.questRewards.PALADIN = { [60] = -666 }
+rewardView:Redraw()
+confirmAll.onClick()
+local asked = confirms[#confirms]
+check("Confirm All asks first, with the count", asked and asked.text:find("Confirm 2 rewards", 1, true) == 1
+    and mine[30] == -333 and mine[40] == -444)
+asked.yes()
+check("it confirms only this class's unconfirmed picks", mine[10] == 111 and mine[30] == 333 and mine[40] == 444
+    and db.questRewards.PALADIN[60] == -666)
+while #timers > 0 do table.remove(timers, 1)() end
+check("and Confirm All hides with none left", confirmAll.shown == false and Find(30).value.text == "")
+
 settings.enabled, settings.questTurnIn, settings.questRewardPicks = true, true, true
 ns.Apply()
 local events
@@ -243,5 +265,38 @@ check("picking it again confirms it", db.questRewards.DRUID[1] == 222 and select
 check("a confirmed pick is handed in for you", HandIn() == 2)
 button.scripts.OnClick(button)
 check("Alt-clicking a confirmed pick still clears it", db.questRewards.DRUID[1] == nil and HandIn() == nil)
+
+local questInfo = env.QuestInfoFrame
+local panelShown = true
+env.QuestFrameRewardPanel = { IsShown = function() return panelShown end }
+env.QuestInfoItem_OnClick = function(clicked) questInfo.itemChoice = clicked:GetID() end
+local rewards = {}
+for i = 1, #choices do
+    rewards[i] = Frame()
+    rewards[i].type = "choice"
+    rewards[i].GetID = function() return i end
+end
+env.QuestInfoRewardsFrame = { RewardButtons = rewards }
+-- The game's reward templates hold its own QuestInfo_ShowRewards, so opening the panel reaches a hook on
+-- QuestInfo_Display only; QUEST_ITEM_UPDATE calls QuestInfo_ShowRewards by name. Both draw with nothing chosen.
+local function Drawn(name)
+    questInfo.itemChoice = 0
+    if hooks[name] then hooks[name]() end
+    return questInfo.itemChoice
+end
+local OPEN, LATE_ITEM = "QuestInfo_Display", "QuestInfo_ShowRewards"
+questInfo.questLog = nil
+db.questRewards = { DRUID = { [1] = 222 } }
+check("a saved reward is selected as the hand-in window opens", Drawn(OPEN) == 2)
+check("and again when a late item redraws it", Drawn(LATE_ITEM) == 2)
+db.questRewards.DRUID[1] = -222
+check("one not confirmed is not selected", Drawn(OPEN) == 0)
+db.questRewards.DRUID[1] = 222
+panelShown = false
+check("nothing is selected as a quest is offered", Drawn(OPEN) == 0)
+panelShown, questInfo.questLog = true, true
+check("nor in the quest log", Drawn(OPEN) == 0)
+questInfo.questLog, settings.questRewardPicks = nil, false
+check("nor with Saved Quest Rewards off", Drawn(OPEN) == 0)
 
 print(checks .. " saved quest reward checks passed")

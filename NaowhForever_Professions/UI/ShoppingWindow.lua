@@ -33,6 +33,7 @@ local HEAD_X, HEAD_STEP = 4, 18
 local SECTION_GAP = 8
 local ROW_X = 2
 local CLEAR_W, CLEAR_H = 80, 24
+local TSM_W = 100
 local SMALL_BUTTON = 16
 local STEP_GAP, MINUS_GAP = 6, 2
 local PIN_GAP = 4
@@ -80,19 +81,25 @@ local TIP_FIELD, TIP_FIELD_HELP = ns.L("Add an Item"), ns.L("Shift-click an item
 local TIP_QTY, TIP_QTY_HELP = ns.L("How Many"), ns.L("How many of the item to add.")
 local TIP_ADD_HELP = ns.L("Puts that many of the item on the list.")
 local TEXT_CONSUMABLES = ns.L("Consumables")
-local TIP_CONSUMABLES_HELP = ns.L("Picks food, flasks, elixirs and more for your class to buy.")
+local TIP_CONSUMABLES_HELP = ns.L("Picks food, flasks, elixirs and more for your class to buy, and the materials for any enchant.")
 local TIP_VENDOR_WAYPOINT = ns.L("Sets a waypoint to the nearest known vendor for this material.")
 local TEXT_CLOSE = "X"
 local TEXT_DETACH, TEXT_ATTACH = ns.L("Detach"), ns.L("Dock")
 local TIP_DETACH_HELP = ns.L("Lifts the Shopping List off the profession window, to drag it anywhere.")
 local TIP_ATTACH_HELP = ns.L("Puts the Shopping List back beside the profession window.")
 local TEXT_DOCK_RELOAD = ns.L("Reload UI to dock or undock the Shopping List.")
+local TEXT_TSM = ns.L("Copy for TSM")
+local TEXT_TSM_TITLE = ns.L("Shopping List for TSM")
+local TIP_TSM_HELP = ns.L("Shows the materials to buy as one TSM search to copy.")
+local TSM_ENTRY = "%s/exact/x%d"
+local TSM_JOIN = ";"
 
-local window, side, scroll, input, qty, empty, total, clear, picker, pickerFullWidth, events
+local window, side, scroll, input, qty, empty, total, clear, tsm, picker, pickerFullWidth, events
 local profession, docked, detach, grip, closingWithProfession
 local crafts, craftPool, items, itemPool, madeList, madePool = {}, {}, {}, {}, {}, {}
 local pools = { crafts = {}, items = {}, materials = {}, vendor = {}, made = {} }
 local heads = {}
+local tsmParts = {}
 
 local function On()
     return S.Get("enabled") and S.Get("shoppingList")
@@ -393,6 +400,9 @@ local function RenderWindow()
     total:SetText((#materials > 0 or #vendorMaterials > 0)
         and Shopping.Estimate(materials, TEXT_UNPRICED, vendorMaterials) or "")
     clear:SetShown(listed)
+    if not tsm then return end
+    tsm:SetShown(#materials > 0)
+    total:SetPoint("RIGHT", tsm:IsShown() and tsm or clear, "LEFT", -PAD, 0)
 end
 
 local function ResolveItem(text)
@@ -427,8 +437,8 @@ local function OnReceiveDrag()
     AddItem(id)
 end
 
-local function DropClick()
-    if GetCursorInfo() then OnReceiveDrag() end
+local function DropClick(_, button)
+    if button ~= Parts.BACK_BUTTON and GetCursorInfo() then OnReceiveDrag() end
 end
 
 local function FitPicker()
@@ -460,6 +470,7 @@ local function RefreshDetach()
 end
 
 local function Dock()
+    P.Window.StopFloating(window)
     docked = true
     window:ClearAllPoints()
     window:SetPoint("TOPLEFT", profession, "TOPRIGHT", DOCK_GAP, 0)
@@ -496,6 +507,7 @@ local function OnDetach()
     end
     Remember(false)
     Float(window:GetLeft(), window:GetTop(), window:GetHeight())
+    P.Window.ShowFloating(window)
 end
 
 local function OnShow()
@@ -573,6 +585,18 @@ local function BuildBody(top)
     empty:SetText(TEXT_HINT)
 end
 
+local function TsmSearch(materials)
+    wipe(tsmParts)
+    for _, m in ipairs(materials) do
+        if m.name ~= "" then tsmParts[#tsmParts + 1] = TSM_ENTRY:format(m.name, m.qty) end
+    end
+    return table.concat(tsmParts, TSM_JOIN)
+end
+
+local function OnCopyTsm()
+    ns.ShowCopyBox(TEXT_TSM_TITLE, TsmSearch((Shopping.Materials())))
+end
+
 local function BuildFooter()
     clear = ns.Button(window, TEXT_CLEAR, CLEAR_W, CLEAR_H, Shopping.Clear)
     clear:SetPoint("BOTTOMRIGHT", -INSET, FOOTER + PAD)
@@ -582,6 +606,10 @@ local function BuildFooter()
     total:SetPoint("RIGHT", clear, "LEFT", -PAD, 0)
     total:SetJustifyH("LEFT")
     total:SetWordWrap(true)
+    if not TSM_API then return end
+    tsm = ns.Button(window, TEXT_TSM, TSM_W, CLEAR_H, OnCopyTsm)
+    tsm:SetPoint("RIGHT", clear, "LEFT", -PAD, 0)
+    ns.Tooltip(tsm, TEXT_TSM, TIP_TSM_HELP)
 end
 
 local function OnConsumables()
@@ -604,7 +632,7 @@ local function BuildBar(close, dock)
 end
 
 local function Build()
-    window = Parts.Window(WIDTH, HEIGHT, "shoppingListWindow")
+    window = Parts.Window(WIDTH, HEIGHT, "shoppingListWindow", nil, true)
     window.backdrop:Card(CARD_INSET, HEADER + CARD_INSET, CARD_INSET, FOOTER + CARD_INSET)
     if S.Get("shoppingListDock") then
         BuildBar(Parts.TitleBar(window, TEXT_TITLE, TEXT_SUBTITLE, PAGE, CLOSE, TEXT_CLOSE), true)
@@ -633,7 +661,7 @@ function ns.OpenShoppingList()
     if not window then Build() end
     window:SetScale(ns.UIScale())
     if not window:IsShown() and ProfessionOpen() then Dock() end
-    window:Show()
+    if docked then window:Show() else P.Window.ShowFloating(window) end
     window.backdrop:Paint(1)
     RefreshDetach()
     if docked then ns.ProfWindowFit() end
@@ -655,7 +683,8 @@ function ns.ToggleShoppingList()
 end
 
 ns.RegisterMinimapFeature({
-    id = "ShoppingList", name = "Shopping List", icon = "Interface\\Icons\\INV_Misc_Note_01",
+    id = "ShoppingList", module = "NaowhForever_Professions", switch = "shoppingList",
+    name = "Shopping List", icon = "Interface\\Icons\\INV_Misc_Note_01",
     open = ns.ToggleShoppingList, tooltip = "Click to open or close the Shopping List.",
 })
 

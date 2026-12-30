@@ -182,7 +182,7 @@ local function Rows(roster)
         local plan = others[who]
         rows[#rows + 1] = { who = who, plan = plan, players = plan.players,
             can = function(entry) return plan.known[entry.key] end,
-            set = not plan.pallyPower and (lead or (mayFree and plan.free)) and function(column, key)
+            set = (not plan.pallyPower or B.PallyPowerSync()) and (lead or (mayFree and plan.free)) and function(column, key)
                 B.SetFor(who, column, key)
                 ns.UI:RefreshPage(true)
             end }
@@ -293,7 +293,7 @@ function ns.BuildBlessingAssignmentsPage(parent, y)
     local W = UI.Widgets
     local _, h = W:Note(parent, TEXT_INTRO, y)
     y = y - h
-    if PallyPowerListed() then
+    if PallyPowerListed() and not B.PallyPowerSync() then
         _, h = W:Note(parent, TEXT_PALLYPOWER_NOTE, y)
         y = y - h
     end
@@ -323,12 +323,17 @@ function B.Headline()
     return n == 1 and ns.L("1 paladin in your group") or (ns.L("%d paladins in your group")):format(n)
 end
 
-function B.Detail()
-    if not B.IsPaladin() then return ns.L("The group's paladins and the blessing each gives every class.") end
+function B.Progress()
     local planned, classes = 0, B.Store().classes
     for _, class in ipairs(B.CLASSES) do
         if classes[class] then planned = planned + 1 end
     end
-    return ("Your blessings: %d of %d classes planned%s"):format(planned, #B.CLASSES,
+    return planned, #B.CLASSES
+end
+
+function B.Detail()
+    if not B.IsPaladin() then return ns.L("The group's paladins and the blessing each gives every class.") end
+    local planned, total = B.Progress()
+    return ("Your blessings: %d of %d classes planned%s"):format(planned, total,
         B.HasPreset() and ns.L(", preset saved") or "")
 end

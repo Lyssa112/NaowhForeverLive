@@ -21,6 +21,10 @@ for _, id in ipairs({ 92065, 92066, 92070 }) do
         need and need[1] == TIMBERMAW and need[2] == 0 and need[3] == "Timbermaw Hold")
 end
 check("The Defias Brotherhood's last step is done inside the Deadmines", J.QuestInside[166] == 1581)
+check("The Spectral Chalice needs Mining 230", J.QuestSkill[4083][1] == 186 and J.QuestSkill[4083][2] == 230)
+check("The Demon Forge needs Blacksmithing 270", J.QuestSkill[5127][1] == 164 and J.QuestSkill[5127][2] == 270)
+check("the raid attunements are not offered", J.QuestUnavailable[7848] and J.QuestUnavailable[7761]
+    and not J.QuestUnavailable[4295])
 local steps = {}
 for _, list in pairs(J.QuestChains) do
     for _, step in ipairs(list) do
@@ -106,5 +110,21 @@ check("an empty bar is not drawn", row.track.shown and not row.fill.shown)
 standings[TIMBERMAW] = nil
 Kind.Set(row, need)
 check("a faction you have not met has no bar", row.standing.text == "Not met yet" and not row.track.shown)
+
+Load({ "NaowhForever_DungeonJournal/Data/BossQuests.lua" }, env)
+local DRAKKISATH, BLACKHAND, LOST_TO_A_CHOICE = 10363, 7761, 5089
+local function Listed(boss, id)
+    for _, listed in ipairs(J.BossQuests[boss]) do if listed == id then return true end end
+end
+check("Blackhand's Command is on General Drakkisath's card", Listed(DRAKKISATH, BLACKHAND))
+J.Quests = { Name = function(quest) return "Quest " .. quest[1] end, Kind = function() return "lost" end, MinLevel = NOTHING }
+J.View.Parts = { CardBand = Frame }
+Load({ "NaowhForever_DungeonJournal/View/BossQuestRows.lua" }, env)
+local BossQuest = J.View.Kinds.bossQuest
+local bossRow = BossQuest.New(Frame())
+BossQuest.Set(bossRow, { BLACKHAND })
+check("a boss quest Forever does not offer says so", bossRow.state.text == "Not offered on Forever yet")
+BossQuest.Set(bossRow, { LOST_TO_A_CHOICE })
+check("a boss quest closed by one you took is no longer offered", bossRow.state.text == "No longer offered")
 
 print("journal quest needs: " .. checks .. " checks passed")

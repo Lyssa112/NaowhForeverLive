@@ -64,7 +64,8 @@ local defaults = { enabled = true, lootFeed = true, lootFeedMoney = true, lootFe
     lootFeedQuest = true, lootFeedRep = false, lootFeedCount = 6, lootFeedFade = 5, lootFeedStyle = "dark",
     lootFeedGlow = false, lootFeedValue = true, lootFeedBank = true, lootFeedPrice = "vendor", lootFeedGPH = false,
     hideLootWindow = false, fastLoot = false, lootFeedWidth = 340, lootFeedHeight = 36, lootFeedSpacing = -1,
-    lootFeedGrowth = "up", lootFeedFont = "", lootFeedFontSize = 13, lootFeedCountSize = false, lootFeedOutline = "OUTLINE" }
+    lootFeedGrowth = "up", lootFeedFont = "", lootFeedFontSize = 13, lootFeedCountSize = false, lootFeedOutline = "OUTLINE",
+    lootFeedCountFirst = false }
 local sets = 0
 local S = {}
 function S.Get(k) local v = settings[k]; if v == nil then return defaults[k] end return v end
@@ -86,7 +87,8 @@ local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.up
     ThemeTint = function(_, literal) return literal end,
     OnePixel = function() return 1 end,
     UI = { FontPath = function() return "font" end, AttachMover = function(f) return New("Mover", f) end },
-    Shared = { Style = dofile("Tools/regression/shared_style.lua"), Parts = {
+    Shared = { Style = dofile("Tools/regression/shared_style.lua"), Sounds = { Choices = {}, Play = function() end },
+        Parts = {
         HUD_OUTLINES = { { [""] = "Shadow", OUTLINE = "Outline", THICKOUTLINE = "Thick Outline" },
             { "", "OUTLINE", "THICKOUTLINE" } },
         HUD_BACKGROUNDS = { { card = "Card", soft = "Soft", none = "None" }, { "card", "soft", "none" } },
@@ -256,9 +258,9 @@ menu.gen(nil, root)
 local function Item(label) for _, item in ipairs(items) do if item.label == label then return item end end end
 local labels = {}
 for _, item in ipairs(items) do if item.kind ~= "title" then labels[#labels + 1] = item.label end end
-check("the menu lists what lines show, Glow, Quality Border, Style, Outline and Growth Direction",
+check("the menu lists what lines show, Glow, Quality Border, Quest Item Border, Style, Outline and Growth Direction",
     table.concat(labels, ",")
-    == "Show Money,Show Quest Rewards,Show Reputation,Show Kill Experience,Glow,Quality Border,Dark,Light,None,"
+    == "Show Money,Show Quest Rewards,Show Reputation,Show Kill Experience,Glow,Quality Border,Quest Item Border,Dark,Light,None,"
     .. "Shadow,Outline,Thick Outline,Up,Down")
 check("the menu passes each setting's key, so it makes no closures",
     Item("Show Reputation").data == "lootFeedRep" and Item("Glow").data == "lootFeedGlow"
@@ -428,6 +430,12 @@ check("today's look: the Addon Font, outlined, no shadow", AllTexts(function(fs)
 check("today's look: 13 for the name, 12 for values, 11 for the bag count", pants.name.size == 13
     and pants.value.size == 12 and coins.coins[1].amount.size == 12 and pants.bags.size == 11)
 check("today's look: the dark fill and its edge", pants.bg.shown and pants.border._frame.shown)
+check("the samples show the amount after the name", cloth.name.text:find("x3|r$") ~= nil)
+S.Set("lootFeedCountFirst", true)
+studio.paint(preview, "looting")
+check("Amount Before Name moves it in front", cloth.name.text:find("^|cff20ff203x|r ") ~= nil
+    and pants.name.text:find("^|cff20ff201x|r ") ~= nil)
+S.Set("lootFeedCountFirst", false)
 S.Set("lootFeedFont", "Expressway")
 S.Set("lootFeedFontSize", 16)
 studio.paint(preview, "looting")
@@ -474,7 +482,7 @@ for _, row in ipairs(card.rows) do
     end
 end
 check("the standard groups after its own", table.concat(groups, ", ")
-    == "Lines, Value, Loot Window, Size, Text, Background")
+    == "Lines, Value, Loot Alert, Loot Window, Size, Text, Background")
 check("Font, Font Size and Outline under Text", groupOf.lootFeedFont == "Text" and groupOf.lootFeedFontSize == "Text"
     and groupOf.lootFeedOutline == "Text" and Row("lootFeedOutline").choice == ns.Shared.Parts.HUD_OUTLINES)
 check("Style and Glow under Background", groupOf.lootFeedStyle == "Background" and groupOf.lootFeedGlow == "Background")

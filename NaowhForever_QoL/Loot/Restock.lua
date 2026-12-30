@@ -41,6 +41,7 @@ local TARGETS = {
 }
 
 local AMMO_SLOT, RANGED_SLOT = 0, 18
+local SOUL_SHARD = 6265
 local WEAPON_CLASS, THROWN_SUBCLASS = 2, 16
 local THROWN_CLASSES = { ROGUE = true, WARRIOR = true }
 local PLAYER_CLASS = select(2, UnitClass("player"))
@@ -63,8 +64,10 @@ local SETTLE_DELAY = 0.5
 local CARRY_MAX = 200
 local AMMO_RANGE, FOOD_BELOW_RANGE, FOOD_LEVEL_RANGE = { 50, 4000, 50 }, { 1, 40, 1 }, { 0, MAX_LEVEL, 1 }
 local BAGS_BELOW_RANGE, CARRY_RANGE = { 1, 20, 1 }, { 0, CARRY_MAX, 1 }
+local SHARDS_RANGE = { 1, 32, 1 }
 local TEXT_RANGE = { 10, 32, 1 }
 local ITEM_PATTERN = "item:(%d+)"
+local ITEMS_STORE = "restockItems"
 local CHECKS = { { "restockReagents", "reagents" }, { "restockAmmo", "ammo" }, { "restockFood", ns.L("food & drink") },
     { "restockVendor", ns.L("junk & bags") } }
 local SAMPLE = { "Arcane Powder  3 / 20", "Rough Arrow  150 / 1000", ns.L("Junk to sell  6") }
@@ -92,9 +95,10 @@ local TEXT_NOTHING = ns.L("Nothing to check")
 local TEXT_BUYS = ns.L("; buys at vendors")
 local TEXT_STOCKED = "Nothing shows while you carry what you need."
 local TEXT_HUNTER_OFF = "Turn on Hunter Ammo Reminder below to get it."
+local TEXT_SNOOZE = ns.L("Right-click to hide until you next enter or leave a town.")
 
-local alert, flash
-local wasResting
+local alert, flash, alertText
+local wasResting, snoozed
 local atAuctionHouse = false
 local pendingItems = {}
 local restockRows, reagentRows, seenReagents = {}, {}, {}
@@ -124,6 +128,14 @@ local function KnownReagent(family)
     return item
 end
 
+local function ReagentFor(itemID)
+    for _, family in ipairs(FAMILIES) do
+        for _, rank in ipairs(family) do
+            if rank[2] == itemID and C_SpellBook.IsSpellKnown(rank[1]) then return rank[1] end
+        end
+    end
+end
+
 local function RequestItem(itemID)
     if pendingItems[itemID] then return end
     pendingItems[itemID] = true
@@ -147,6 +159,15 @@ local function CarriedAmmo()
     return GetInventoryItemID("player", AMMO_SLOT)
 end
 
+local function Kept()
+    local account = ns.AccountSettings()
+    account[ITEMS_STORE] = account[ITEMS_STORE] or {}
+    local all = account[ITEMS_STORE]
+    local key = ns.CharKey(all)
+    all[key] = all[key] or {}
+    return all[key]
+end
+
 local function Wanted()
     local want = {}
     if S.Get("restockReagents") then
@@ -157,6 +178,9 @@ local function Wanted()
     end
     local ammo = S.Get("restockAmmo") and CarriedAmmo()
     if ammo and ammo > 0 then want[ammo] = S.Get("restockAmmoTarget") end
+    for itemID, amount in pairs(Kept()) do
+        if amount > (want[itemID] or 0) then want[itemID] = amount end
+    end
     return want
 end
 
@@ -240,7 +264,16 @@ local function HunterAmmoLines(lines)
     end
 end
 
+local function SoulShardLines(lines)
+    if PLAYER_CLASS ~= "WARLOCK" or not S.Get("restockSoulShards") then return end
+    local have, below = C_Item.GetItemCount(SOUL_SHARD), S.Get("restockSoulShardsBelow")
+    if have <= below then
+        lines[#lines + 1] = TEXT_SHORT:format(ItemName(SOUL_SHARD), have, below)
+    end
+end
+
 local function BagLines(lines)
+    if not (S.Get("restockFood") or S.Get("restockVendor")) then return end
     local food, junk, free, drink = ScanBags()
     local below = S.Get("restockFoodBelow")
     if S.Get("restockFood") and food < below then
@@ -261,7 +294,15 @@ local function Lines()
     local lines = {}
     ReagentLines(lines)
     HunterAmmoLines(lines)
+    SoulShardLines(lines)
     BagLines(lines)
+    return lines
+end
+
+local function FieldLines()
+    local lines = {}
+    if S.Get("restockHunterAmmoAnywhere") then HunterAmmoLines(lines) end
+    SoulShardLines(lines)
     return lines
 end
 
@@ -295,10 +336,38 @@ local function Fill(view, lines)
         view.title:GetStringHeight() + view.text:GetStringHeight() + PAD_H)
 end
 
+local function HideAlert()
+    if alert then
+        flash:Stop()
+        alert:Hide()
+    end
+end
+
+local function SnoozeTip(self)
+    if not Parts.Tip(self, "ANCHOR_TOP") then return end
+    GameTooltip:SetText(TEXT_SNOOZE, T.fg.r, T.fg.g, T.fg.b)
+    GameTooltip:Show()
+end
+
+local function HideTip(self)
+    if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+end
+
+local function Snooze(self, button)
+    if button ~= "RightButton" then return end
+    snoozed = true
+    HideTip(self)
+    HideAlert()
+end
+
 local function BuildAlert()
     alert = NewView(CreateFrame("Frame", "NaowhForeverRestock", UIParent))
     alert:SetMovable(true)
     alert:SetClampedToScreen(true)
+    alert:EnableMouse(false)
+    alert:SetScript("OnMouseUp", Snooze)
+    alert:SetScript("OnEnter", SnoozeTip)
+    alert:SetScript("OnLeave", HideTip)
 
     flash = alert:CreateAnimationGroup()
     flash:SetLooping("BOUNCE")
@@ -312,16 +381,18 @@ local function BuildAlert()
     ns.AlertStack(alert, STACK_ORDER, TEXT_ALERT, PAGE, PAGE .. ":restock")
 end
 
-local function HideAlert()
-    if alert then
-        flash:Stop()
-        alert:Hide()
-    end
-end
-
-local function ShowAlert(lines)
+local function ShowAlert(lines, sample)
     if not alert then BuildAlert() end
-    Fill(alert, lines)
+    local text = table.concat(lines, "\n")
+    if text ~= alertText then
+        alertText = text
+        Fill(alert, lines)
+    end
+    if not sample and not alert.passed and not InCombatLockdown() then
+        alert:SetPassThroughButtons("LeftButton")
+        alert.passed = true
+    end
+    alert:EnableMouse(not sample and alert.passed or false)
     if not alert:IsShown() then
         alert:Show()
         flash.loops = 0
@@ -330,12 +401,11 @@ local function ShowAlert(lines)
 end
 
 local function Check()
-    if not On() or not IsResting() or InCombatLockdown() or IsInInstance()
-        or (MerchantFrame and MerchantFrame:IsShown()) or atAuctionHouse then
+    if snoozed or not On() or InCombatLockdown() or (MerchantFrame and MerchantFrame:IsShown()) or atAuctionHouse then
         HideAlert()
         return
     end
-    local lines = Lines()
+    local lines = IsResting() and not IsInInstance() and Lines() or FieldLines()
     if #lines > 0 then ShowAlert(lines) else HideAlert() end
 end
 
@@ -353,12 +423,10 @@ local function Repair()
 end
 
 local function SellJunk()
-    if S.Get("sellJunk") and C_MerchantFrame.IsSellAllJunkEnabled() and ns.BankMarker and ns.BankMarker.On() then
-        ns.BankMarker.SellGreys()
-        return
-    end
-    if S.Get("sellJunk") and C_MerchantFrame.IsSellAllJunkEnabled()
-        and C_MerchantFrame.GetNumJunkItems() > 0 then
+    if not S.Get("sellJunk") or not C_MerchantFrame.IsSellAllJunkEnabled() then return end
+    if (ns.BankMarker and ns.BankMarker.On()) or ns.LockedJunk() then
+        if ns.BankMarker then ns.BankMarker.SellGreys() end
+    elseif C_MerchantFrame.GetNumJunkItems() > 0 then
         C_MerchantFrame.SellAllJunkItems()
     end
 end
@@ -416,8 +484,8 @@ end
 
 local function OnRestingChanged()
     local resting = IsResting()
-    if resting and not wasResting then Check() end
-    if not resting then HideAlert() end
+    if resting ~= wasResting then snoozed = nil end
+    if not (resting and wasResting) then Check() end
     wasResting = resting
 end
 
@@ -456,6 +524,7 @@ end
 
 local function Apply()
     MigrateFoodLevel()
+    alertText = nil
     events:UnregisterAllEvents()
     if S.Get("enabled") and (S.Get("restock") or S.Get("autoRepair") or S.Get("sellJunk")) then
         events:RegisterEvent("MERCHANT_SHOW")
@@ -477,19 +546,25 @@ local function Apply()
     if S.Get("restockAmmo") or HunterAmmoOn() then
         events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
     end
-    pendingItems[DRINK_ITEM] = true
-    events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-    C_Item.RequestLoadItemDataByID(DRINK_ITEM)
+    for itemID in pairs(Kept()) do
+        if not C_Item.IsItemDataCachedByID(itemID) then RequestItem(itemID) end
+    end
+    if PLAYER_CLASS == "WARLOCK" and S.Get("restockSoulShards") and not C_Item.IsItemDataCachedByID(SOUL_SHARD) then
+        RequestItem(SOUL_SHARD)
+    end
+    if not C_Item.IsItemDataCachedByID(DRINK_ITEM) then RequestItem(DRINK_ITEM) end
+    if next(pendingItems) then events:RegisterEvent("GET_ITEM_INFO_RECEIVED") end
     wasResting = IsResting()
     Check()
 end
 
 local function ShowSample()
     if not On() then return end
-    ShowAlert(SAMPLE)
+    ShowAlert(SAMPLE, true)
 end
 
 events:SetScript("OnEvent", OnEvent)
+ns.Restock = { Items = Kept, Check = Check, ReagentFor = ReagentFor }
 
 hooksecurefunc(S, "Set", function(key)
     if key == "enabled" or key == "sellJunk" or key == "autoRepair"
@@ -514,6 +589,8 @@ loot:Card({
           help = "Repairs all gear when you open a vendor who can." },
         { key = "sellJunk", label = "Auto Sell Junk", toggle = true,
           help = "Sells grey items when you open a vendor." },
+        { key = "bulkBuy", label = "Bulk Buy", toggle = true,
+          help = "Shift-click a vendor item to buy more than one stack." },
     },
 })
 
@@ -551,6 +628,23 @@ local HUNTER = {
     { key = "restockHunterAmmoBelow", label = "Remind Me When Ammo Falls To", slider = AMMO_RANGE,
       needs = "restockHunterAmmo",
       help = "Reminds at or below this many equipped arrows or shot across all bag stacks." },
+    { key = "restockHunterAmmoAnywhere", label = "Also Outside Towns", toggle = true, needs = "restockHunterAmmo",
+      help = "Also reminds you out in the world and in dungeons, out of combat." },
+}
+local WARLOCK = {
+    { key = "restockSoulShards", label = "Soul Shard Reminder", toggle = true,
+      help = "Reminds you anywhere, out of combat, when your Soul Shards run low." },
+    { key = "restockSoulShardsBelow", label = "Remind Me When Shards Fall To", slider = SHARDS_RANGE,
+      needs = "restockSoulShards" },
+}
+local function ShowItems()
+    ns.ShowRestockItems()
+end
+
+local ITEMS = {
+    Group("Your Items"),
+    { label = "Items to Keep", button = ShowItems, buttonText = "Edit List",
+      help = "Any item you want kept in your bags, and how many; Buy at Vendors buys them too." },
 }
 local CARRY_GROUP = Group("Reagents to Carry")
 local LOOK = ns.Shared.Settings.Look("restock", { text = true, size = TEXT_RANGE, background = "card" })
@@ -596,10 +690,13 @@ local function RestockRows()
     for _, family in ipairs(FAMILIES) do
         if family.class == class then grouped = AddReagentRows(family, grouped) end
     end
+    for _, row in ipairs(ITEMS) do restockRows[#restockRows + 1] = row end
     restockRows[#restockRows + 1] = Group(ns.L("Ammo: %s and %s", ClassName("ROGUE"), ClassName("WARRIOR")))
     for _, row in ipairs(AMMO) do restockRows[#restockRows + 1] = row end
     restockRows[#restockRows + 1] = Group(ns.L("Ammo: %s", ClassName("HUNTER")))
     for _, row in ipairs(HUNTER) do restockRows[#restockRows + 1] = row end
+    restockRows[#restockRows + 1] = Group(ns.L("Soul Shards: %s", ClassName("WARLOCK")))
+    for _, row in ipairs(WARLOCK) do restockRows[#restockRows + 1] = row end
     for _, row in ipairs(OTHER) do restockRows[#restockRows + 1] = row end
     restockRows[#restockRows + 1] = LOOK
     return restockRows
@@ -613,6 +710,10 @@ local function RestockSummary(store)
     if HunterAmmoOn() then
         local hunter = ns.L("Hunter Ammo")
         text = text and (text .. ", " .. hunter) or hunter
+    end
+    if PLAYER_CLASS == "WARLOCK" and store.Get("restockSoulShards") then
+        local shards = ns.L("soul shards")
+        text = text and (text .. ", " .. shards) or shards
     end
     if not text then return TEXT_NOTHING end
     text = text:sub(1, 1):upper() .. text:sub(2)
@@ -714,7 +815,8 @@ end
 loot:Card({
     id = "restock", name = "Restock Reminder", order = 50, switch = "restock",
     help = "When you reach a city or inn, a flashing list in the middle of the screen of what "
-        .. "you are short on. It stays up until you have what you need or leave. Move it "
+        .. "you are short on. It stays up until you have what you need or leave; right-click it to hide it "
+        .. "until then. Move it "
         .. "in the HUD Editor.",
     summary = RestockSummary,
     studio = { height = STAGE_H, states = STATES, new = NewPreview, paint = PaintPreview },

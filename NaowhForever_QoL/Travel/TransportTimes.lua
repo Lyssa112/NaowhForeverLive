@@ -2,15 +2,14 @@
 local ns = _G.NaowhForever
 
 local ARRIVAL, DEPARTURE = "arrival", "departure"
-local EMPTY = {}
 local SECONDS_PER_WEEK = 7 * ns.QoLConstants.SECONDS_PER_DAY
 local STALE_CYCLES = 6
-local SCHEDULE_CYCLES = 300
 local REFINE_BAND = 0.15
 local RIDE_MISS = 3
 local RIDE_BAND = 0.02
 
 local Times = {}
+Times.Retimed = { ["Stormwind Harbor - Auberdine"] = true, ["Zephras Isle - Mulgore"] = true, ["Zephras Isle - Dalaran"] = true }
 ns.TransportTimes = Times
 
 local docks = {}
@@ -30,7 +29,17 @@ local function Rows()
     return Saved("transportSightings")
 end
 
+local function DropRetimed()
+    local account = ns.AccountSettings()
+    if account.transportRidesRetimed then return end
+    account.transportRidesRetimed = true
+    for _, rides in pairs(account.transportRides or {}) do
+        for name in pairs(Times.Retimed) do rides[name] = nil end
+    end
+end
+
 local function Rides()
+    DropRetimed()
     return Saved("transportRides")
 end
 
@@ -104,13 +113,11 @@ end
 
 function Times.Dock(name, index, now)
     local route = ns.TransportRoutes[name]
-    local ride = route and Rides()[name]
-    local row = ride or route and (ns.TransportSchedule or EMPTY)[name]
+    local row = route and Rides()[name]
     if not row then return nil, "new" end
     if now < row.at then return nil, "stale" end
     local dock = route.docks[index]
     local period = row.period or route.period
-    if not ride and now - row.at > SCHEDULE_CYCLES * period then return nil, "expired" end
     local phase = (now - row.at) % period
     if phase >= dock.arrive and phase < dock.leave then return dock.leave - phase, DEPARTURE end
     return (dock.arrive - phase) % period, ARRIVAL

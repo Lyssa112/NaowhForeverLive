@@ -5,9 +5,9 @@ local Market = ns.Market
 local S = Market.Settings
 local Settings = ns.Shared.Settings
 
-local ORDER_AUCTIONEER, ORDER_SELLING, ORDER_AUCTIONS, ORDER_BAGS, ORDER_PRICES, ORDER_WATCH, ORDER_UPGRADES =
-    5, 10, 15, 20, 30, 40, 45
-local ORDER_LEDGER, ORDER_KEYS = 50, 80
+local ORDER_AUCTIONEER, ORDER_TABS, ORDER_SELLING, ORDER_AUCTIONS, ORDER_BAGS, ORDER_PRICES, ORDER_WATCH, ORDER_UPGRADES =
+    5, 7, 10, 15, 20, 30, 40, 45
+local ORDER_ORDERS, ORDER_SNIPER, ORDER_LEDGER, ORDER_POOLS, ORDER_KEYS = 47, 48, 50, 60, 80
 local TEXT_OFF = ns.L("Turn on The Market")
 local TEXT_PROFESSIONS_OFF = "Turn on Professions"
 local TEXT_NEEDS_TOOLTIP = ns.L("Needs Tooltip Lines")
@@ -15,10 +15,18 @@ local TEXT_NEEDS_BAG_WORTH = ns.L("Needs Bag Worth")
 local TEXT_NEEDS_BEST = ns.L("Needs Best Way to Sell")
 local TEXT_NEEDS_PERCENT = ns.L("Needs Undercut on Percent")
 local TEXT_NEEDS_AMOUNT = ns.L("Needs Undercut on Fixed Amount")
+local TEXT_NEEDS_ORDERS = ns.L("Needs Crates & Writs")
+local TEXT_NEEDS_SNIPER = ns.L("Needs Sniper")
+local TEXT_POOLS = ns.L("Fishing Pools")
+local TEXT_NEEDS_POOLS = ns.L("Needs Fishing Pools on the Map")
 local MARGIN_RANGE = { 0, 100, 1 }
 local UNDERCUT_PERCENT_RANGE = { 1, 50, 1 }
 local UNDERCUT_AMOUNT_RANGE = { 1, 500, 1 }
 local AHEAD_RANGE = { 0, 200, 1 }
+local STEP_RANGE = { 0, 100, 5 }
+local USUAL_RANGE = { 0, 200, 10 }
+local SNIPER_RANGE = { 5, 100, 5 }
+local POOL_SIZE_RANGE = { 12, 32, 1 }
 local DURATIONS = { Market.C.DURATION_LABELS, Market.C.DURATIONS }
 local UNDERCUTS = { { match = "Match the Cheapest", step = "Smallest Step", silver = "One Silver",
     percent = "Percent", amount = "Fixed Amount" }, { "match", "step", "silver", "percent", "amount" } }
@@ -37,6 +45,14 @@ end
 
 local function Why()
     return TEXT_OFF
+end
+
+local function PoolsOn()
+    return On() and S.Get("poolPins")
+end
+
+local function PoolsWhy()
+    return On() and TEXT_NEEDS_POOLS or TEXT_OFF
 end
 
 local function PanelsOn()
@@ -93,6 +109,24 @@ local function AmountWhy()
     return TEXT_NEEDS_AMOUNT
 end
 
+local function OrdersOn()
+    return PanelsOn() and S.Get("cratesWrits")
+end
+
+local function OrdersWhy()
+    if not PanelsOn() then return PanelsWhy() end
+    return TEXT_NEEDS_ORDERS
+end
+
+local function SniperOn()
+    return Market.Sniper.On()
+end
+
+local function SniperWhy()
+    if not PanelsOn() then return PanelsWhy() end
+    return TEXT_NEEDS_SNIPER
+end
+
 local function QuantityNote()
     local parts = {}
     for i, kind in ipairs(QUANTITIES) do
@@ -147,6 +181,25 @@ local function PriceRows()
     return rows
 end
 
+local function TabRow(page)
+    return { key = "hiddenTabs", field = page.key, label = page.label, toggle = true, needs = On, why = Why,
+        help = "Shows this tab in The Market, beside and over the auction house.",
+        get = function() return not S.Get("hiddenTabs")[page.key] end,
+        set = function(v)
+            local hidden = {}
+            for k in pairs(S.Get("hiddenTabs")) do hidden[k] = true end
+            hidden[page.key] = not v or nil
+            S.Set("hiddenTabs", hidden)
+        end }
+end
+
+local function TabRows()
+    local rows = {}
+    for _, page in ipairs(Market.Window.AUCTION_PAGES) do rows[#rows + 1] = TabRow(page) end
+    for _, page in ipairs(Market.Window.PAGES) do rows[#rows + 1] = TabRow(page) end
+    return rows
+end
+
 local function DurationSummary(store)
     return ns.L(DURATIONS[1][store.Get("duration")] or DURATIONS[1][1])
 end
@@ -156,11 +209,20 @@ local page = Settings.Page("The Market/Settings", S)
 page:Card({
     id = "auctioneer", name = "At the Auctioneer", order = ORDER_AUCTIONEER,
     help = "How The Market shows at the auction house.",
-    search = "full window replace blizzard auction house whole takeover open",
+    search = "full window replace blizzard auction house whole takeover open market tools cart profit filter import",
     rows = {
+        { key = "marketTools", label = "Market Tools", toggle = true, needs = PanelsOn, why = PanelsWhy,
+          help = "Compare prices, restock saved carts and raid supplies, review reposts and track 90 days of scans. Reload after changing." },
         { key = "fullWindow", label = "Full Window", toggle = true, needs = PanelsOn, why = PanelsWhy,
           help = "The Market opens as one big window in place of Blizzard's auction house." },
     },
+})
+
+page:Card({
+    id = "tabs", name = "Tabs", order = ORDER_TABS,
+    help = "Which of The Market's tabs show.",
+    search = "hide tab buy sell auctions shopping farm price graph reagents ledger writs groups",
+    rows = TabRows,
 })
 
 page:Card({
@@ -209,7 +271,7 @@ page:Card({
     help = "What your items are worth, away from the auction house too.",
     rows = {
         { key = "bagWorth", label = "Bag Worth", toggle = true, needs = PanelsOn, why = PanelsWhy,
-          help = "A card on your bags with what they would fetch at your last scan, and their five most "
+          help = "What your bags would fetch at your last scan, on a card or a line in NF Bags, and their five most "
               .. "valuable items, numbered on their slots." },
         { key = "bagWorthBank", label = "Include Bank", toggle = true, needs = BagWorthOn, why = BagWorthWhy,
           help = "Bag Worth also counts your bank, as it was when you last had it open." },
@@ -229,6 +291,25 @@ page:Card({
         { key = "tooltipAverage", label = "Average Price", toggle = true, needs = TooltipOn, why = TooltipWhy,
           search = "mean week 7 day history",
           help = "Item tooltips show the item's average lowest price over the past week." },
+        { key = "tooltipCrafts", label = "Craft Costs", toggle = true, needs = TooltipOn, why = TooltipWhy,
+          search = "recipe pattern plan formula materials profit crafting cost",
+          help = "Recipes and crafted items show what their materials cost and the profit at your last scan." },
+        { key = "chartCost", label = "Craft Cost Line", toggle = true, needs = On, why = Why,
+          search = "price graph chart crafting cost materials recipe history",
+          help = "Price Graph and the item charts also draw what an item you can craft cost to make each day, "
+              .. "from its reagents' prices that day." },
+        { key = "tooltipBought", label = "Your Buy Price", toggle = true, needs = TooltipOn, why = TooltipWhy,
+          search = "ledger paid average bought purchase resale flip",
+          help = "Item tooltips show what you paid for it on average at the auction house." },
+        { key = "tooltipSellRate", label = "Your Sell Rate", toggle = true, needs = TooltipOn, why = TooltipWhy,
+          search = "ledger sell through sold expired cancelled percent",
+          help = "Item tooltips show how much of it you put up that sold." },
+        { key = "tooltipAuctions", label = "Your Sold and Expired", toggle = true, needs = TooltipOn, why = TooltipWhy,
+          search = "ledger auctions sold expired count",
+          help = "Item tooltips show how many of your auctions of it sold and how many expired." },
+        { key = "tooltipOrders", label = "Fills Crates and Writs", toggle = true, needs = TooltipOn, why = TooltipWhy,
+          search = "waylaid crate craftsman writ fills materials goods",
+          help = "Materials name the Waylaid Crates and Craftsman's Writs they fill." },
         { key = "tooltipMail", label = "Mailbox Total", toggle = true, needs = TooltipOn, why = TooltipWhy,
           search = "mailbox inbox letter total value",
           help = "Hovering a mail in your inbox adds what its attachments would fetch at auction." },
@@ -268,6 +349,44 @@ page:Card({
 })
 
 page:Card({
+    id = "orders", name = "Crates & Writs", order = ORDER_ORDERS,
+    help = "What each Waylaid Crate and Craftsman's Writ costs to fill, and a plan to earn an amount, on the Buy tab.",
+    search = "waylaid crate craftsman writ orders fill cost favor reputation plan shopping runs accept hand in zones map panel timer buy price",
+    rows = {
+        { key = "cratesWrits", label = "Crates & Writs", toggle = true, needs = PanelsOn, why = PanelsWhy,
+          help = "An Orders list on Buy: every crate and writ, least gold per Favor or rep first, with what you hold." },
+        { key = "ordersHandIn", label = "Accept and Hand In", toggle = true, needs = OrdersOn, why = OrdersWhy,
+          help = "Accepts a writ when you open it, and hands writs and sealed crates in when you talk to who takes them. "
+              .. "Takes the camp's You're Hired! first, so the crates count toward it." },
+        { key = "writPanel", label = "Writs to Hand In", toggle = true, needs = OrdersOn, why = OrdersWhy,
+          help = "A small panel while you carry writs: what each still needs, its time left, your reputation, Open Next and Route." },
+        { key = "shopperStep", label = "Buy Up To", slider = STEP_RANGE, unit = "%", needs = OrdersOn, why = OrdersWhy,
+          help = "How far over the cheapest listing the plan's Buy button still buys." },
+        { key = "shopperLimit", label = "Ask Above Usual", slider = USUAL_RANGE, unit = "%", needs = OrdersOn, why = OrdersWhy,
+          help = "Asks for a second click when a price is this far over your scans." },
+    },
+})
+
+page:Card({
+    id = "sniper", name = "Sniper", order = ORDER_SNIPER,
+    help = "Cheap listings found as they are listed, on the Buy tab beside the auction house.",
+    search = "snipe sniper deal bargain cheap new listing flip vendor sell price profit market value median",
+    rows = {
+        { key = "sniper", label = "Sniper", toggle = true, needs = PanelsOn, why = PanelsWhy,
+          help = "A Sniper view on Buy that keeps reading the auction house for cheap listings." },
+        { key = "sniperPercent", label = "Up to Market Value", slider = SNIPER_RANGE, unit = "%",
+          needs = SniperOn, why = SniperWhy,
+          help = "Lists an item at or under this share of its median price." },
+        { key = "sniperWatchOnly", label = "Watch List Only", toggle = true, needs = SniperOn, why = SniperWhy,
+          help = "Lists only the items on your Watch List." },
+        { key = "sniperVendor", label = "Vendor Flips", toggle = true, needs = SniperOn, why = SniperWhy,
+          help = "Also lists items selling for less than a vendor pays for them." },
+        { key = "sniperSound", label = "Sound on a Find", toggle = true, needs = SniperOn, why = SniperWhy,
+          help = "Plays a sound when the Sniper finds a listing." },
+    },
+})
+
+page:Card({
     id = "ledger", name = "Ledger", order = ORDER_LEDGER,
     help = "What you earn and spend, kept for The Market's Ledger tab.",
     search = "ledger gold sales purchases expenses income profit accounting history",
@@ -276,6 +395,24 @@ page:Card({
           help = "Records what you sell, buy, earn and spend, and your gold, on every character." },
     },
 })
+
+local POOL_ROWS = {
+    { key = "poolPins", label = "Fishing Pools on the Map", toggle = true, store = S, needs = On, why = Why,
+      help = "Every pool you have fished from, on the world map; click one for a waypoint." },
+    { key = "poolPinSize", label = "Pool Pin Size", slider = POOL_SIZE_RANGE, store = S, always = true, needs = PoolsOn,
+      why = PoolsWhy, help = "How big the pins are on the map." },
+    { key = "poolMinimap", label = "Fishing Pools on the Minimap", toggle = true, store = S, needs = On, why = Why,
+      help = "The pools you have fished from near you, on the minimap." },
+}
+
+page:Card({
+    id = "pools", name = "Fishing Pools", order = ORDER_POOLS,
+    help = "Where you have fished from a pool, on any character.",
+    search = "fishing pool school map minimap pins",
+    rows = POOL_ROWS,
+})
+
+table.insert(ns.Shared.MapPins, { title = TEXT_POOLS, store = S, switch = "poolPins", rows = POOL_ROWS })
 
 page:Card({
     id = "keys", name = "Key Binding", order = ORDER_KEYS,

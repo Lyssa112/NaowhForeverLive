@@ -45,7 +45,8 @@ local MOVE_EVENTS = { "PLAYER_STARTED_MOVING", "PLAYER_STOPPED_MOVING", "MINIMAP
 local AUDIT_EVENTS = { "GOSSIP_SHOW", "MERCHANT_SHOW", "TRAINER_SHOW", "TAXIMAP_OPENED",
     "BANKFRAME_OPENED", "AUCTION_HOUSE_SHOW", "PET_STABLE_SHOW" }
 local TOWN_SHOW = { "townSpiritHealers", "townZoneLinks", "townTravel", "townClass", "townProfession", "townFlight",
-    "townInn", "townBank", "townRepair", "townSupplies", "townStable", "townVendors", "townMail" }
+    "townInn", "townBank", "townRepair", "townReagents", "townAmmo", "townFood", "townStable", "townVendors", "townMail" }
+local SUPPLY_KEYS = { "townReagents", "townAmmo", "townFood" }
 
 local CATEGORIES = {
     spirit     = { "townSpiritHealers", "Interface\\Icons\\Spell_Holy_GuardianSpirit", ns.L("Spirit Healer") },
@@ -57,9 +58,9 @@ local CATEGORIES = {
     auction    = { "townBank", "Interface\\Icons\\INV_Misc_Coin_01", ns.L("Auctioneer") },
     stable     = { "townStable", "Interface\\Icons\\Ability_Hunter_BeastTaming", ns.L("Stable Master") },
     repair     = { "townRepair", "Interface\\Icons\\Trade_BlackSmithing", ns.L("Repairs") },
-    reagents   = { "townSupplies", "Interface\\Icons\\INV_Misc_Dust_01", ns.L("Reagents") },
-    ammo       = { "townSupplies", "Interface\\Icons\\INV_Ammo_Arrow_01", ns.L("Ammunition") },
-    food       = { "townSupplies", "Interface\\Icons\\INV_Misc_Food_14", ns.L("Food & Drink") },
+    reagents   = { "townReagents", "Interface\\Icons\\INV_Misc_Dust_01", ns.L("Reagents") },
+    ammo       = { "townAmmo", "Interface\\Icons\\INV_Ammo_Arrow_01", ns.L("Ammunition") },
+    food       = { "townFood", "Interface\\Icons\\INV_Misc_Food_14", ns.L("Food & Drink") },
     trade      = { "townVendors", "Interface\\Icons\\INV_Fabric_Linen_01", ns.L("Trade Goods") },
     vendor     = { "townVendors", "Interface\\Icons\\INV_Misc_Bag_07", ns.L("Vendor") },
     mail       = { "townMail", "Interface\\Icons\\INV_Letter_15", ns.L("Send and collect mail") },
@@ -89,7 +90,9 @@ local PIN_ROWS = {
     { key = "townProfession", text = ns.L("Profession Trainers") },
     { key = "townBank", text = ns.L("Bank & Auction House") },
     { key = "townRepair", text = ns.L("Repairs") },
-    { key = "townSupplies", text = ns.L("Reagents, Ammo & Food") },
+    { key = "townReagents", text = ns.L("Reagents") },
+    { key = "townAmmo", text = ns.L("Ammunition") },
+    { key = "townFood", text = ns.L("Food & Drink") },
     { key = "townStable", text = ns.L("Stable Masters"), tip = ns.L("Hunters only."), class = STABLE_CLASS },
     { key = "townVendors", text = ns.L("Other Vendors"), tip = ns.L("Trade goods and every other merchant.") },
 }
@@ -293,6 +296,8 @@ function NaowhForeverTownPinMixin:OnAcquired(npc, x, y, mapID)
     local size = S.Get("townPinSize")
     self:SetSize(size, size)
     SetPinArt(self, npc)
+    self.Icon:SetDesaturated(npc[3] == "flight" and ns.FlightPointGreyPin and ns.FlightPointGreyPin(mapID, npc)
+        or false)
     self:SetPosition(x, y)
     self:ApplyCurrentScale()
 end
@@ -300,8 +305,9 @@ end
 function NaowhForeverTownPinMixin:OnMouseEnter()
     local npc = self.npc
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(npc[4], 1, 1, 1)
-    local title = npc[5] ~= "" and npc[5] or CATEGORIES[npc[3]][3]
+    GameTooltip:SetText(ns.TownName(npc), 1, 1, 1)
+    local title = ns.TownTitle(npc)
+    if title == "" then title = CATEGORIES[npc[3]][3] end
     GameTooltip:AddLine(title, SoftBlue(HINT.r, HINT.g, HINT.b))
     if npc[3] == "flight" and ns.FlightPointReminderForPin then
         local reminder = ns.FlightPointReminderForPin(self.mapID, npc)
@@ -352,7 +358,7 @@ function NaowhForeverZoneLinkPinMixin:OnAcquired(link)
 end
 
 function NaowhForeverZoneLinkPinMixin:OnClick(button)
-    if InCombatLockdown() then return end
+    if InCombatLockdown() or ns.GamepadOwnsPanels() then return end
     local link = self.link
     if button == "RightButton" and link.rightUiMapID then
         C_Map.OpenWorldMap(link.rightUiMapID)
@@ -407,7 +413,25 @@ local function WatchClock(map)
     clock:SetShown(anyTimed)
 end
 
+local function ReadClockPins(map)
+    anyTimed = false
+    if not clock then return end
+    for pin in map:EnumeratePinsByTemplate(LINK_TEMPLATE) do
+        if pin.link.stop and pin.Time and pin.Time:IsShown() then
+            anyTimed = true
+            return
+        end
+    end
+end
+
+function provider:OpenMapPinsRemoved()
+    local map = self:GetMap()
+    ReadClockPins(map)
+    WatchClock(map)
+end
+
 function provider:RemoveAllData()
+    OpenMap.ForgetPins(self)
     self:GetMap():RemoveAllPinsByTemplate(TEMPLATE)
     self:GetMap():RemoveAllPinsByTemplate(LINK_TEMPLATE)
 end
@@ -425,7 +449,7 @@ local function AddDocks(map, shown, mapID, faction)
         local x, y
         if dock[3]:find(faction, 1, true) then x, y = OpenMap.Spot(map, shown, dock[1] / PERCENT, dock[2] / PERCENT) end
         if x then
-            map:AcquirePin(LINK_TEMPLATE, { name = ns.L(dock[4]), atlasName = TravelArt(dock[4]),
+            OpenMap.AcquirePin(provider, map, shown, LINK_TEMPLATE, { name = ns.L(dock[4]), atlasName = TravelArt(dock[4]),
                 position = CreateVector2D(x, y), linkedUiMapID = dock[5],
                 rightName = dock[6] and ns.L(dock[6]), rightUiMapID = dock[7],
                 stop = mapID .. STOP_MARK .. dock[4], rightStop = dock[6] and mapID .. STOP_MARK .. dock[6] })
@@ -435,7 +459,7 @@ end
 
 local function AddPin(map, shown, npc)
     local x, y = OpenMap.Spot(map, shown, npc[1] / PERCENT, npc[2] / PERCENT)
-    if x then map:AcquirePin(TEMPLATE, npc, x, y, shown) end
+    if x then OpenMap.PlacePin(provider, map, shown, x, y, TEMPLATE, npc, x, y, shown) end
 end
 
 local function Wanted(npc, faction, class, shops)
@@ -456,15 +480,19 @@ local function AddAll(map, shown, list)
     end
 end
 
-function provider:RefreshAllData()
-    self:RemoveAllData()
+function provider:RefreshAllData(_, entering)
+    if not entering then self:RemoveAllData() end
     local map = self:GetMap()
     anyTimed = false
     if not On() then return WatchClock(map) end
-    if S.Get("townZoneLinks") then AddExits(map, SameMap(map:GetMapID())) end
+    if entering then
+        ReadClockPins(map)
+    elseif S.Get("townZoneLinks") then
+        AddExits(map, SameMap(map:GetMapID()))
+    end
     local faction = UnitFactionGroup("player") == "Horde" and "H" or "A"
     local _, class = UnitClass("player")
-    for _, shown in ipairs(OpenMap.Maps(map)) do
+    for _, shown in ipairs(OpenMap.PinMaps(self, entering)) do
         local mapID = SameMap(shown)
         local shops = not S.Get("townCapitalsOnly") or CAPITALS[mapID]
         if S.Get("townTravel") then AddDocks(map, shown, mapID, faction) end
@@ -524,8 +552,12 @@ local function MiniPlace()
         local dy = (py - spot[2] / PERCENT) * miniHeight
         dx, dy = dx * cos + dy * sin, dy * cos - dx * sin
         local pin = miniPins[i]
-        pin:SetPoint("CENTER", Minimap, "CENTER", dx * scaleX, dy * scaleY)
-        pin:SetShown(Inside(dx, dy, radius, square))
+        if Inside(dx, dy, radius, square) then
+            pin:SetPoint("CENTER", Minimap, "CENTER", dx * scaleX, dy * scaleY)
+            pin:Show()
+        else
+            pin:Hide()
+        end
     end
 end
 
@@ -613,7 +645,7 @@ end
 
 local function Apply()
     if not added then
-        WorldMapFrame:AddDataProvider(provider)
+        OpenMap.AddPinProvider(WorldMapFrame, provider, On)
         added = true
     end
     if WorldMapFrame:IsShown() then provider:RefreshAllData() end
@@ -636,7 +668,7 @@ local function OnAuditEvent()
     x, y = Tenths(x), Tenths(y)
     Record(map, name, x, y)
     for _, npc in ipairs(ns.TownNPCs[SameMap(map)] or EMPTY) do
-        if npc[4] == name then
+        if ns.TownName(npc) == name then
             ns.Print(TEXT_AUDIT_NEAR:format(name, x, y, npc[1], npc[2], math.sqrt((x - npc[1]) ^ 2 + (y - npc[2]) ^ 2)))
             return
         end
@@ -658,17 +690,24 @@ end
 
 local function AddSectionRows(rows, section, titled)
     if titled and section.title then rows[#rows + 1] = ns.Shared.Settings.Group(section.title) end
-    for _, row in ipairs(section.rows) do
+    for _, own in ipairs(section.rows) do
+        local row = CopyTable(own, true)
         row.lent = row.store ~= S
         rows[#rows + 1] = row
     end
 end
 
 local function PinCardRows()
-    local rows = {
-        ns.Shared.Settings.Group(TEXT_TOWN),
-        { key = "townPinSize", label = "Town Pin Size", slider = PIN_RANGE, needs = "townMap", why = TEXT_TOWN_OFF },
-    }
+    local rows = {}
+    if OpenMap.Loaded() then
+        rows[1] = {
+            key = OpenMap.OPTION, label = "Optimize for OpenMap", toggle = true,
+            help = "Shows more world map pins in OpenMap, with lower FPS when many pins are visible.",
+        }
+    end
+    rows[#rows + 1] = ns.Shared.Settings.Group(TEXT_TOWN)
+    rows[#rows + 1] = { key = "townPinSize", label = "Town Pin Size", slider = PIN_RANGE,
+        needs = "townMap", why = TEXT_TOWN_OFF }
     for _, section in ipairs(ns.Shared.MapPinSections()) do
         if not section.map and not (section.hidden and section.hidden()) then AddSectionRows(rows, section, true) end
     end
@@ -704,8 +743,16 @@ mini:SetScript("OnEvent", OnMiniEvent)
 audit:SetScript("OnEvent", OnAuditEvent)
 
 hooksecurefunc(S, "Set", function(key)
-    if key == "enabled" or key == "transportTimers" or key:find("^town") then Apply() end
+    if key ~= OpenMap.OPTION and (key == "enabled" or key == "transportTimers" or key:find("^town")) then Apply() end
 end)
+local function SplitSupplies()
+    local was = S.Raw("townSupplies")
+    if was == nil then return end
+    for _, key in ipairs(SUPPLY_KEYS) do
+        if S.Raw(key) == nil then S.Set(key, was) end
+    end
+end
+ns.OnApply(SplitSupplies)
 ns.OnApply(Apply)
 
 local boot = CreateFrame("Frame")

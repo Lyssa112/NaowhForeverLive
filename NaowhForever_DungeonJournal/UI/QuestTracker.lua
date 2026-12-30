@@ -87,6 +87,10 @@ local function OnEvent()
     Tracker.SyncGameTracker()
 end
 
+local function OnRun()
+    if panel and panel:IsShown() then OnEvent() end
+end
+
 local function OnShow(frame)
     lastHere = J.Current() and J.Current()[1]
     for _, event in ipairs(EVENTS) do frame:RegisterEvent(event) end
@@ -102,6 +106,10 @@ end
 
 local function Opacity()
     return S.Get("trackerAlpha") or 1
+end
+
+local function Grow()
+    return S.Get("trackerGrow")
 end
 
 local function Paint()
@@ -173,7 +181,7 @@ local function Build()
         picker = { values = values, order = order, get = PickedKey, set = Pick, menuHeight = MenuHeight },
         newBody = NewView,
         settings = { page = SETTINGS_PAGE, card = "quests", tip = TEXT_SETTINGS_TIP, hint = TEXT_SETTINGS_HINT },
-        opacity = Opacity,
+        opacity = Opacity, grow = Grow,
         load = LoadPosition, save = SavePosition, place = PLACE,
     })
     view.onResize = Fit
@@ -193,7 +201,10 @@ local function OnSettingChanged(key)
     elseif key == "trackerScale" then
         panel:SetScale(Scale())
         Redraw()
-    elseif key == "trackerLogOnlyMaxLevel" then
+    elseif key == "trackerGrow" then
+        panel:Place()
+    elseif key == "trackerLogOnlyMaxLevel" or key == "hiddenQuests" or key == "showHiddenQuests"
+        or key == "hideUnconfirmed" or key == "hideUnavailable" or key == "trackerByZone" then
         Redraw()
     end
 end
@@ -229,3 +240,4 @@ function ns.OpenQuestTracker(dungeon)
 end
 
 S.OnChange(OnSettingChanged)
+J.Kills.OnRun(OnRun)

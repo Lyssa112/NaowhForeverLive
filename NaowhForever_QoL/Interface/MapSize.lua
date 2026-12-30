@@ -53,6 +53,15 @@ local function PlaceAt(x, y, scale)
     map:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
 end
 
+local function Clamp(x, y)
+    local map = WorldMapFrame
+    local titleW = (map:GetWidth() - TITLE_BUTTONS) * map:GetScale()
+    local screenW, screenH = UIParent:GetWidth(), UIParent:GetHeight()
+    x = math.max(KEEP_ON_SCREEN - titleW, math.min(screenW - KEEP_ON_SCREEN, x))
+    y = math.max(KEEP_ON_SCREEN, math.min(screenH, y))
+    return x, y
+end
+
 local function SetMapScale(scale)
     local map = WorldMapFrame
     local old = map:GetScale()
@@ -77,6 +86,7 @@ local function NoteHome()
     local map = WorldMapFrame
     if Full() or map:GetNumPoints() ~= 1 then return end
     local point, relative, relPoint, x, y = map:GetPoint(1)
+    if point ~= "TOPLEFT" or relPoint ~= "TOPLEFT" then return end
     home = { point, relative, relPoint, x or 0, y or 0, map:GetScale() }
 end
 
@@ -90,14 +100,15 @@ local function Apply()
     end
     local on = On()
     if not (on or applied) then return end
-    if on and not applied and map:IsShown() then NoteHome() end
+    if on and map:IsShown() then NoteHome() end
     applied = on
     local full = Full()
     local scale = full and 1 or Wanted()
     SetMapScale(scale)
     local pos = not full and Saved()
     if pos then
-        PlaceAt(pos.x, pos.y, scale)
+        local x, y = Clamp(pos.x, pos.y)
+        PlaceAt(x, y, scale)
     elseif not full then
         GoHome()
     end
@@ -150,16 +161,6 @@ local function Cursor()
     local x, y = GetCursorPosition()
     local s = UIParent:GetEffectiveScale()
     return x / s, y / s
-end
-
-local function Clamp(x, y)
-    local map = WorldMapFrame
-    local scale = map:GetScale()
-    local w = map:GetWidth() * scale
-    local screenW, screenH = UIParent:GetWidth(), UIParent:GetHeight()
-    x = math.max(KEEP_ON_SCREEN - w, math.min(screenW - KEEP_ON_SCREEN, x))
-    y = math.max(KEEP_ON_SCREEN, math.min(screenH, y))
-    return x, y
 end
 
 local function Move()

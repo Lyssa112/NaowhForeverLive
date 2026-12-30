@@ -21,6 +21,9 @@ _G.C_Item = {
     GetItemQualityByID = function() end,
 }
 _G.C_SpellBook = { IsSpellKnown = function() return true end }
+local gearSet = {}
+_G.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+_G.C_EquipmentSet = { GetEquipmentSetIDs = function() return { 0 } end, GetItemIDs = function() return gearSet end }
 _G.NUM_BAG_SLOTS = 4
 _G.BACKPACK_CONTAINER = 0
 
@@ -31,6 +34,21 @@ local disenchant = _G.NaowhForever.Professions.Disenchant
 local collected, collectedCount = disenchant.Collect()
 assert(collectedCount == 1 and collected[1].itemID == 300,
     "the Disenchant window listed equipment Forever cannot disenchant")
+gearSet[5] = 300
+collected = disenchant.Collect()
+assert(collected[1].guard == "set" and not disenchant.Ready(collected[1]) and disenchant.Next() == nil,
+    "an item in a gear set was offered to disenchant")
+local ready, kept = disenchant.Counts()
+assert(ready == 0 and kept == 1, "a gear set item was not counted as kept")
+gearSet[5] = nil
+_G.NaowhForever.OnBisLists = function(id) return id == 300 end
+assert(disenchant.Collect()[1].guard == "bis", "an item on the BiS list was offered to disenchant")
+_G.NaowhForever.OnBisLists = nil
+_G.NaowhForever.ItemLocked = function(id) return id == 300 end
+assert(disenchant.Collect()[1].guard == "locked", "an item locked in the bags was offered to disenchant")
+_G.NaowhForever.ItemLocked = nil
+collected = disenchant.Collect()
+assert(collected[1].guard == nil and disenchant.Ready(collected[1]), "an item off every list stayed kept")
 local first = { bag = 0, slot = 1, itemID = 100, guid = "first", failureKey = "first", locked = false }
 local second = { bag = 0, slot = 2, itemID = 100, guid = "second", failureKey = "second", locked = false }
 
@@ -68,11 +86,10 @@ function methods.IsShown(self) return self.shown end
 function methods.SetAttribute(self, key, value) self.attributes[key] = value end
 function methods.GetAttribute(self, key) return self.attributes[key] end
 function methods.SetText(self, text) self.text = text end
-function methods.SetPropagateKeyboardInput(self, propagate) self.propagate = propagate end
 function methods.GetFrameLevel() return 1 end
 function methods.CreateTexture() return Widget() end
 
-local secureButton, eventFrame, keyFrame
+local secureButton, eventFrame, keyWindow, passEscape
 local timers, printed = {}, {}
 local targeting, refused = false, false
 local uiRecord = { bag = 1, slot = 2, itemID = 200, link = "[Test Item]", icon = 1,
@@ -102,6 +119,7 @@ local parts = {
         return icon
     end,
     MarkForever = Noop,
+    KeysLayer = function(window, pass) keyWindow, passEscape = window, pass end,
     TitleBar = Noop,
     FooterBrand = Noop,
 }
@@ -136,7 +154,6 @@ _G.CreateFrame = function()
     frame.SetScript = function(self, name, fn)
         setScript(self, name, fn)
         if name == "OnEvent" then eventFrame = self end
-        if name == "OnKeyDown" then keyFrame = self end
     end
     return frame
 end
@@ -152,8 +169,20 @@ _G.IsShiftKeyDown = function() return false end
 _G.HandleModifiedItemClick = Noop
 _G.hooksecurefunc = function() end
 
+local apply, change, guard, enabled = nil, nil, nil, true
+_G.NaowhForever.OnApply = function(fn) apply = fn end
+_G.NaowhForever.Professions.Settings.OnChange = function(fn) change = fn end
+_G.NaowhForever.Professions.Settings.Get = function() return enabled end
+_G.RegisterStateDriver = function(frame, state, rule)
+    assert(state == "combat" and rule == "[combat] on; off")
+    guard = frame
+end
+function methods.SetFrameRef(self, key, frame) self[key] = frame end
+function methods.GetFrameRef(self, key) return self[key] end
+
 dofile("NaowhForever_Professions/UI/Disenchant.lua")
 _G.NaowhForever.OpenDisenchant()
+assert(guard and change and apply, "secure guard and settings callbacks are registered")
 assert(secureButton and eventFrame, "the disenchant secure button or event frame was not built")
 assert(secureButton:GetAttribute("type") == "macro", "the next item was not armed")
 local macro = secureButton:GetAttribute("macrotext")
@@ -206,8 +235,9 @@ assert(disenchant.Failed(uiRecord) and secureButton:GetAttribute("type") == nil,
     "a refused copy was not skipped without calling the protected API")
 assert(#printed > 0 and printed[#printed]:find("Right%-click") and printed[#printed]:find("Escape"),
     "a refused copy did not explain how to cancel the item cursor")
-assert(keyFrame, "the window keyboard frame was not built")
-keyFrame.scripts.OnKeyDown(keyFrame, "ESCAPE")
-assert(keyFrame.propagate == true, "Escape was not passed through to cancel the item cursor")
+assert(keyWindow, "the window keyboard frame was not built")
+assert(passEscape() == true, "Escape was not passed through to cancel the item cursor")
+targeting = false
+assert(not passEscape(), "Escape does not close the window with no item cursor")
 
 print("Profession disenchant regression test: PASS")

@@ -18,6 +18,7 @@ local FONT_RANGE = { 10, 20, 1 }
 local AHEAD_RANGE = { 0, 10, 1 }
 local TO_FRACTION = St.PERCENT_SCALE
 local BIS_OFF = ns.L("Turn on the BiS List")
+local BAG_MARKS_OFF = ns.L("Needs Bag Marks")
 local NEEDS_LOOKS = { "bis", "bisToast" }
 local TEXT_HEADLINE = ns.L("Your list: %s%s")
 local TEXT_NOTHING_PICKED = ns.L("Nothing picked yet: open it and pick each slot's BiS, or import a list.")
@@ -26,6 +27,10 @@ local TEXT_RUN_NEXT = ns.L(" Run next: %s, for %d.")
 local TEXT_MARKS_BOTH, TEXT_MARKS_TIPS = ns.L("On tooltips and in your bags"), ns.L("On tooltips")
 local TEXT_MARKS_BAGS, TEXT_MARKS_NONE = ns.L("In your bags"), ns.L("Only in its window")
 local TEXT_ON_SCREEN, TEXT_IN_CHAT = ns.L(", on screen"), ns.L(", in chat")
+
+local function BagMarksOn()
+    return S.Get("bis") == true and S.Get("bisBagMarks") == true
+end
 
 local function BadgeFree()
     return S.Get("bis") and not ns.GamepadStandDown()
@@ -79,6 +84,11 @@ end
 local function ListGet()
     local _, _, id = ns.BisListChoices()
     return id
+end
+
+local function SecondGet()
+    local _, _, key = ns.BisSecondChoices()
+    return key
 end
 
 local function SpecChoices()
@@ -135,7 +145,11 @@ page:Card({
           help = "Your list's rank on the items in it.",
           search = "alt shift click alt+shift-click add remove item link" },
         { key = "bisBagMarks", label = "Bag Marks", toggle = true, needs = "bis", why = BIS_OFF,
-          help = "Item level, your BiS, Forever's mark, and an upgrade arrow on bag items." },
+          help = "Show item marks in bags, including the Naowh Forever Marks widget in Baganator." },
+        { key = "bisSetMarks", label = "Gear Set Marks", toggle = true, needs = BagMarksOn, why = BAG_MARKS_OFF,
+          help = "A hanger on bag items that are in one of your gear sets." },
+        { key = "bisTooltipSpecs", label = "Other Specs on Tooltips", toggle = true, needs = "bis", why = BIS_OFF,
+          help = "Where an item ranks on every other spec's pre-raid BiS." },
     },
 })
 
@@ -198,12 +212,22 @@ page:Card({
           help = "The list this character uses." },
         { label = "Rankings For", choice = SpecChoices, get = SpecGet, set = ns.SetBisSpec,
           help = "Whose ranking the picker shows. Each spec keeps its own picks on a list." },
+        { label = "Second List", choice = ns.BisSecondChoices, get = SecondGet, set = ns.SelectBisSecond,
+          needs = "bis", why = BIS_OFF,
+          help = "Another list, such as your off spec's, marked beside yours on tooltips, in bags and by Drop Alert.",
+          search = "compare side by side off spec main spec both two lists" },
         { key = "bisAutoAhead", label = "Levels Ahead", slider = AHEAD_RANGE, needs = "bis", why = BIS_OFF,
           help = "How far over your level the picker and a generated list look for gear.",
           search = "generate auto level range gap" },
         { key = "bisPvP", label = "PvP Gear", toggle = true, needs = "bis", why = BIS_OFF,
           help = "Offer PvP rank, battleground and PvP vendor gear in the picker and new lists.",
           search = "pvp honor rank battleground alterac warsong arathi vendor" },
+        { key = "bisOtherProfessions", label = "Hide Gear Needing Other Professions", toggle = true, needs = "bis",
+          why = BIS_OFF, help = "Leave out gear that needs a profession you don't have to equip.",
+          search = "profession engineering goggles requires skill crafted equip" },
+        { key = "bisPlannedEnchants", label = "Planned Enchants", toggle = true, needs = "bis", why = BIS_OFF,
+          help = "Plan an enchant for each pick, counted in the Gear Score card's stats.",
+          search = "enchant plan best fill gear score" },
         { key = "bisRoute", label = "Route Page", toggle = true, needs = "bis", why = BIS_OFF,
           help = "A page that puts the places your picks come from in the order you go.",
           search = "progression order steps plan dungeons" },

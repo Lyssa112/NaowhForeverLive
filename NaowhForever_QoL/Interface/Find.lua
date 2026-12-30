@@ -123,14 +123,15 @@ end
 local function Lowered(npc)
     local text = lowered[npc]
     if not text then
-        text = (npc[4] .. "\n" .. npc[5] .. "\n" .. Label(npc[3])):lower()
+        text = ns.Lower(ns.TownName(npc) .. "\n" .. ns.TownTitle(npc) .. "\n" .. Label(npc[3]))
         lowered[npc] = text
     end
     return text
 end
 
 local function AddNPC(npc, map)
-    Add("place", npc[4], npc[5] ~= "" and npc[5] or Label(npc[3]), map, npc[1], npc[2], Icon(npc))
+    local title = ns.TownTitle(npc)
+    Add("place", ns.TownName(npc), title ~= "" and title or Label(npc[3]), map, npc[1], npc[2], Icon(npc))
 end
 
 local function EachTown(fn)
@@ -272,7 +273,7 @@ function Draw:Redraw()
 end
 
 local function OnSearch(text)
-    filter = strtrim(text or ""):lower()
+    filter = ns.Lower(strtrim(text or ""))
     if view then view:Redraw() end
 end
 
@@ -296,7 +297,7 @@ end
 
 function ns.OpenFind(text)
     if not window then Build() end
-    window:SetScale(ns.UIScale())
+    window:SetScale(ns.UIScale(window))
     window:Show()
     window.backdrop:Paint(1)
     if text and text ~= "" and text ~= search:GetText() then search:SetText(text) else view:Redraw() end
@@ -307,7 +308,8 @@ function ns.ToggleFind()
 end
 
 ns.RegisterMinimapFeature({
-    id = "Find", name = "Find", icon = "Interface\\Icons\\INV_Misc_Spyglass_03",
+    id = "Find", module = "NaowhForever_QoL",
+    name = "Find", icon = "Interface\\Icons\\INV_Misc_Spyglass_03",
     open = ns.ToggleFind, tooltip = "Click to open or close Find.",
 })
 

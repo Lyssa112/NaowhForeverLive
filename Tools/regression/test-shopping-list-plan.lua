@@ -10,6 +10,7 @@ local Load = dofile("Tools/regression/load_files.lua")
 -- Items: ore smelts to bars, two ore a bar; a sword takes bars. Arcanite is a transmute.
 local ORE, BAR, SWORD, THORIUM, CRYSTAL, ARCANITE, FLUX = 1, 2, 3, 4, 5, 6, 7
 local account, prices, vendor, own = {}, {}, {}, true
+local bags = {}
 local builtIn = {}
 local profSettings = {}
 local recipes, cooldownBase, cooldownLeft, dayCooldown = {}, {}, {}, {}
@@ -50,7 +51,8 @@ local env = {
     NaowhForever = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower,
         RealmName = function() return "Realm" end,
         Professions = { CharacterData = CharacterData,
-            Settings = { Get = function(key) return profSettings[key] end } },
+            Settings = { Get = function(key) return profSettings[key] end },
+            Recipes = { ItemCount = function(item) return bags[item] or 0 end } },
         AccountSettings = function() return account end,
         AuctionPrice = function(item) return prices[item] end,
         Print = function() end,
@@ -308,6 +310,32 @@ check("made only where cheaper: no extra cost named",
     not SL.Estimate(SL.Materials(), "unpriced"):find("more than buying", 1, true))
 profSettings.makeReagents = true
 
+-- A walk cut short by the depth cap is not kept for the rest of the plan: Rugged Leather is five crafts
+-- from Ruined Leather Scraps, so its walk buys Light Leather, and a later Thick Leather in the same plan
+-- still makes its leather from scraps.
+local THICK, RUGGED = 25, 26
+Reset()
+prices[SCRAP], prices[LIGHT], prices[MEDIUM], prices[HEAVY], prices[THICK], prices[RUGGED] = 1, 100, 1000, 10000, 100000, 10000000
+Learned({ [LIGHT] = { recipe = 300, made = 1, need = { [SCRAP] = 3 } },
+    [MEDIUM] = { recipe = 301, made = 1, need = { [LIGHT] = 4 } },
+    [HEAVY] = { recipe = 302, made = 1, need = { [MEDIUM] = 5 } },
+    [THICK] = { recipe = 303, made = 1, need = { [HEAVY] = 6 } },
+    [RUGGED] = { recipe = 304, made = 1, need = { [THICK] = 6 } } })
+for _, makeOwn in ipairs({ false, true }) do
+    profSettings.makeReagents = makeOwn
+    local walk = { cost = {}, make = {}, craft = {}, busy = {}, owned = {} }
+    check("capped walk: Rugged Leather is made from bought Light Leather", SL.Cheapest(RUGGED, walk, 0) == 6 * 6 * 5 * 4 * 100)
+    local thick, make = SL.Cheapest(THICK, walk, 0)
+    check("capped walk: Thick Leather after it is still made from scraps", make and thick == 6 * 5 * 4 * 3)
+    local light, lightMade = SL.Cheapest(LIGHT, walk, 0)
+    check("capped walk: and Light Leather is made from scraps", lightMade and light == 3)
+end
+profSettings.makeReagents = true
+Craft(10, { [RUGGED] = 1 })
+local _, _, ruggedPlan = SL.Materials()
+check("capped walk: a listed Rugged Leather still has its saving",
+    ruggedPlan.planned[RUGGED] and ruggedPlan.saves[RUGGED] == 10000000 - 6 * 6 * 5 * 4 * 100)
+
 -- Two items made from each other: one is made, its part bought, never round in a loop.
 local LESSER, GREATER = 8, 9
 local function Essences()
@@ -491,4 +519,70 @@ check("an alt's list that cannot be planned says so", not pcall(SL.MaterialsOf, 
 check("and this character's list is still read and written as its own", SL.List()[30] ~= nil and SL.List()[35] == nil
     and Only(Plan(), ORE, 4))
 
+-- Add to List leaves out what is already in your bags (Discord, 2026-12-07): Deviate Scale Belt, 10 Perfect
+-- Deviate Scale and 10 Deviate Scale a craft, with 4 and 7 in bags.
+local PERFECT, SCALE, BELT, CLOAK = 61, 62, 6466, 6467
+local BELT_EACH, CLOAK_EACH = 10, 5
+recipes[BELT] = { need = { [PERFECT] = BELT_EACH, [SCALE] = BELT_EACH } }
+recipes[CLOAK] = { need = { [SCALE] = CLOAK_EACH } }
+local said
+SL.Clear(); Reset(); Learned({})
+bags[PERFECT], bags[SCALE] = 4, 7
+env.NaowhForever.Print = function(msg) said = msg end
+check("belt: the craft goes on the list", SL.Add({ recipeID = BELT, name = "Belt" }, 1))
+env.NaowhForever.Print = function() end
+buy = Plan()
+check("belt, 4 and 7 in bags: 6 and 3 to buy", buy[PERFECT] == 6 and buy[SCALE] == 3)
+check("belt: the chat line names only what goes on the list",
+    said:find("6x item61", 1, true) and said:find("3x item62", 1, true) and not said:find("10x", 1, true))
+check("belt: the bags are claimed", SL.Uncounted(PERFECT) == 0 and SL.Uncounted(SCALE) == 0)
+SL.Add({ recipeID = BELT, name = "Belt" }, 1, nil, true)
+buy = Plan()
+check("belt added again: the second craft needs all of its own", buy[PERFECT] == 16 and buy[SCALE] == 13)
+SL.Step(BELT, -1)
+buy = Plan()
+check("stepped back to one craft: 6 and 3 again", buy[PERFECT] == 6 and buy[SCALE] == 3)
+SL.Add({ recipeID = CLOAK, name = "Cloak" }, 1, nil, true)
+buy = Plan()
+check("another recipe sharing a reagent: the scales the belt claimed are not counted twice",
+    buy[SCALE] == 3 + CLOAK_EACH and SL.List()[CLOAK].got == nil)
+SL.Remove(CLOAK)
+SL.Bought(SCALE, 1)
+bags[SCALE] = bags[SCALE] + 1
+buy = Plan()
+check("one bought through the list: the list goes down by one, not two", buy[SCALE] == 2 and buy[PERFECT] == 6
+    and SL.Uncounted(SCALE) == 0)
+SL.Remove(BELT)
+check("removed: nothing to buy and nothing left over", Empty(Plan()) and Empty(SL.Have()) and Empty(SL.List()))
+
+SL.Clear(); Reset()
+bags[PERFECT], bags[SCALE] = BELT_EACH, BELT_EACH
+said = nil
+env.NaowhForever.Print = function(msg) said = msg end
+check("all in bags: the craft goes on the list with nothing to buy and no chat line",
+    SL.Add({ recipeID = BELT, name = "Belt" }, 1) and SL.List()[BELT].count == 1 and Empty(Plan()) and said == nil)
+env.NaowhForever.Print = function() end
+SL.Step(BELT, 1)
+check("all in bags, stepped up: the next craft needs all of its own", Plan()[PERFECT] == BELT_EACH
+    and Plan()[SCALE] == BELT_EACH)
+SL.Clear(); Reset()
+bags[PERFECT], bags[SCALE] = 0, 15
+SL.Add({ recipeID = BELT, name = "Belt" }, 2, nil, true)
+SL.Step(BELT, -1)
+buy = Plan()
+check("stepped down below what the bags cover: no negative need, the spare scales freed",
+    buy[PERFECT] == BELT_EACH and buy[SCALE] == nil and SL.List()[BELT].got[SCALE] == BELT_EACH
+    and SL.Uncounted(SCALE) == 15 - BELT_EACH)
+SL.Clear(); Reset()
+bags[SCALE] = 7
+SL.Add({ recipeID = CLOAK, name = "Cloak" }, 1, { [SCALE] = 2 }, true, true)
+check("a claim passed in, as the Crafting Queue does, is kept as it is", Only(Plan(), SCALE, CLOAK_EACH - 2))
+SL.Clear(); Reset()
+for k in pairs(bags) do bags[k] = nil end
+
+check("bulk deal adds a full tier", SL.AddToQuantity(ORE, 162) == 162 and Plan()[ORE] == 162)
+check("same quote does not duplicate the tier", SL.AddToQuantity(ORE, 162) == 0 and Plan()[ORE] == 162)
+SL.Bought(ORE, 12)
+check("bulk deal respects prior purchases", SL.AddToQuantity(ORE, 162) == 12 and Plan()[ORE] == 162)
+SL.Clear()
 print(("test-shopping-list-plan: %d checks passed"):format(checks))

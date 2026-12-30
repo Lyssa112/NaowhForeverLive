@@ -5,6 +5,7 @@ local Settings = ns.Shared.Settings
 local QOL = "EllesmereUIQoL"
 local ESSENTIALS = "EllesmereUIForeverEssentials"
 local QUESTS = "EllesmereUIQuestTracker"
+local SKIN = "EllesmereUIBlizzardSkin"
 local DB = "EllesmereUIDB"
 local QUEST_DB = "_EQT_DB"
 local WINDOW_OPENERS = { "Show", "Toggle", "ShowModule" }
@@ -17,6 +18,7 @@ local TRACKER_ON = { path = { QUEST_DB, "profile", "questTracker", "enabled" }, 
 local OVERLAPS = {
     autoRepair = { addon = QOL, path = { DB, "autoRepair" }, default = true },
     sellJunk = { addon = QOL, path = { DB, "autoSellJunk" }, default = true },
+    bulkBuy = { addon = SKIN, path = { DB, "merchantBulkBuy" }, default = false },
     fastLoot = { addon = QOL, path = { DB, "quickLoot" }, default = false },
     hideLootWindow = { addon = QOL, path = { DB, "quickLoot" }, default = false },
     deleteConfirm = { addon = QOL, path = { DB, "autoFillDelete" }, default = false },
@@ -59,6 +61,17 @@ local function EllesmereOn(key)
     local on = Read(entry)
     if on and entry.gate and Read(entry.gate) == false then on = false end
     return on == true
+end
+
+local warned
+function Settings.WarnLockedJunk()
+    local locks = ns.AccountSettings().bagsLocked
+    if type(locks) ~= "table" or not next(locks) or not EllesmereOn("sellJunk") then
+        warned = nil
+    elseif not warned then
+        warned = true
+        ns.Print(ns.L("EllesmereUI can sell grey items locked in Naowh Forever. Turn off Auto Sell Junk in EllesmereUI to protect them."))
+    end
 end
 
 local function Find(key)
@@ -109,6 +122,7 @@ local function Snapshot()
 end
 
 local function OnWindowHidden()
+    Settings.WarnLockedJunk()
     local keys = {}
     for _, key in ipairs(ORDER) do
         if not before[key] and EllesmereOn(key) and OnHere(key) then keys[#keys + 1] = key end
@@ -126,6 +140,7 @@ local function WatchWindow()
 end
 
 function Settings.WatchEllesmere()
+    Settings.WarnLockedJunk()
     if hooked or not EllesmereUI then return end
     hooked = true
     for _, name in ipairs(WINDOW_OPENERS) do

@@ -4,7 +4,7 @@ local ns = _G.NaowhForever
 local Market = ns.Market
 local C = Market.C
 local S = Market.Settings
-local Runs = Market.Runs
+local Runs, Respawn = Market.Runs, Market.Respawn
 
 local KIND, NEED, NAME = 1, 2, 3
 local GATHER_ITEM = 3
@@ -12,16 +12,23 @@ local MAX_LEVEL, LOOT, CREATURE_NAME = 2, 3, 4
 local CAMP, LOOT_ENTRY, CATCH_ENTRY = 4, 4, 2
 local FISH_MIN, FISH_MAX = 1, 2
 local EMPTY = {}
+local UNTANGLE_MIN = 1
 local SECONDS_PER_MINUTE, MINUTES_PER_HOUR, SECONDS_PER_HOUR = 60, 60, 3600
 local PERCENT = 100
 local TEXT_POOL = ns.L("Fishing pool")
+local HIDDEN = "marketFarmHidden"
+local AREAS = "marketFarmAreas"
+local RUNNING = "marketFarmLoop"
 
 local itemOf, skinWorth, skinItem, catchWorth, catchItems = {}, {}, {}, {}, {}
-local zones, spots, loop = {}, {}, {}
+local zones, spots, loop, legs = {}, {}, {}, {}
 local zonePool, spotPool = {}, {}
-local cachedZones, cachedMap, looping
+local hidden = EMPTY
+local cachedZones, cachedMap
+local walked = {}
+local planner, plannerKey, plannerWalk, driver, failedKey
 
-local Farm = { zones = zones, spots = spots, loop = loop }
+local Farm = { zones = zones, spots = spots, loop = loop, legs = legs }
 Market.Farm = Farm
 
 local function Glimmer()
@@ -52,7 +59,11 @@ local function Net(item)
 end
 
 local function Value(objectID, kind, item)
-    return Runs.NodeValue(objectID) or Net(item) * (C.YIELD[kind] or 1)
+    return Runs.NodeValue(objectID) or Net(item) * (C.NODE_YIELD[objectID] or C.YIELD[kind] or 1)
+end
+
+local function Occupancy(objectID)
+    return C.NODE_OCCUPANCY[objectID] or C.OCCUPANCY
 end
 
 local function Wanted(kind)
@@ -153,6 +164,117 @@ local function Route(left, width, height, route)
     return yards + Distance(width, height, current, route[1])
 end
 
+local function Walker()
+    local Jy = ns.Journeys
+    return Jy and Jy.On() and Jy.Walk or nil
+end
+
+local function WalkKey(mapID, stops)
+    local parts = { mapID }
+    for i, spot in ipairs(stops) do parts[i + 1] = spot.x .. "," .. spot.y end
+    return table.concat(parts, ":")
+end
+
+local function Nearest(d, n)
+    local order, used = { 1 }, { true }
+    for k = 2, n do
+        local from, best, pick = order[k - 1], nil, nil
+        for j = 2, n do
+            if not used[j] and (not best or d[from][j] < best) then best, pick = d[from][j], j end
+        end
+        order[k], used[pick] = pick, true
+    end
+    return order
+end
+
+local function Untangle(Walk, d, order)
+    local n, better = #order, true
+    while better do
+        better = false
+        for i = 1, n - 2 do
+            for j = i + 2, n do
+                local a, b, c, e = order[i], order[i + 1], order[j], order[j % n + 1]
+                if a ~= e and d[a][c] + d[b][e] < d[a][b] + d[c][e] - UNTANGLE_MIN then
+                    local lo, hi = i + 1, j
+                    while lo < hi do
+                        order[lo], order[hi] = order[hi], order[lo]
+                        lo, hi = lo + 1, hi - 1
+                    end
+                    better = true
+                end
+            end
+            Walk.Pause()
+        end
+    end
+    return order
+end
+
+local function PlanWalk(Walk, key, mapID, stops, width, height)
+    local c, corner = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(0, 0))
+    local _, opposite = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(1, 1))
+    if not (c and opposite) then return end
+    local dx, dy = opposite.x - corner.x, opposite.y - corner.y
+    local limit = math.sqrt(width * width + height * height) * C.LOOP_WALK_SEARCH
+    local n, reaches, d, walks = #stops, {}, {}, {}
+    for i, spot in ipairs(stops) do
+        reaches[i] = Walk.From({ c = c, x = corner.x + dx * spot.y, y = corner.y + dy * spot.x }, nil, limit) or false
+        d[i], walks[i] = { [i] = 0 }, {}
+    end
+    for i = 1, n do
+        for j = i + 1, n do
+            local cost = reaches[i] and reaches[j] and Walk.Cost(c, reaches[i], reaches[j])
+            walks[i][j], walks[j][i] = cost and true, cost and true
+            cost = cost or limit + Distance(width, height, stops[i], stops[j])
+            d[i][j], d[j][i] = cost, cost
+        end
+        Walk.Pause()
+    end
+    local order = Untangle(Walk, d, Nearest(d, n))
+    local scratch, paths, yards = Walk.Scratch(), {}, 0
+    for k = 1, n do
+        local a, b = order[k], order[k % n + 1]
+        local path = walks[a][b] and Walk.Path(reaches[a], reaches[b], scratch)
+        if path then
+            for i = 1, #path, 2 do
+                path[i], path[i + 1] = (path[i + 1] - corner.y) / dy, (path[i] - corner.x) / dx
+            end
+            yards = yards + d[a][b]
+        else
+            yards = yards + Distance(width, height, stops[a], stops[b])
+        end
+        paths[k] = path or false
+    end
+    walked.key, walked.order, walked.legs, walked.yards = key, order, paths, yards
+end
+
+local function StopWalk()
+    planner, plannerKey = nil, nil
+    if driver then driver:SetScript("OnUpdate", nil) end
+end
+
+Farm.StopWalk = StopWalk
+
+local function Drive()
+    plannerWalk.StartBudget()
+    local ok, err = coroutine.resume(planner)
+    if coroutine.status(planner) ~= "dead" then return end
+    local key = plannerKey
+    StopWalk()
+    if walked.key ~= key then failedKey = key end
+    if not ok then return geterrorhandler()(err) end
+    if walked.key == key and Farm.OnWalked then Farm.OnWalked() end
+end
+
+local function StartWalk(Walk, key, mapID, list, width, height)
+    if plannerKey == key or failedKey == key then return end
+    local stops = {}
+    for i, spot in ipairs(list) do stops[i] = { x = spot.x, y = spot.y } end
+    planner = coroutine.create(function() PlanWalk(Walk, key, mapID, stops, width, height) end)
+    plannerKey, plannerWalk = key, Walk
+    driver = driver or CreateFrame("Frame")
+    driver:SetScript("OnUpdate", Drive)
+end
+
 local function Tally(zone, item, value)
     for _, top in ipairs(zone.items) do
         if top.item == item then
@@ -237,9 +359,10 @@ local function ReadZone(G, mapID, all, camps, skill)
         local kind = node and node[KIND]
         if kind and Wanted(kind) and skill[kind] >= node[NEED] then
             local item = Item(all[i], node)
-            local value = Value(all[i], kind, item)
-            Found(item, value, value * C.OCCUPANCY, C.OCCUPANCY * C.GATHER_SECONDS, all[i + 1] / scale,
-                all[i + 2] / scale)
+            if not hidden[item] then
+                local value, up = Value(all[i], kind, item), Occupancy(all[i])
+                Found(item, value, value * up, up * C.GATHER_SECONDS, all[i + 1] / scale, all[i + 2] / scale)
+            end
         end
     end
     if Wanted("skin") then
@@ -304,6 +427,7 @@ function Farm.Zones()
     local key = Key()
     if key == cachedZones then return zones end
     cachedZones = key
+    hidden = ns.AccountSettings()[HIDDEN] or EMPTY
     for i = #zones, 1, -1 do zonePool[#zonePool + 1] = table.remove(zones, i) end
     local skill = { herb = Planned("herb"), ore = Planned("ore"), skin = Planned("skin"),
         fish = Planned("fish") }
@@ -336,25 +460,63 @@ local function Here(mapID)
     return { x = x, y = y }
 end
 
-local function Tour(mapID, width, height, item)
+Farm.Here = Here
+
+function Farm.Inside(area, spot)
+    return spot.x >= area[1] and spot.x <= area[3] and spot.y >= area[2] and spot.y <= area[4]
+end
+
+function Farm.Area(mapID)
+    local areas = ns.AccountSettings()[AREAS]
+    return areas and areas[mapID]
+end
+
+function Farm.SetArea(mapID, area)
+    local account = ns.AccountSettings()
+    if not account[AREAS] then
+        if not area then return end
+        account[AREAS] = {}
+    end
+    account[AREAS][mapID] = area
+end
+
+local function Tour(mapID, width, height, items)
     wipe(loop)
+    wipe(legs)
     local left = {}
+    local area = Farm.Area(mapID)
     for _, spot in ipairs(spots) do
-        if spot.reach and spot.wanted and (not item or spot.item == item) then left[#left + 1] = spot end
+        if spot.reach and spot.wanted and (not items or items[spot.item]) and (not area or Farm.Inside(area, spot)) then
+            left[#left + 1] = spot
+        end
     end
     if #left == 0 then return 0 end
     table.sort(left, Richest)
-    for i = #left, C.LOOP_STOPS + 1, -1 do left[i] = nil end
-    local yards = Route(left, width, height, loop)
+    if not S.Get("farmLoopAll") then
+        for i = #left, C.LOOP_STOPS + 1, -1 do left[i] = nil end
+    end
+    local Walk = #left > 1 and #left <= C.LOOP_WALK_STOPS and Walker()
+    local key = Walk and WalkKey(mapID, left)
+    local yards, paths
+    if key and walked.key == key then
+        StopWalk()
+        for i, at in ipairs(walked.order) do loop[i] = left[at] end
+        yards, paths = walked.yards, walked.legs
+    else
+        if key and Walk.Ready() then StartWalk(Walk, key, mapID, left, width, height) else StopWalk() end
+        yards = Route(left, width, height, loop)
+    end
     local at = Here(mapID)
-    if not at then return yards end
     local first, best = 1, nil
-    for i, spot in ipairs(loop) do
+    for i, spot in ipairs(at and loop or EMPTY) do
         local d = Distance(width, height, at, spot)
         if not best or d < best then best, first = d, i end
     end
     local count = #loop
-    for i = 1, count do left[i] = loop[(first + i - 2) % count + 1] end
+    for i = 1, count do
+        left[i] = loop[(first + i - 2) % count + 1]
+        legs[i] = paths and paths[(first + i - 2) % count + 1] or false
+    end
     for i = 1, count do loop[i] = left[i] end
     return yards
 end
@@ -382,11 +544,12 @@ local function GatherZone(mapID)
             spot.x, spot.y = all[i + 1] / scale, all[i + 2] / scale
             spot.item = Item(id, node)
             spot.value = Value(id, kind, spot.item)
-            spot.gain, spot.work, spot.count = spot.value * C.OCCUPANCY, C.OCCUPANCY * C.GATHER_SECONDS, nil
-            spot.can, spot.wanted = skill[kind] >= node[NEED], Wanted(kind)
+            local up = Occupancy(id)
+            spot.gain, spot.work, spot.count = spot.value * up, up * C.GATHER_SECONDS, nil
+            spot.can, spot.wanted = skill[kind] >= node[NEED], Wanted(kind) and not hidden[spot.item]
             spot.reach = plan or spot.can
             local last = picked[id .. ":" .. all[i + 1] .. ":" .. all[i + 2]]
-            spot.picked = last and now - last < C.PICKED_FADE and last or nil
+            spot.picked = last and now - last < Respawn.Fade(id, kind) and last or nil
             most = math.max(most, spot.value)
             spots[#spots + 1] = spot
         end
@@ -432,17 +595,18 @@ local function FishZone(mapID)
     Farm.most = value
 end
 
-function Farm.Zone(mapID, kind, item)
+function Farm.Zone(mapID, kind, items)
     for i = #spots, 1, -1 do spotPool[#spotPool + 1] = table.remove(spots, i) end
     wipe(loop)
     cachedMap, Farm.kind = mapID, kind
+    hidden = ns.AccountSettings()[HIDDEN] or EMPTY
     if kind == "fish" then
         FishZone(mapID)
     elseif not GatherZone(mapID) then
         return
     end
     local width, height = C_Map.GetMapWorldSize(mapID)
-    local yards = Tour(mapID, width, height, item)
+    local yards = Tour(mapID, width, height, items)
     local value, gain, work = 0, 0, 0
     for _, spot in ipairs(loop) do
         value, gain, work = value + spot.value, gain + spot.gain, work + spot.work
@@ -470,6 +634,12 @@ function Farm.SpotName(spot, fallback)
     return node and ns.L(node[NAME]) or fallback
 end
 
+function Farm.SpotNames(spot)
+    local names = {}
+    for i, id in ipairs(spot.ids) do names[i] = Farm.SpotName({ id = id, kind = spot.kind }, "") end
+    return table.concat(names, ", ")
+end
+
 function Farm.Stops(title)
     local stops = {}
     for _, spot in ipairs(loop) do
@@ -479,12 +649,88 @@ function Farm.Stops(title)
 end
 
 function Farm.StartLoop(title)
-    looping = title
-    return ns.PlaceWaypointRoute(title, Farm.Stops(title), C.LOOP_ARRIVE)
+    local items, nodes = {}, {}
+    for _, spot in ipairs(loop) do
+        nodes[spot.id] = spot.kind
+        if spot.item then items[spot.item] = true end
+    end
+    for _, spot in ipairs(spots) do
+        if spot.reach and items[spot.item] then nodes[spot.id] = spot.kind end
+    end
+    local running = { title = title, map = cachedMap, kind = Farm.kind, stops = Farm.Stops(title), items = items,
+        nodes = nodes, area = Farm.Area(cachedMap) }
+    ns.Shared.CharacterData(RUNNING, true).loop = running
+    return ns.PlaceWaypointRoute(title, running.stops, C.LOOP_ARRIVE, true)
 end
 
-function Farm.Gathered()
-    if looping and ns.WaypointRoute() == looping then ns.WaypointRouteNear(C.LOOP_GATHER_NEAR) end
+function Farm.Running()
+    local mine = ns.Shared.CharacterData(RUNNING)
+    local running = mine and mine.loop
+    local stops = running and ns.WaypointRoute() == running.title and ns.WaypointRouteStops()
+    return stops and #stops == #running.stops and running or nil
+end
+
+local function RunningSpot(running, out, id, kind, x, y, last)
+    local spot = { id = id, ids = { id }, kind = kind, x = x, y = y, picked = last }
+    if running.area and not Farm.Inside(running.area, spot) then return end
+    out[#out + 1] = spot
+    return spot
+end
+
+function Farm.RunningSpots(running, out)
+    if running.kind == "fish" then
+        for _, pool in ipairs(Runs.Pools(running.map)) do
+            RunningSpot(running, out, pool.id, "fish", pool.x, pool.y, pool.last)
+        end
+        return
+    end
+    local G = Glimmer()
+    local byMap = ns.GlimmerSpots
+    if not byMap or not G then return end
+    local scale, nodes = G.C.SPOT_SCALE, running.nodes
+    local all, camps = byMap[running.map] or EMPTY, Camps()
+    camps = camps and camps[running.map] or EMPTY
+    local placed = {}
+    for i = 1, #all, 3 do
+        local id = all[i]
+        local kind = nodes[id]
+        if kind == "herb" or kind == "ore" then
+            local place = kind .. all[i + 1] .. ":" .. all[i + 2]
+            local spot = placed[place]
+            if not spot then
+                placed[place] = RunningSpot(running, out, id, kind, all[i + 1] / scale, all[i + 2] / scale)
+            elseif not tContains(spot.ids, id) then
+                spot.ids[#spot.ids + 1] = id
+            end
+        end
+    end
+    for i = 1, #camps, CAMP do
+        if nodes[camps[i]] == "skin" then
+            RunningSpot(running, out, camps[i], "skin", camps[i + 1] / scale, camps[i + 2] / scale)
+        end
+    end
+end
+
+function Farm.Gathered(id)
+    if Farm.OnGathered then Farm.OnGathered(id) end
+    if Farm.Running() then ns.WaypointRouteNear(C.LOOP_GATHER_NEAR) end
+end
+
+function Farm.Hidden()
+    local list = {}
+    for item in pairs(ns.AccountSettings()[HIDDEN] or EMPTY) do list[#list + 1] = item end
+    table.sort(list)
+    return list
+end
+
+function Farm.SetHidden(item, on)
+    local account = ns.AccountSettings()
+    if not account[HIDDEN] then
+        if not on then return end
+        account[HIDDEN] = {}
+    end
+    account[HIDDEN][item] = on or nil
+    cachedZones = nil
 end
 
 function Farm.Changed()

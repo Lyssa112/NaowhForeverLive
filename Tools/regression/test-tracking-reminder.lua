@@ -167,6 +167,7 @@ local function Load(opts)
     env._G = env
     for _, file in ipairs({
         "Core/Features.lua",
+        "Shared/Game/Tracking.lua",
         "NaowhForever_Utilities/TrackingReminder/TrackingReminder.lua",
         "NaowhForever_Utilities/TrackingReminder/Data/Spells.lua",
         "NaowhForever_Utilities/TrackingReminder/UI/Reminder.lua",
@@ -398,10 +399,55 @@ do
             classPicks = { humanoids = true, undead = true, hidden = false },
         },
     })
+    check("an active track hides every other reminder", #Armed(world) == 0
+        and Named(world, "NaowhForeverTrackingReminder").shown == false)
+    world.ns.ShowUnlockMode()
     local spells = Armed(world)
-    check("an active track, a turned-off pick, and other classes are omitted", #spells == 2
-        and Has(spells, HUMANOIDS) and Has(spells, UNDEAD) and not Has(spells, BEASTS)
+    check("unlocked, a turned-off pick and other classes are still omitted", #spells == 3
+        and Has(spells, BEASTS) and Has(spells, HUMANOIDS) and Has(spells, UNDEAD)
         and not Has(spells, HIDDEN) and not Has(spells, SENSE_UNDEAD) and not Has(spells, FIND_TREASURE))
+end
+
+do
+    local MINERALS = 2580
+    local opts = {
+        class = "PALADIN",
+        known = { [SENSE_UNDEAD] = true },
+        settings = { enabled = true, trackClass = true },
+        types = {
+            { spell = SENSE_UNDEAD, active = false, name = "Spell " .. SENSE_UNDEAD },
+            { spell = MINERALS, active = true, name = "Spell " .. MINERALS },
+        },
+    }
+    check("Find Minerals on hides Track Undead", #Armed(Load(opts)) == 0)
+    opts.tuple = true
+    check("Find Minerals on hides Track Undead from the old tracking list", #Armed(Load(opts)) == 0)
+    opts.tuple = nil
+    opts.types[2] = { active = true, name = "Flight Master" }
+    check("a town tracking is not a tracking spell", #Armed(Load(opts)) == 1)
+    opts.types[2] = { spell = 122026, active = true, name = "Track Pets" }
+    check("a minimap filter backed by a spell is not a tracking spell", #Armed(Load(opts)) == 1)
+    opts.tuple = true
+    check("nor in the old tracking list", #Armed(Load(opts)) == 1)
+end
+
+do
+    local MINERALS = 2580
+    local opts = {
+        race = "Dwarf", class = "PALADIN",
+        known = { [SENSE_UNDEAD] = true, [FIND_TREASURE] = true },
+        settings = { enabled = true, trackClass = true, trackRacial = true },
+        types = {
+            { spell = SENSE_UNDEAD, active = false, name = "Spell " .. SENSE_UNDEAD },
+            { spell = FIND_TREASURE, active = false, name = "Spell " .. FIND_TREASURE },
+            { spell = MINERALS, active = true, name = "Spell " .. MINERALS },
+        },
+    }
+    local spells = Armed(Load(opts))
+    check("Find Minerals on still asks for Find Treasure", #spells == 1 and Has(spells, FIND_TREASURE))
+    opts.types[2].active, opts.types[3].active = true, false
+    spells = Armed(Load(opts))
+    check("Find Treasure on still asks for Track Undead", #spells == 1 and Has(spells, SENSE_UNDEAD))
 end
 
 do

@@ -18,10 +18,10 @@ NaowhForever_Combat/Blessings/
     Spells.lua                 the blessings, auras and Righteous Fury, every rank, and plan codes
   Lookup.lua                   the spells by key, code and spell ID, and which ranks you know
   Group.lua                    your group: each member's names, class and GUID, who can plan
-  Memory.lua                   the blessings you cast in a battleground or arena, where auras are hidden
+  Memory.lua                   the blessings seen before combat and those you cast since, where auras are hidden
   Buffs.lua                    who has which blessing for how long, who is in range, who is next
   Plans.lua                    plans shared with the group's paladins over addon messages
-  PallyPower.lua               the plans of the group's paladins running PallyPower, read from its messages
+  PallyPower.lua               the plans of the group's paladins running PallyPower, read from its messages, and yours sent to them
   Status.lua                   your Symbols of Kings and Lay on Hands and Divine Intervention cooldowns
   Report.lua                   the paladins' blessings as lines of chat
   AutoAssign.lua               Auto-Assign and the saved preset
@@ -75,13 +75,35 @@ NaowhForever_Combat/Blessings/
   `CanCastGreater`), and covers the whole class, so it is cast once.
 - In a battleground or arena (`IsInInstance` says `pvp` or `arena`) the game hides other players' auras, so
   the bar would show nobody blessed or nothing at all. There the bar remembers what you cast instead
-  (`Memory.lua`): a click that sent a cast (`UNIT_SPELLCAST_SENT`, in the same frame) notes who it was aimed
-  at (the whole class for a Greater Blessing) under that cast's GUID, the same cast succeeding confirms it
-  within `CAST_WINDOW`, and the blessing counts down an hour (`BLESSING_TIME`), an aura or Righteous Fury
-  never ends. A click that cast nothing, such as one during the global cooldown, notes nothing. A death
+  (`Memory.lua`): a click notes who it was aimed at (the whole class for a Greater Blessing), the cast it
+  sent (`UNIT_SPELLCAST_SENT`) succeeding confirms it within `CAST_WINDOW`, and the blessing counts down
+  an hour (`BLESSING_TIME`), an aura or Righteous Fury never ends. A click that cast nothing, such as one
+  during the global cooldown, notes nothing, unless another cast is sent within `CLAIM_WINDOW` while sends
+  are secret (below). A death
   forgets it (`UNIT_HEALTH`, registered only there), and so does leaving. Whoever you did not bless reads as
   missing, so the bar keeps working and a click blesses them; what another paladin cast cannot be seen.
   Elsewhere, hidden auras (a boss pull) stay unknown, not missing, and the bar holds as it was.
+- In combat (Robin's ask) the class buttons keep counting. Every readable refresh notes each member's
+  blessing and when it ends (`NoteState`), and a cast you land in combat is noted as in a battleground. Every
+  `TICK` and after each such cast the buttons are repainted from that memory alone (`CombatSurvey`): colour,
+  count, time left and glow, which change freely in combat, while the secure queue and target wait for the
+  fight to end. It reads no range, connection or visibility, since those can come back secret, so a missing
+  member counts wherever they stand. A blessing that runs out mid-fight turns its class red; a death loses it.
+  Another paladin's casts and a rez cannot be seen until combat ends. While spell casts are restricted (Robin, in
+  combat, 12-06) every `UNIT_SPELLCAST_*` payload is secret, castGUID and spell ID included, so a click's
+  cast is noted without them: the spell and unit come from the button, the click is claimed by the next send
+  in its frame or within `CLAIM_WINDOW` after it (the order of the send and `PostClick` is not relied on;
+  0.4 s is the spell queue window, so a click queued near the end of the global cooldown still counts), and
+  it counts once the next of your casts lands (`UNIT_SPELLCAST_SUCCEEDED`) unless another cast is sent first.
+  Blessings are instant and on the global cooldown, so their own landing comes before the next send, and one
+  that failed is replaced, never credited. Casts match by blessing family, not spell ID, so a lower rank cast
+  on a low-level player still counts. Failure events are not used: they also fire for presses rejected on the
+  global cooldown, which would drop a good cast. A blessing from your action bars or a macro counts when the
+  send is readable: its target's name is matched to the group (12-07); while sends are secret it is not seen.
+  A readable target name also decides who a claimed click blessed. Buttons fire `PostClick` on both press
+  and release but cast on one of them, so a repeat of the last noted click within `CLAIM_WINDOW` is ignored.
+  While sends are secret, an off-GCD cast (Judgement, a potion) within `CLAIM_WINDOW` of a rejected click
+  is taken for that click's blessing.
 - A buff's state is present (with the time left when it runs out), missing, or nil when unreadable.
   Aura access can be withdrawn outside combat lockdown too (seen on boss pulls), and
   `GetAuraDataByIndex` then raises instead of returning nil, so the restriction is checked before the
@@ -143,8 +165,12 @@ NaowhForever_Combat/Blessings/
   at most one rescan a frame, since in a group other auras change first and a Greater Blessing's class
   can land over more than one frame. `UNIT_AURA` fires for every unit the client tracks; a queued
   rescan already covers it, and in combat a refresh would only mark the bar dirty, so both skip the
-  unit test. Range and time left change with nothing to announce them, so the bar rescans every
-  `TICK` seconds out of combat.
+  unit test. Range and time left change with nothing to announce them, so in a group the bar rescans
+  every `TICK` seconds out of combat. Alone there is no range to watch, so the tick rescans only once a
+  time left the last rescan read reaches a whole minute (each refresh keeps the soonest, from
+  `EndAuraMemo`), the Symbols of Kings change, you are dead or just were, the last rescan held hidden
+  classes under the mouse, or a rescan is still owed. `UNIT_HEALTH` is only read for you, party and
+  raid units: the memory it clears holds only theirs.
 - Auto-Assign: each class's blessings, most wanted first. Whoever knows least picks first, so a
   paladin with few blessings is not left with none, and each wanted blessing goes to the first paladin
   still free who knows it; one aura each. Another paladin's plan
@@ -159,22 +185,36 @@ NaowhForever_Combat/Blessings/
   Wisdom, Might, Kings and three Forever no longer has, read as none; its auras are Devotion, Retribution,
   Concentration, Shadow, Frost, Fire and Sanctity. Both orders are PallyPower's own, listed in PallyPower.lua
   apart from ours, so reordering `CLASSES` or `AURAS` here cannot change how its messages read. A rank
-  of `n` is a spell they have not learned. Their plan is shown, reported and planned around but never set from
-  here, and a paladin who also runs Naowh Forever keeps that plan. Only `SELF` makes a PallyPower plan: an
+  of `n` is a spell they have not learned. Their plan is shown, reported and planned around, set from here only
+  with Share with PallyPower on (below), and a paladin who also runs Naowh Forever keeps that plan. Only `SELF` makes a PallyPower plan: an
   `ASELF` or status line from a paladin we have no plan for is dropped, so they stay unheard and can be asked.
-  While one is listed, a note under the window's intro says their blessings change only in PallyPower.
+  While one is listed and Share with PallyPower is off, a note under the window's intro says their blessings change
+  only in PallyPower.
 - PallyPower sends `SELF` on joining and when asked, and every change after it as `ASSIGN <name> <class>
   <blessing>`, `PASSIGN <name>@<a digit per class>`, `MASSIGN <name> <blessing>` (every class), `AASSIGN <name>
   <aura>` or `CLEAR`, never a new `SELF`, so the plan would go stale without them. They are taken as its own
   clients take them: from that paladin, the leader or an assistant, or anyone while the paladin's Free Assignment
   is on (`FREEASSIGN YES` on their status line). `CLEAR` from the leader or an assistant clears every PallyPower
   paladin, from anyone else only those with Free Assignment on, and `CLEAR SKIP` keeps the auras. A change naming
-  a paladin who runs Naowh Forever is left alone, as their client ignores it. Their per-player choices
-  (`NASSIGN`) are not read.
+  another paladin who runs Naowh Forever is left alone: their own client takes it or not, then sends its plan again.
+  Their per-player choices (`NASSIGN`) are not read.
 - `REQ` asks for every PallyPower plan, and PallyPower answers it with all of its own messages, to the whole raid
   in a raid instance and by whisper elsewhere, so whispers on its prefix are read too, from group members only.
   A paladin in the group who has given no plan is asked once (by GUID), not on every sync: a paladin with
   Blessings off or no addon never answers. Refresh asks again, and a sync skipped in combat asks once it ends.
+- Share with PallyPower (`blessPallyPower`, off) makes the link two-way, unless PallyPower itself is loaded, which
+  then speaks for you. A paladin's broadcast then ends with
+  PallyPower's own `SELF`, `ASELF` and status line, after our plan, so a client running Naowh Forever has our plan
+  first and drops the rest; `REQ` is answered with that broadcast. A rank is the highest one learned, in hex, with
+  talent `0` (the improved-blessing talents are not read), and the blessing slots Forever no longer has are `nn`. A
+  cooldown goes as its time left twice (`duration:left`), which PallyPower reads as started now. `ASSIGN`, `PASSIGN`,
+  `MASSIGN`, `AASSIGN` and `CLEAR` naming you change your plan when they come from the leader or an assistant, or
+  from anyone while your Free Assignment is on, as PallyPower takes them; your plan then goes out again, so a
+  blessing you have not learned, dropped here, is put right on their side too. `CLEAR` also empties your own
+  choices, as PallyPower's does. The leader, or any paladin for a PallyPower paladin with Free Assignment on, can change
+  that paladin's row: each change goes as `ASSIGN <name> <class> <blessing>` or `AASSIGN <name> <aura>`, `0` for
+  none, under the name their messages come from, and waits for the end of combat like every other message.
+  Auto-Assign, Clear and Load Preset still plan around them, and per-player choices are still neither read nor sent.
 - Free Assignment is a flag on your plan (`X` in the known list, `free`): with it on, any paladin in the group
   may set your plan, not only the leader or an assistant (`MayPlan`); without it nothing changes. A paladin
   with it on shows as editable in everyone's Blessings window.
@@ -220,7 +260,18 @@ NaowhForever_Combat/Blessings/
   Ctrl-click on a player in the list toggles their Main Tank mark (the secure `maintank` action).
 - Use in Party and Use When Solo (both on) hide the bar in a party or alone; a raid always shows it. Hide the
   Bench (off) drops the raid members past `ceil(size / 5)` groups in a raid dungeon, from `GetInstanceInfo`'s
-  size and the group each member is in. The status colors (missing, running out, only own blessings) can be
+  size and the group each member is in. Hide Blessed Classes (`blessHideBlessed`, off) is Relajt's ask: a class
+  whose every member has their blessing with at least `EXPIRING` left (`s.blessed`) loses its button, and the rest
+  close up. It comes back at the running-out mark rather than when the blessing is gone, since a hidden secure
+  button cannot come back in combat: the bar keeps the buttons it had at the pull. While the cursor is over the
+  bar no button comes or goes, so blessing one class never slides the next one under the cursor; the next refresh
+  after it leaves catches up. Unlock Mode shows every class, so the bar is placed at its full size. A class with no
+  blessing planned has nothing to be blessed with and stays. Hide in Combat (`blessHideCombat`, off) is
+  Nightcorey's ask. The bar's secure buttons make it protected, so addon code cannot hide it in a fight; a
+  `[combat] hide; show` visibility state driver can, as on Buff Reminders. `ShowBar` owns every show and hide: it
+  registers the driver only while the bar should show, since a plain Hide under the driver would be undone when the
+  next fight ends. Unlock Mode drops it. A class button refuses to cast while its header is not visible, so the bar
+  is no use in a fight with this on; the Next Blessing bindings are their own buttons and keep working. The status colors (missing, running out, only own blessings) can be
   picked unless Apply Theme to Status Colors is on. Button Border is black, the theme's Accent or none, and Bar
   Background lays a Shared Media texture behind the whole bar in the theme's background color at the chosen
   opacity. Show Tooltips off hides the tooltips on the bar's buttons by closing each as it opens. The Blessings
@@ -285,5 +336,8 @@ NaowhForever_Combat/Blessings/
 - `lua Tools/regression/test-import-safety.lua`: another paladin's per-player choices are capped, they
   are heard however their sender spells their name, and a plan set for them names their GUID. A PallyPower
   paladin's plan, aura, status and later changes are read by PallyPower's own rules, bad input changes nothing,
-  an unanswered paladin is asked once, and Auto-Assign never sends them a plan.
+  an unanswered paladin is asked once, and Auto-Assign never sends them a plan. With Share with PallyPower your
+  plan goes out in its messages, its changes naming you are taken by its rules, and theirs are sent from the grid.
+- `lua Tools/regression/test-blessing-assignments.lua`: the grid's rows you may change, a PallyPower paladin's too
+  while you lead and share with PallyPower.
 - `lua Tools/regression/test-combat-perf.lua`: a bar refresh reads each member's buffs once.

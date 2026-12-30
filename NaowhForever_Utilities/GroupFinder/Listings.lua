@@ -9,7 +9,6 @@ local S = GF.Settings
 local lower, gsub, sub, min = string.lower, string.gsub, string.sub, math.min
 
 local MEMBERS_READ = 5
-local MAX_ENTRIES = 100
 local NAME_MIN = 4
 local RECEIVED, UPDATED, FAILED = "LFG_LIST_SEARCH_RESULTS_RECEIVED", "LFG_LIST_SEARCH_RESULT_UPDATED",
     "LFG_LIST_SEARCH_FAILED"
@@ -42,6 +41,7 @@ local function Index()
         local plain = Plain(dungeon.name)
         byName[plain] = dungeon.key
         names[#names + 1] = plain
+        if dungeon.activity then activityKey[dungeon.activity] = dungeon.key end
         local map = dungeon.quests and dungeon.quests.map
         if map then byMap[map] = byMap[map] == nil and dungeon.key or false end
     end
@@ -73,9 +73,9 @@ function Listings.Match(fullName, mapID)
 end
 
 function Listings.DungeonOf(activityID)
+    if not Index() then return nil end
     local key = activityKey[activityID]
     if key ~= nil then return key or nil end
-    if not Index() then return nil end
     local info = C_LFGList.GetActivityInfoTable(activityID)
     local name = info and info.fullName
     if type(name) ~= "string" or Secret(name) or Secret(info.mapID) then return nil end
@@ -151,7 +151,7 @@ function Listings.Read(force)
     local _, results = C_LFGList.GetFilteredSearchResults()
     local n = 0
     wipe(byId)
-    for i = 1, min(#results, MAX_ENTRIES) do
+    for i = 1, #results do
         local entry = entries[n + 1]
         if not entry then
             entry = { members = {} }
@@ -184,14 +184,10 @@ local function OnEvent(_, event, id)
         return
     end
     if stale or Secret(id) then return end
-    for i = 1, Listings.n do
-        local entry = entries[i]
-        if entry.id == id then
-            if C_ChatInfo.InChatMessagingLockdown() or not Fill(entry, id) then stale = true end
-            GF.Fire("listing", entry)
-            return
-        end
-    end
+    local entry = byId[id]
+    if not entry then return end
+    if C_ChatInfo.InChatMessagingLockdown() or not Fill(entry, id) then stale = true end
+    GF.Fire("listing", entry)
 end
 
 local function Sync()

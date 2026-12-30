@@ -19,6 +19,8 @@ Shared/
                      client loads it (Shared.ItemFacts), from Tools/build/journal.py: the Journal's loot,
                      the BiS List's levels and the Gear Score's best read it
     FactionItems.lua the same for the factions' rewards, added to it, from Tools/build/factions.py
+    ClassLocks.lua   the classes each class-locked item is for, a bit a class (Shared.ClassLocks), from
+                     Tools/build/class_locks.py: the BiS List and the Journal's My Class Only read it
     SameMaps.lua     the maps the game has under two IDs, each to the one whose data it reads
                      (Shared.SameMaps), from Tools/build/same_maps.py
     Replaced.lua     the classic items Forever replaced with its own, classic ID -> Forever's
@@ -29,19 +31,37 @@ Shared/
                    without its short forms, deflated and printable (Encode.String): Action Bars' Export
                    to Website
   Game/Items.lua   item helpers: an ID from a link or URL, its name and quality color, In Bag and In Bank,
+                   what is worn (Items.WornLink, Items.WornID: another character's while the BiS List plans
+                   for one, Items.PlanFor),
                    your loot lines, waiting on item data, the items the server would not send, the
                    Cozy Sleeping Bag's item ID (Items.SLEEPING_BAG), and the library-book ids
                    (ns.LibraryBookItems, ns.IsLibraryBook) Discovery fills when it loads
   Game/Gear.lua    gear helpers on Shared.Items: gear slots, what fits where, what you wear, weapons in
                    short ("1h Sword"), what a class can use (ns.ClassCanUse)
-  Game/Bags.lua    the item buttons in your bags, the game's, EllesmereUI's and Baganator's, for
-                   the marks painted on them (Bag Marks, Junk Marker)
+  Game/Bags.lua    the item buttons in your bags, the game's, NF Bags' (Bags.AddOwn), EllesmereUI's,
+                   Baganator's and Bagnon's, for the marks painted on them (Bag Marks, Junk Marker), and
+                   which other bag addon is loaded (Bags.OtherAddon), the one the Bags module steps aside for.
+                   Reads account locks for NF actions even with Bags unloaded (ns.ItemLocked, ns.LockedJunk).
+  Game/Inventory.lua what each character holds in its bags, bank and mail, wears and has at auction as last seen, by GUID, kept only while
+                   a reader asks for it (Shared.Inventory.Want): Alt Item Counts, the Loot Feed's bank count,
+                   Bag Worth's bank and Professions' Gather; it moved them off `alts` and `marketBank`, which it
+                   copies in once and leaves in place
+  Game/Search.lua   the item search language (Shared.Search.Matcher): words (name, type, slot, section and
+                   set names), one of them only (name:, type:, slot:, set:, tip:, or name= and the like for the
+                   whole of it), quality>=rare, flags such as boe, junk or locked, ilvl>40, ilvl:20-40,
+                   price>1g50s, "quotes", & | ! and brackets, parsed once into a test of an item's facts; the
+                   Bags windows and their own sections use it. Search.Parse gives the parts and what it couldn't
+                   read, and Search.Write turns parts back into text. Search.Derive gives a flag that is worked
+                   out only when a search asks (newlook). A typed | reads back from the game's edit box as ||,
+                   so || means | too
   Game/Consumables.lua your best food and drink in your bags (ns.BestFoodAndDrink), the healthstones,
                    healing and mana potions, best first (ns.HEALTHSTONES, ns.HEALING_POTIONS,
                    ns.MANA_POTIONS), the food spells and Well Fed buffs (ns.FOOD_SPELLS, ns.WELL_FED),
                    whether you use mana (ns.UsesMana), whether an item is a drink (ns.IsDrink) and whether
                    you are drinking (ns.IsDrinking: Gear & Trinkets' Wear While Drinking): QoL's
                    Food & Drink Bar, the Macros' Smart Macros, Aura Buffs' reminders and the Consumable Bar
+  Game/MacroRanks.lua the rank a macro casts each spell at, from its cast lines (Shared.MacroRanks): the
+                   Trainer Popup's and the Bar Check's lower ranks in macros
   Game/ActionKeys.lua the keys on action buttons: the game's bars, LibActionButton bars and EllesmereUI's
                    (Shared.ActionKeys): the Consumable Bar's and the Food & Drink Bar's Show Keybinds
   Game/Roster.lua  our part of a player's tooltip in the Guild & Communities and Friends lists (Badges, Gear Score)
@@ -50,14 +70,20 @@ Shared/
   Game/Layers.lua  the layer or instance copy an NPC is on, from its GUID (Shared.LayerOf): the Dungeon
                    Journal's run reset
   Game/Towns.lua   town service NPCs by world map (ns.TownNPCs) and the capitals (ns.TownCapitals), by hand:
-                   QoL's town pins, the Training Planner's trainers and Professions' rank alerts read it
+                   QoL's town pins, the Training Planner's trainers and Professions' rank alerts read it;
+                   an NPC's name and title in the player's language (ns.TownName, ns.TownTitle)
   Game/Played.lua  the character's /played time, asked for once with the chat print muted (XP Bar, XP per Hour)
   Game/AuctionHouse.lua whether Blizzard's auction house window is open and on screen (ns.AuctionHouseShown),
                    and a call when it is moved away or back (ns.OnAuctionHouseMoved): The Market's dock,
                    Professions' side panels and QoL's Scan on Opening
+  Game/Sounds.lua  the alert sounds a Sound row offers, the game's own first, by hand, and playing one with a
+                   fallback (Shared.Sounds): Discovery's Rare Alerts and the Dungeon Journal's Rare Alert
+  Game/Tracking.lua whether a gathering or class tracking spell is on; Forever allows one at a time, with Find
+                   Treasure alongside (Shared.Tracking.On): Class Tracking and the Professions Tracking Reminder
   UI/Parts.lua     the small parts: icons in text (Parts.Inline), smooth textures, hover cards (Parts.Tip,
                    Parts.TipLines), the chevron, links (Parts.FlipLink puts the chevron first, pointing
-                   back: the Action Bars window's back link), icon buttons, the logo button (Parts.LogoButton:
+                   back: the Action Bars window's back link), the mouse's Back button on a return link
+                   (Parts.MouseBack), icon buttons, the logo button (Parts.LogoButton:
                    the Town Pins button on the world map, the Talent Overlay's on the talent window), the flat hover
                    and pressed look on a bar button (Parts.Press: the item bars, Blessings, Gear Set and
                    Trinket bars, Group Buttons), a short label in a pill of its color
@@ -74,7 +100,8 @@ Shared/
                    crop (Parts.ClassCrop)
   UI/Text.lua      text made once and kept: counts ("3/10"), money with its coins (Parts.Coins; compact,
                    its largest coin only), plain where-lines, numbers lined up to the pixel (Parts.Cells),
-                   and a row of labels packed or spread evenly (Parts.LabelRow)
+                   a row of labels packed or spread evenly (Parts.LabelRow), and a color made readable at
+                   a contrast ratio against a backdrop (Parts.Contrast, Parts.Readable)
   UI/Money.lua     a price typed in gold, silver and copper, each box beside its coin (Parts.MoneyBox):
                    The Market's post line
   UI/Hud.lua       the HUD look: a HUD line's shadow, font, size and outline (Parts.HudText, Parts.HudFont, Parts.HudFlags),
@@ -97,15 +124,17 @@ Shared/
                    primary button (Parts.CodeModal): Action Bars' Import Website Code and Export to Website
   UI/Panels.lua    a window's backdrop and its cards (Parts.Backdrop), the panel a view sits in, and the
                    side panel that opens beside a window
-  UI/Window.lua    a window: the frame, its size grip, the title bar with its logo and icons, the link
-                   back to the window it was opened from, and the footer
+  UI/Window.lua    HeaderScene and PaintScene for module artwork, and a window: the frame, its size grip, the title bar with its logo and icons, the link
+                   back to the window it was opened from, and the footer, its note kept clear of the
+                   size grip and its text restyled by a module (Parts.FooterText)
   UI/Forever.lua   the Forever skin's parts, each on the game's own art with a drawn fallback: the window
                    frame with its title bar, portrait and red close (Parts.ForeverFrame), insets, buttons,
                    fields, the search box, tabs, check boxes, dropdowns, sliders, swatches, the
                    help tip, list bars, headings, scroll chevrons, a card on the game's card art
-                   (Parts.ForeverCard), a window's Journeys art (Parts.ForeverWindowArt), and the
-                   options window's header band and metal rails (Parts.ForeverPanes)
-  UI/Tabs.lua      a switch of parts side by side (Parts.Tabs), and a search box (Parts.SearchBox)
+                   (Parts.ForeverCard), a window's Journeys art (Parts.ForeverWindowArt) and its
+                   soft light (Parts.ForeverLight), and the options window's header band and metal
+                   rails (Parts.ForeverPanes)
+  UI/Tabs.lua      a switch of parts side by side (Parts.Tabs; `bar.equal` gives each the same width), and a search box (Parts.SearchBox)
   UI/SettingsCard.lua a module's card at the top of its settings page: the logo, a line or two, and the
                    button that opens its window
   UI/Tracker.lua   a tracker's small window (Parts.TrackerPanel), and a list row's bands
@@ -127,7 +156,7 @@ Shared/
                    frame under the cursor, and the editor beside the bar
   View/View.lua    the row engine: pooled rows, cards, the card grid, one redraw per burst
   View/Kinds.lua   the rows every page has: section title (shorter with view.tightTitles; a link at its right,
-                   and an optional second beside it), note, card, and
+                   and up to two more beside it), note, card, and
                    an item in a list you keep (icon, name in its quality color, a line under it, a tag, a
                    value, an X)
   Settings/
@@ -158,6 +187,9 @@ Each file uses only the ones above it in `Shared.xml`. Every part sits on `ns.Sh
   `ns.Shared.Settings.Page("QoL/General", S):Card({ id, name, help, switch, summary, order,
   studio, rows = { ... } })`, rows like `{ key = "iconSize", label = "Icon Size", slider = { 12,
   32, 1 } }` and `Settings.Group("Clock")` between them (see `Settings/Settings.lua`).
+  `Page:Info({ id, name, lines })` is a card of text lines; `lines` may be a function, called each time the
+  open card is drawn (Battleground History's matches). A line's `colour` paints its text (a warning in
+  `Style.RED_RGB`).
   `Settings.Group(title, true)` folds the rows up to the next group under a chevron, shut until
   clicked, for this session; a search hit or a jump to one of its rows opens it (AuraBuffs' raid and
   personal buffs). A
@@ -200,8 +232,12 @@ Each file uses only the ones above it in `Shared.xml`. Every part sits on `ns.Sh
   Nothing runs per frame except while dragging. The Campfire's Simple bar preview uses it.
 - **A window:** `Parts.Window`, `Parts.TitleBar`, `Parts.BarButton`,
   `Parts.Logo` (the title bar's logo alone, opening a settings page), `Parts.FooterBrand`, `Parts.Resizable(window, sizeKey, minW, minH, onSized, onReleased)` (a corner
-  grip; the size is kept; `onSized` and `onReleased`, run as the grip is let go, are optional). See
-  `NaowhForever_BiS/BiS/UI/Window.lua` for a short one.
+  grip; the size is kept; `onSized` and `onReleased`, run as the grip is let go, are optional), `Parts.KeysLayer(window, passEscape)`
+  (a window that will hold a secure button: called right after `Parts.Window`; while the optional `passEscape()` is true Esc goes to the game). See
+  `NaowhForever_BiS/BiS/UI/Window.lua` for a short one. On the Naowh skin a window's edge is
+  `Parts.WindowEdge(window, fill)` (`window.edge`): a grey line, a dark shadow outside it, and corners
+  rounded at EllesmereUI's window Corner Radius (square without its Blizzard Skin), read again each
+  time the window shows or the UI scale changes. A texture other than the fill that reaches a corner needs `window.edge:Round(texture)`.
 - **A tracker:** `Parts.TrackerPanel(title, opts)` builds a tracker's window once, on first
   use: the window look, the title (click and drag), a scrolling body, a cog, its place kept.
   Every option is optional:
@@ -260,13 +296,28 @@ Each file uses only the ones above it in `Shared.xml`. Every part sits on `ns.Sh
   can be any list, flat or not. `layer:Set(mapID, spots, count)` shows a map's spots (nil to clear),
   `layer:Repaint()` paints every pin again. It moves the pins only while you move or the minimap turns,
   and looks only at the spots within twice the minimap's view, gathered again every `REFRESH_YARDS`.
-- **World map pins and OpenMap:** a pin provider loops `OpenMap.Maps(map)` where it read
-  `map:GetMapID()` (a list kept for that map: read it, never change it), places each spot of map
+  An optional `gameMarks(spots, i)` says the game draws its own minimap mark for spot `i` (a quest giver,
+  a hand-in): such a spot has no pin while it is within `GAME_MARK_YARDS` (90) of you, so it is not
+  marked twice, and gets one back further out, where the game's mark is gone.
+  An optional `edge` = `{ max, new, paint, turn, skip }` puts arrows on the minimap's edge to the `max`
+  nearest spots out of view, up to twice its view away. `new` and `paint` are as for pins,
+  `turn(arrow, angle)` rotates the arrow (0 points right, counterclockwise) and `skip(spots, i)` leaves a
+  spot without one. `Set`'s fourth argument is a spot that gets an arrow at any distance, besides the `max`.
+- **World map pins and OpenMap:** providers register with `OpenMap.AddPinProvider` and loop
+  `OpenMap.PinMaps(provider, entering)` in their refresh method. Treat the returned list as read-only.
+  Place each spot of map
   `mapID` at `OpenMap.Spot(map, mapID, x, y)` (0 to 1) and
   leaves it off when that is nil, and gives its pins their own map for a waypoint or a tooltip, not the
   map's. A provider that turns other maps' spots onto the map itself uses `OpenMap.Spot` for them while
   `OpenMap.On()`, and a hover label asks `OpenMap.MapAtCursor()`. Without OpenMap, `Maps` is the map
-  alone and `Spot` the spot as it was.
+  alone and `Spot` the spot as it was. With **Optimize for OpenMap** off, the existing nearby-zone
+  behavior also stays in place. The option starts off and affects the world map only.
+  With the option on, providers retain pins in zones that stay visible. Selection uses OpenMap's
+  zoom because Blizzard's canvas can still have the previous scale. The pan callback checks the
+  view if OpenMap misses an update. A map switch or first opening waits for the view to settle.
+  Providers call `OpenMap.ForgetPins` when clearing their pins. Deferred offscreen placements are
+  canceled when their zone leaves, the provider redraws, or the map closes. Objective pins retain
+  their spot data, so each batch builds its own list. The opt-in is saved as `townOpenMapPins`.
 - **A price to type:** `Parts.MoneyBox(parent, onChange)` makes three number boxes, gold, silver and
   copper, each with its coin; Tab and Shift-Tab move between them. `money:SetAmount(copper)` fills them,
   `money:GetAmount()` reads them back in copper (silver and copper over 99 count as 99),
@@ -347,6 +398,17 @@ Colors and sizes come from `ns.THEME` and `Style.lua`, never written as numbers 
 
 ## Why
 
+- `PLACE_DOT`, the separator between short facts, is a hyphen: the Russian client's `FRIZQT___CYR.TTF` has no
+  middle dot and draws a box, in the addon's Classic font and in every game tooltip.
+- A Naowh-skin window's edge (`Parts.WindowEdge`) matches EllesmereUI's window skins: a #333333 line, a dark
+  line outside it, and EllesmereUI's `blizzWinCornerRadius` while EllesmereUIBlizzardSkin is loaded (it keeps
+  the setting saved while disabled, and its windows are square then). The corners are nine-sliced masks,
+  `Core/Media/Corners/round_N.tga` and `round_hole_N.tga`, (2N + 1) texels sliced at N. The line is a fill cut
+  by the window's mask and a hole one pixel in, so a see-through backdrop never shows grey behind it.
+  Radius 0 is a 3x3 mask sliced at 1 (`SLICE_MIN`): a 1x1 mask fades its clamp color across the whole window.
+  The masks request blocking loads: a mask still loading its art leaves a texture drawn before it blank or
+  square until something redraws it. The edge refits with `ns.FitPixels`, as the window shows and as the UI
+  scale changes.
 - An addon that shows its own auction window can keep Blizzard's open behind it: TradeSkillMaster's TSM tab sets
   `AuctionHouseFrame` to scale 0.001 and moves it off screen, leaving it shown, and its Switch to Default UI sets
   scale 1 back. `ns.AuctionHouseShown` is false below `AWAY_SCALE` (0.01), far under any scale the game fits a
@@ -357,6 +419,7 @@ Colors and sizes come from `ns.THEME` and `Style.lua`, never written as numbers 
   (EventToastManagerFrame), so a toast waits for that to close, and for any other toast shown, then takes its
   place. A toast turned off while it waits is skipped and the next one in line shows. Training's Level-Up Toast keeps its own window and is not one of these.
 - `ConsumableLevelAllowed` checks the fifth `C_Item.GetItemInfo` return (minimum level), not item level. Unknown or secret requirements are skipped until item data is available. Food and drink keep their existing ranking among eligible items.
+- Blessed Sunfruit and Blessed Sunfruit Juice have their own use spells. Both give a stat buff, so the food and drink buttons rank them like other buff food and drink. The Consumable Bar also uses `SUNFRUIT_KIND` to file the juice under Food & Drink, since Forever lists it under Other.
 - Forever's cooked food, fish included, casts Nutritious Food, and its teas and smoothies Nutritious Drink: a spell that starts a Food or Drink and adds Well Fed. `BestFoodAndDrink` and `ns.IsDrink` match those names as well as Food and Drink, read from one spell of each (`NUTRITIOUS_FOOD` is Brilliant Smallfish's, `NUTRITIOUS_DRINK` Peace Tea's), so a new cooked item counts without a list. They rank a quarter level under food and drink of their own required level (`NUTRITIOUS_PENALTY`): over a lower level, never over the same one. Plain food of the same level is still eaten first, as before they counted, and buff food is kept.
 - `ns.FOOD_SPELLS` is every food use spell that adds a Well Fed, and `ns.WELL_FED` those Well Fed auras, from
   the Item, ItemEffect and SpellEffect tables (wago.tools build 1.60.1.70862). The teas and smoothies are drinks
@@ -407,8 +470,8 @@ What a comment in the code used to say, in short. The house rules behind it are 
 - Naowh's house style is a 1px black edge round cards, badges, chips, icons, buttons and
   panels; the accent (Naowh blue) marks what is picked.
 - Your BiS is legendary orange so it stands apart from blue item names, your second pick
-  silver and your third copper (`THIRD_RGB`, a0522d): the usual bronze, cd7f32, is too close to the BiS
-  orange on a tooltip-sized star. Picks past the third show their number. New looks are cyan, clear
+  silver and your third blue (`THIRD_RGB`, 4d9dff): bronze and copper read as the BiS orange on a small
+  star, most of all in a faded row. Picks past the third show their number. New looks are cyan, clear
   of the BiS orange for color-blind eyes too.
 - `PICKED_RGB` (a boss picked on a dungeon map) is the game's quest gold until the player picks
   an Accent of their own. `GUIDE_RGB` (the HUD Editor's guides) is amber so it never reads as
@@ -455,6 +518,8 @@ What a comment in the code used to say, in short. The house rules behind it are 
   level, required level, quality }`, class 2 a weapon, subclass 0 no armor type, 6 a shield.
 - Rogues use one-hand axes on Forever, unlike classic: the game's SkillRaceClassInfo gives Axes
   (skill 44) to warriors and rogues (build 1.60.1.71091), and the weapon masters teach them One-Handed Axes.
+- `Shared.ClassLocks` starts empty in `Shared.lua`: the game finds a new file only when it starts, so after an
+  update and a `/reload` the Journal and the BiS List run without the locks instead of failing.
 - `Items.SlotsFor` returns shared tables: read them, never change them.
 - `Items.SlotName` names a slot in the player's language. The cloak slot's catalog key is
   "Back (slot)", because "Back" alone is also the Back button; `enUS.lua` gives it its English
@@ -463,11 +528,16 @@ What a comment in the code used to say, in short. The house rules behind it are 
 ### Bags, tooltips, maps and /played
 
 - Bag marks hook each bag frame's `UpdateItems` with `hooksecurefunc`, never `SetScript`, and
-  only once a module first asks. The game updates a bag several times in one frame while you loot,
+  only once a module first asks. NF Bags' windows join the same list (`Bags.AddOwn`, an object with
+  `IsShown` and `EnumerateValidItems` like the game's frames) and call `Bags.OwnUpdated` after they draw,
+  so Bag Marks, the Junk Marker and Bag Worth paint its buttons with no code of their own. The game updates a bag several times in one frame while you loot,
   and each update repainted every slot once per module, so the paint waits for the next frame and runs
   once for however many updates came in that frame. EllesmereUI's bags are painted through the
   `RegisterItemOverlayIcon` hook it offers other addons. `Bags.Baganator` hands back Baganator's
-  public `Baganator.API` when it is loaded; a module registers its own corner widget there.
+  public `Baganator.API` when it is loaded. Each module checks for its widget, junk and refresh
+  functions separately so a partial API can still supply the available features.
+  `Bags.Bagnon` hands back the `Bagnon` addon table when it is loaded; a module hooks its
+  `Item.UpdateSecondary`, the method Bagnon keeps for plugins, with `hooksecurefunc`.
 - The guild list's tooltip is GameTooltip, so our lines go on it. The Friends list's tooltip has
   fixed lines, so ours is a tooltip of our own `TIP_GAP` under it, which hides itself as soon as
   the Friends tooltip stops showing that row. List rows are hooked with `HookScript`, after the
@@ -475,12 +545,14 @@ What a comment in the code used to say, in short. The house rules behind it are 
 - Under Forever's Gamepad interface style (`ns.GamepadStandDown()`) the game's bags and the Friends
   and Guild lists are left alone: `Bags.OnGameUpdate` hooks no bag frame and `Roster.AddTooltip`
   hooks no list, so Bag Marks, Junk Marker, the badges and Gear Score add nothing there.
-  EllesmereUI's and Baganator's bags still get their marks. That style navigates these windows
+  EllesmereUI's, Baganator's and Bagnon's bags still get their marks. That style navigates these windows
   from secure code, which our hooks and tooltip lines would taint.
 - `Places.ShowMap` opens the world map only out of combat, where addon code may open it. While
   `ns.GamepadOwnsPanels()` it says so in chat instead: `C_Map.OpenWorldMap` runs the game's
   `ShowUIPanel` from our click, and the gamepad builds its bindings inside that, which is how the
   Map Window tainted them. Every "show on the map" in the addon goes through it.
+- A menu row that is an option of the row above it calls `SetNested()`, which indents it and draws it slightly
+  smaller.
 - Every menu, including the Group Finder's Dungeon and Sort menus, goes through `Menus.lua`.
   The game's menu runs our callback securely, but the menu and its entries are
   ours, so its close runs tainted. Under the Gamepad interface style that close changes the
@@ -491,14 +563,15 @@ What a comment in the code used to say, in short. The house rules behind it are 
   game hooks `CreateFrame` to rebuild the open panel's gamepad buttons) and parented to the owner's
   window. Escape closes it, as it does our windows. It keeps the game's responses (a checkbox stays
   open, a radio or button closes), opens a submenu in place with a Back row, and splits a long list
-  into columns rather than scrolling. For the same reason nothing of ours is added to the game's
+  into columns rather than scrolling. A row marked `SetFlyout()` opens its submenu beside the list
+  while the mouse is on it instead; a gamepad can't point, so there it opens in place. For the same reason nothing of ours is added to the game's
   unit menus with `Menu.ModifyMenu`; Group Inspect's entry there was removed.
 - The list stops at `MAX_COLUMNS` (3) and pages past that with a More row that wraps round: with a
   few media packs installed the font, texture and sound dropdowns outgrow the screen, and clamping
   cannot bring back columns past its edge. A paged list opens on the page with the picked radio.
 - Under that style our windows take the gamepad's buttons themselves (`GamepadNav.lua`). The game's
-  own gamepad navigation is the code our taint blocks, so we never call into it, set no binding and
-  no override binding: while one of our windows is the newest open, a frame of ours reads the
+  own gamepad navigation is the code our taint blocks, so we never call into it and set no binding,
+  with one exception below: while one of our windows is the newest open, a frame of ours reads the
   buttons first (`OnGamePadButtonDown`), keeps the D-pad, A, B, X, LB and RB, and lets every other
   button through (`SetPropagateKeyboardInput`). The window is told it showed or hid by a child of
   ours, so its own OnShow and OnHide stay its own. A fight hands the gamepad back on its first event,
@@ -509,23 +582,49 @@ What a comment in the code used to say, in short. The house rules behind it are 
   from the settings sidebar into its page, and picks a slider for left and right (`padStep`) until A
   or B, so the D-pad never changes a value by passing over it. B goes back: out of a slider, a
   submenu, a page to the sidebar, then closes. X flips a switch (`padToggle`: its own, or the one a
-  card's header carries). `padSkip` keeps a widget out (a menu's titles, the header's switch). The
-  legend is the same everywhere: every button the window reads.
+  card's header carries). Y opens the focused widget's menu (`padMenu`). LB and RB page a window that sets
+  `padPage(dir)` (the bags step through their bags, the guild bank through its tabs) instead of its tabs.
+  LT and RT switch between our open windows in the order they opened (the bank and the bags) and, after them,
+  one of the game's own windows that shows (`GamepadMode.FrameControlsManager.shownFrames`, only read; a frame
+  open but faded, like the game's bank behind ours, does not count). Handed to the game, every button goes to
+  its window until LT or RT takes it back, or that window closes. With nothing to switch to the triggers go on
+  to the game, where they may be bound to actions. While ours has the buttons the game's own gamepad arrow
+  (`SmartNavigation.Pointer`) and the held item it draws beside that arrow (`GamepadItemPickupCursor`) are faded
+  with `SetAlpha`, as they otherwise sit on that faded frame, and shown again when the buttons go back to the game
+  or to one of its prompts. An item picked up is drawn on our focus instead (`CURSOR_CHANGED`).
+  `padSkip` keeps a widget out (a menu's titles, the header's switch). The legend is the same everywhere: every
+  button the window reads, unless the focused widget brings its own (`padHints`).
+- A widget whose click must be a real one marks itself `padSecure` (button to mouse button, such as
+  A to LeftButton) and has a global name. An item button is one: our pressing it from Lua runs the
+  game's item click code tainted, and under the Gamepad interface style that code is blocked. While
+  such a widget has the focus, out of a fight, A and X are override-bound to click it
+  (`SetOverrideBindingClick`) and let through to that binding, which is a real press; the binding
+  moves with the focus and is cleared when the focus leaves, the window closes, or a fight starts
+  (on its first event, before the lockdown). A game window's footer binds the same buttons whenever it
+  refreshes (the vendor's Buy, when an item is picked up), and the newest binding wins, so ours is set again
+  after each change to the game's binding stack (`hooksecurefunc` on its `AddBindingSet` and `RemoveSet`) and
+  as A or X goes through.
   Menu rows are filled before the list is shown, so its first focus uses the current selection,
   not the previous menu's reused row.
 - `ns.PadWindow(frame, spec)` takes, all optional: `header` (the title bar's height, kept out of
   the first focus), `initial(targets)` (the first focus), `back()` (B), `nav` (a side panel the focus
   starts in) with `navFocus()` (its button for the page shown), and `content` (where the first focus
-  is looked for out of the side panel). A widget the mouse cannot use (`EnableMouse(false)`, as a held
-  or dimmed control is) or a protected one (Disenchant All) is no target: `Click()` from our code would
-  change what the mouse cannot, or run a secure action tainted.
+  is looked for out of the side panel), and `legendAt()` (the frame the legend hangs under; a menu's is the
+  window it opened from, so the legend doesn't jump over that window's items). A widget the mouse cannot use
+  (`EnableMouse(false)`, as a held or dimmed control is) or a protected one (Disenchant All) is no target:
+  `Click()` from our code would change what the mouse cannot, or run a secure action tainted.
 - A Reload UI button is `padSkip`: it reloads through a secure cover the cursor clicks, and our
   own click on it can only say it is blocked.
 - The game's own prompts (popups, ready checks, invites) bind the gamepad's buttons through its
-  binding stack (`GamepadSharedUtility.InputBindingManager`, only read). A window notes the sets on
-  that stack when it opens, and while a newer one is on top (not `treatBindsAsCore`) the buttons go
-  through to the game: the newest of ours and the game's has them, so a popup over our window takes
-  A and B, while the bags opened before it do not.
+  binding stack (`GamepadSharedUtility.InputBindingManager`, only read). Only the sets of those prompts count
+  (`PROMPTS`, by name, without the number the game adds to each set's name): the game also pushes sets to
+  navigate its own frames, and each window's button footer makes its set again, with a new number, as it
+  refreshes, so a set merely new on the stack says nothing (taken as prompts, they handed the D-pad to the faded
+  bank behind our bank window, and kept LT and RT from coming back from a vendor). A window notes the sets on
+  that stack when it opens, and while a prompt newer than that is on it the buttons go through to the game, so a
+  popup over our window takes A and B, while the bags opened before it do not.
+- A window that sets `padPassBack()` lets B through to the game as well while it says so, after closing: the bags
+  do while the game's faded bag still counts as open, so one B closes both, as Escape does.
 - Naowh's modals (`ns.MakeModal`) register their panel, B closing them as Escape does. Their first
   focus is the No or Cancel button, so A twice never confirms a reset.
 - A right-click menu opens under the gamepad's focus only while an A press is being handled
@@ -571,6 +670,12 @@ What a comment in the code used to say, in short. The house rules behind it are 
 - OpenMap leaves the map to the game when the Gamepad UI is on at login, so the pins are as without it
   there. With its own test option to keep its map under the Gamepad UI, the game hides every pin past
   the map underneath's edge (`SetPinPosition`), so only that map's pins show.
+
+- The alert sounds offered (`Game/Sounds.lua`) are the game's: SOUNDKIT names (left out where the
+  client lacks one), kit IDs for the flag sounds SOUNDKIT has no name for, and the sound file IDs rare
+  scanners use, the Gruntling Horn first, then the addon's and SharedMedia's. The addon's spoken lines
+  and the error collector's sound are left out. `Sounds.Play` plays its caller's fallback for a key no
+  longer offered (a SharedMedia sound whose addon is gone).
 
 ### Parts
 
@@ -669,7 +774,24 @@ What a comment in the code used to say, in short. The house rules behind it are 
 - A window is made hidden: a frame is made shown, and `Show()` on a shown frame runs no OnShow;
   hidden, the first open runs it too, and takes the link back to the window it was opened from.
 - A window takes the keyboard only out of combat, where that is allowed, and passes on every key
-  but Esc.
+  but Esc. Setting `OnKeyDown` already turns a frame's keyboard on, and a frame keeps every key until
+  `SetPropagateKeyboardInput`, which the game refuses in combat: bags first opened in a fight took all
+  movement and keybinds through 3.4.0. So a window passes its keys on from the moment it is made, and a
+  window, menu, dialog or options window shown in combat before it could do that gives the keyboard up
+  until the fight ends.
+- `Parts.MouseBack(link)` makes the mouse's Back button (side button 4) press a return link, as in a
+  web browser. It presses the newest made link showing in the window under the mouse, so a page's own
+  link goes before the window's: All Bosses, then All Raids, then Back to Settings. A button that is a
+  way back only at times, or a pooled row's link, passes `when(link)`. It hears `GLOBAL_MOUSE_DOWN` and
+  `GLOBAL_MOUSE_UP`, since a row under the mouse keeps the click from the window, and only while such a
+  link is on screen. Both have to land on the same window: a key on that button opens a window on the
+  press, and the release would send it straight back. An `OnMouseUp` that takes any button leaves
+  `Parts.BACK_BUTTON` alone, or one press would open a row, or drop the item on the cursor, and go back.
+- A window that holds a secure button is protected, and the game refuses `EnableKeyboard` from addon
+  code on a protected frame, so the window keeps every key: no keybind, chat or movement while it is
+  open. `Parts.KeysLayer` moves the keyboard onto a plain child, which stays unprotected, and turns the
+  window's own off, so it is called before the secure button is made. The Disenchant window kept the
+  keys this way until 1.1.18, and a druid's Crafting Queue from 1.2.12.
 - A window's size grip keeps its size account-wide under its `sizeKey`, as the options window's
   is; its place is kept account-wide under `positionKey`.
 - The title bar's subtitle is one line, cut short `BAR_GAP` before the close button: the header
@@ -724,6 +846,9 @@ What a comment in the code used to say, in short. The house rules behind it are 
   Its seventh, `asButtons`, is for a choice of value rather than of page (The Market's durations):
   Naowh draws it as the same segments, the Forever skin as red buttons.
 - Tab labels shorten only when their strip has no room, and show the full label on hover.
+- A strip with `bar.equal` set fills its row on both skins, each tab an even share of it. When the
+  widest tab needs more than an even share, each keeps its own width plus an even share of the room
+  left over, so no label is cut while the row has room for it.
   An item's optional `note` is drawn after its label and measured with it (The Market's counts), so a
   count never covers the label; the caller sets it and calls `Parts.SetTabs` again.
   Changing the tab list repaints reused buttons so a previous selection cannot stay lit.
@@ -816,10 +941,8 @@ What a comment in the code used to say, in short. The house rules behind it are 
   the tab's bottom edge, the label a little low on it (`FOREVER_TAB_TEXT_Y`). They replaced the
   panel tabs turned upside down, which needed a crop and offsets to sit on top. A preview's tabs
   (Normal, In Combat) sit on the preview's top edge, `FOREVER_TABS_IN` (Studio.lua) in from its right.
-- A preview stays in sight while its card scrolls: offsets are from the studio row's top, the stage
-  sits at `row.natural`, and once the card scrolls past the window's top it follows that top,
-  stopping where the card ends (`cardBottom`, set by the page after the card's rows). A jump to one
-  of that card's settings scrolls it below the pinned stage (`Settings.StudioCover`).
+- A preview scrolls with its card like any other row. It used to stay pinned to the window's top
+  while the card's settings scrolled by, and covered the rows passing under it (issue #400).
 - A tab is measured as its label plus its art's two end caps (`capRoom`, at least two
   `FOREVER_TAB_PAD`): measured on the label alone, a long one ("Dungeons & Raids") ran past its caps.
 - Forever tabs keep that width and sit side by side `FOREVER_TAB_GAP` apart, as the game's do, instead of
@@ -974,6 +1097,9 @@ What a comment in the code used to say, in short. The house rules behind it are 
   drawn, as a 15px frame does not fit a 2px line. The part ahead (the XP of completed quests) is
   the same gold fill, dimmed: a flat yellow strip on the textured bar read as pasted on. The
   Journey card shows one segment per step, so each step is its own small cast bar.
+- `Parts.ForeverStatusBar(bar)` puts a StatusBar that already has a `Background` texture (the game's
+  roll timer) on the same track, fill and frame. It answers the frame, made once, or nil when this
+  client lacks the art.
 - The micro menu's pieces, for the Top Bar's framed Bar Styles: `Parts.ForeverContainer` (its
   container, cut into nine with its dark middle) and `Parts.ForeverMicroButton` /
   `Parts.ShowForeverMicro` (a button's micro menu art, pressed while held, and its hover inside
@@ -1035,6 +1161,15 @@ Edit Mode template or touches `EditModeManagerFrame`: the art goes on our own fr
   `Blizzard_EditMode/Shared/EditModeTemplates.xml`, uses the same `UI-CheckBox-*` files). Snap
   lines were already one screen pixel, so they are lighter instead: `FOREVER_GUIDE_RGB` at
   `FOREVER_GUIDE_ALPHA`, not the orange.
+- The inventory store (`Game/Inventory.lua`) is one copy of every character's bags, bank, mail, worn gear and auctions, so Alt Item
+  Counts, Bag Worth and the Bags module read the same thing. It records only the places some reader has asked
+  for with `Inventory.Want`, and makes its event frame on the first ask, so with none of them on it costs nothing.
+- Records are keyed by character GUID. The old `alts` counts had only a name, so they come across as
+  `legacy:<realm>-<faction>:<name>` records, merged into the GUID record when that character logs in. The old
+  `alts` and `marketBank` keys are copied once (`version`) and left in place.
+- The bags are counted with `GetContainerItemID` and `GetStackCount`, which make no table, as they are read on
+  every bag update. The bank is read with `GetContainerItemInfo`, for its bound and no-value flags, and only
+  while it is open, a frame after a burst of changes.
 
 ## Checking
 

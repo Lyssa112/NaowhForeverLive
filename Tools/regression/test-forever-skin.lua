@@ -104,7 +104,7 @@ local function New(kind, parent)
     end })
 end
 
-local SHARED = { "Core/Core.lua", "Shared/Shared.lua", "Shared/Style.lua", "Core/Options/Widgets.lua",
+local SHARED = { "Core/Core.lua", "Core/Features.lua", "Shared/Shared.lua", "Shared/Style.lua", "Core/Options/Widgets.lua",
     "Shared/UI/Parts.lua", "Shared/UI/Menus.lua", "Shared/UI/GamepadNav.lua", "Shared/UI/Marks.lua", "Shared/UI/Text.lua", "Shared/UI/Hud.lua", "Shared/UI/Timer.lua",
     "Shared/UI/Share.lua", "Shared/UI/Panels.lua", "Shared/UI/Window.lua", "Shared/UI/Forever.lua",
     "Shared/UI/Tabs.lua", "Shared/UI/SettingsCard.lua", "Shared/View/View.lua",
@@ -124,6 +124,7 @@ local function Load(account, atlases, files, extra)
             GetAddOnEnableState = function() return 2 end },
         C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end },
         InCombatLockdown = function() return false end,
+        Enum = { UITextureSliceMode = { Stretched = 1 } },
         UnitGUID = function() return "Player-1" end,
         UnitClass = function() return "Warrior", "WARRIOR", 1 end,
         GameTooltip = New("Frame"),
@@ -157,6 +158,7 @@ local function Load(account, atlases, files, extra)
             layouts[#layouts + 1] = name
         end },
     }, { __index = _G })
+    env.UnitFactionGroup = function() return "Alliance" end
     env._G = env
     local made = {}
     local paths = {}
@@ -272,6 +274,19 @@ do
         and tabs.buttons[1].idleArt == nil and tabs.buttons[1].idleFill == nil and c.toggle.w == 40)
     check("Naowh: a strip asButtons is the same segments", not choice.asButtons and choice.buttons[1].mark
         and choice.buttons[1].redArt == nil)
+    check("Naowh: a window's backdrop sits inside its edge, square without EllesmereUI", window.edge
+        and window.backdrop.gradient.mask == window.edge.body and window.edge.body.texture == St.WINDOW_CORNER .. "0.tga")
+    _G.EllesmereUIDB = { blizzWinCornerRadius = 6 }
+    local rounded = ns.Shared.Parts.Window(400, 300, "test")
+    _G.EllesmereUIDB = { blizzWinCornerRadius = 40 }
+    local capped = ns.Shared.Parts.Window(400, 300, "test")
+    _G.EllesmereUIDB = nil
+    check("Naowh: a window rounds at EllesmereUI's Corner Radius, its shadow one wider",
+        rounded.edge.body.texture == St.WINDOW_CORNER .. "6.tga"
+        and rounded.edge.shadow.outer.texture == St.WINDOW_CORNER .. "7.tga"
+        and rounded.edge.line.hole.texture == St.WINDOW_CORNER_HOLE .. "5.tga")
+    check("Naowh: a radius past the masks rounds at the largest", capped.edge.body.texture
+        == St.WINDOW_CORNER .. St.WINDOW_RADIUS_MAX .. ".tga")
     check("Naowh: the game's art is never asked for", #atlasCalls == 0 and #layouts == 0 and window.backdrop.pattern == nil)
 end
 
@@ -344,6 +359,22 @@ do
     local whole = true
     for _, button in ipairs(panel.buttons) do whole = whole and not button.cut end
     check("Naowh: The Market's four panel tabs, with counts, fit its 380-wide panel whole", whole)
+    local even = Parts.Tabs(New("Frame"), 360, dock, function() end, true)
+    even.equal = true
+    local fits = 0
+    for _, button in ipairs(even.buttons) do
+        button.text.GetStringWidth = function(self) return measured[self.text] end
+        fits = fits + measured[button.text.text] + markRoom + 2 * ns.Shared.Style.TAB_TEXT_INSET
+    end
+    even:SetWidth(fits + 4)
+    Parts.SetTabs(even, dock)
+    whole = true
+    for _, button in ipairs(even.buttons) do whole = whole and not button.cut end
+    check("Naowh: equal tabs give a long label its own room when an even share is too narrow", whole
+        and even.buttons[3].w > even.buttons[1].w)
+    even:SetWidth(800)
+    Parts.SetTabs(even, dock)
+    check("Naowh: and share the row evenly when every label fits", even.buttons[1].w == 200 and even.buttons[3].w == 200)
     Parts.SetTabs(tabs, { items[2], items[1] })
     check("Naowh: reused buttons follow keys after reordering", not a.mark.shown and b.mark.shown and not tabs.buttons[3].shown)
     check("Naowh: a label moves back to the middle once its tab is no longer picked", TextX(a) == 0 and TextX(b) == markRoom / 2)
@@ -351,8 +382,8 @@ do
     check("Naowh: an empty list hides old buttons", not a.shown and not b.shown)
     local backdrop = Parts.Backdrop(New("Frame"))
     backdrop:Paint(0.6)
-    check("Naowh: the window surface is flat at its chosen opacity", backdrop.top.r == ns.THEME.bg.r
-        and backdrop.top.g == backdrop.bottom.g and backdrop.top.b == backdrop.bottom.b
+    check("Naowh: the surface fades from panel to background at the chosen opacity", backdrop.top.r == ns.THEME.panel.r
+        and backdrop.top.g == ns.THEME.panel.g and backdrop.bottom.b == ns.THEME.bg.b
         and backdrop.top.a == 0.6 and backdrop.bottom.a == 0.6)
 end
 
@@ -372,6 +403,88 @@ do
     check("preview: it neither drags nor closes", chrome.strip == nil and chrome.close.mouse == false)
     local window = Parts.Window(400, 300, "test")
     check("Naowh: a real window still gets no rock", window.backdrop.pattern == nil)
+    window.backdrop:Paint(0.5)
+    check("Naowh: header art follows window opacity", window.backdrop.band.alpha == 0.5)
+end
+
+do
+    local ns = Load({}, ALL, nil, WINDOW)
+    ns.Options.Compose = function() end
+    ns.OpenOptionsWindow("Crafting & Market")
+    local main = Find(frames, function(f) return rawget(f, "scene") end)
+    main.scripts.OnShow(main)
+    local logo = Holds(main, function(x) return x.texture == ns.MEDIA .. "BrandLogo.tga" end)
+    check("larger logo centered above search", logo and logo.h == 62 and logo.points[1][1] == "TOP"
+        and logo.points[1][4] == 0 and logo.points[1][5] == -5)
+    local scene = main.scene
+    local paint = ns.Shared.Parts.PaintScene
+    local env = getfenv(paint)
+    local sample = ns.Shared.Parts.HeaderScene(main, 64)
+    local prefix = ns.MEDIA .. "Scenes\\"
+    for _, key in ipairs({ "home", "market", "shield", "spark", "compass", "map", "hammer", "swords", "trophy", "person", "profiles", "search" }) do
+        for _, side in ipairs({ "Alliance", "Horde", "Neutral" }) do
+            env.UnitFactionGroup = function() return side end
+            paint(sample, key)
+            local file = (side == "Neutral" and "" or side .. "\\") .. key .. ".tga"
+            local image = io.open("Core/Media/Scenes/" .. file:gsub("\\", "/"), "rb")
+            check(side .. " scene " .. key, sample.texture == prefix .. file and image ~= nil)
+            if image then image:close() end
+        end
+    end
+    env.UnitFactionGroup = function() return "Alliance" end
+    local missing = prefix .. "Alliance\\market.tga"
+    missingFiles[missing] = true
+    paint(sample, "hammer", "The Market")
+    check("missing faction art uses the original", sample.texture == prefix .. "market.tga")
+    missingFiles[missing] = nil
+    paint(sample, "heart")
+    check("Credits uses common artwork", sample.texture == prefix .. "heart.tga")
+    check("header dims the art without changing its fade", scene.color[1] == 0.82 and scene.color[4] == 1)
+    check("forge extends through toolbar", scene.sceneKey == "hammer" and scene.h == 212)
+    ns.OpenOptionsWindow("Profiles")
+    check("profile art distinct from raid tools", main.scene == scene and scene.sceneKey == "profiles")
+    ns.OpenOptionsWindow("Home")
+    check("Home reuses the scene inside the toolbar", main.scene == scene and scene.h == 92 and scene.w == 768 and scene.sceneKey == "home")
+    for _, cat in ipairs(ns.Options.CATEGORIES) do
+        ns.OpenOptionsWindow(cat.name)
+        check(cat.name .. " uses its scene", scene.sceneKey == cat.navIcon and scene.w == 848)
+    end
+end
+
+do
+    local ns = Load({}, ALL, nil, WINDOW)
+    local parts = ns.Shared.Parts
+    for _, mod in ipairs(ns.Options.MODULES) do
+        local window = parts.Window(600, 360, "test")
+        parts.TitleBar(window, mod.name, "", mod.name)
+        local band = window.backdrop.band
+        local file = io.open("Core/Media/Scenes/" .. band.sceneKey .. ".tga", "rb")
+        check(mod.name .. " has artwork inside the window edge", file and band.mask == window.edge.body)
+        file:close()
+        check(mod.name .. " uses its navigation icon and keeps its settings destination",
+            window.logo.icon.texture == ns.MEDIA .. "Navigation\\" .. mod.navIcon .. ".tga" and window.logo.page == mod.name)
+    end
+end
+
+do
+    local ns = Load({}, ALL)
+    local dimmer, dialog = ns.MakeModal(380, 140, "testDialog")
+    local fill = Find(dialog.children, function(region) return region.gradient end)
+    local rail = Find(dialog.children, function(region) return region.h == 2 and region.color end)
+    check("a modal has a tinted top and the theme accent", fill and fill.gradient[1].r == ns.THEME.panel.r
+        and fill.gradient[2].b ~= fill.gradient[1].b and rail and rail.color[2] == ns.THEME.accent.g)
+    local count = #dialog.children
+    local again, resized = ns.MakeModal(460, 230, "testDialog")
+    check("a reused popup keeps one set of decorations", dimmer == again and dialog == resized
+        and resized.h == 230 and #dialog.children == count)
+    local popup = New("Frame")
+    ns.DialogSurface(popup, ns.THEME.bg, 0.7)
+    check("popup opacity is preserved", popup.children[1].gradient[2].a == 0.7)
+    ns.foreverSkin = true
+    local legacy = New("Frame")
+    ns.DialogSurface(legacy, ns.THEME.bg, 0.7)
+    check("Forever keeps its original fill", #legacy.children == 1 and not legacy.children[1].gradient
+        and legacy.children[1].color[4] == 0.7)
 end
 
 -- Classic+ is retired: a player who had it gets Forever's frame.
@@ -379,7 +492,7 @@ do
     local ns = Load({ skin = "classic" }, ALL)
     local window = ns.Shared.Parts.Window(400, 300, "test")
     check("Classic+: saved as Forever and read as it", ns.AccountSettings().skin == "forever" and ns.Skin() == "forever"
-        and ns.foreverSkin and window.forever ~= nil)
+        and ns.foreverSkin and window.forever ~= nil and window.edge == nil)
 end
 
 -- Forever, on a client with every atlas and file.
@@ -559,6 +672,24 @@ do
     Parts.SetTabs(cut, { { key = "a", label = "A" } })
     check("and gives a tab back its full width once the row has room", cut.buttons[1].w == cut.buttons[1].want
         and not cut.buttons[1].cut and cut.buttons[1].text.w == 0)
+    local sizes = { A = 20, B = 90, C = 30 }
+    local even = Parts.Tabs(New("Frame"), 300, three, function() end)
+    even.equal = true
+    local wants = 0
+    for _, button in ipairs(even.buttons) do
+        button.text.GetStringWidth = function(self) return sizes[self.text] end
+        wants = wants + sizes[button.text.text] + button.capRoom
+    end
+    even:SetWidth(wants + 2 * St.FOREVER_TAB_GAP + 3)
+    Parts.SetTabs(even, three)
+    local roomy = true
+    for _, button in ipairs(even.buttons) do roomy = roomy and button.w >= button.want and not button.cut end
+    check("equal tabs fill the row, a long label keeping its own room", roomy
+        and even.buttons[3].points[#even.buttons[3].points][2] + even.buttons[3].w == even.w)
+    even:SetWidth(RowW(300))
+    Parts.SetTabs(even, three)
+    check("and share it evenly when every label fits", even.buttons[1].w == 300 and even.buttons[2].w == 300
+        and even.buttons[3].w == 300)
     local choice = Parts.Tabs(New("Frame"), 300, three, function() end, nil, nil, true)
     Parts.PaintTabs(choice, "b")
     local first, chosen, last = choice.buttons[1], choice.buttons[2], choice.buttons[3]

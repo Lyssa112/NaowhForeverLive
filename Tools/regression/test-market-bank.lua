@@ -22,6 +22,11 @@ t.bags[TAB_TWO] = { World.Stack(ORE, 4), World.Stack(HEARTH, 1) }
 local changes = 0
 Bank.onChange = function() changes = changes + 1 end
 
+local function Kept()
+    local rec = t.account.inventory and t.account.inventory.chars["Player-1"]
+    return rec and rec.at.bank and rec
+end
+
 local function Events()
     return t.Listening("BANKFRAME_OPENED"), t.Listening("PLAYERBANKSLOTS_CHANGED")
 end
@@ -35,7 +40,7 @@ ns.Apply()
 visits = Events()
 Check("nor with Bag Worth on and Include Bank off, its default", S.Get("bagWorthBank") == false and not visits)
 t.Fire("BANKFRAME_OPENED")
-Check("so a visit to the bank keeps nothing", t.char.marketBank == nil and Bank.Worth() == nil)
+Check("so a visit to the bank keeps nothing", Kept() == nil and Bank.Worth() == nil)
 
 S.Set("bagWorthBank", true)
 ns.Apply()
@@ -45,11 +50,14 @@ Check("Include Bank listens for the bank opening and closing, and for nothing el
 Check("a bank never seen has no worth", Bank.Worth() == nil)
 
 t.Fire("BANKFRAME_OPENED")
-local kept = t.char.marketBank
+local kept = Kept()
+local items, bound = Bank.Items()
 Check("opening the bank keeps what it holds, an item's stacks together across its tabs",
-    kept.items[ORE] == 24 and kept.items[LINEN] == 10 and kept.items[HEARTH] == 1 and kept.at == NOW)
-Check("a bound item is kept apart, and one with no value is left out", kept.bound[RING] == 1
-    and kept.items[RING] == nil and kept.items[JUNK] == nil and kept.bound[JUNK] == nil)
+    items[ORE] == 24 and items[LINEN] == 10 and items[HEARTH] == 1 and kept.at.bank == NOW)
+Check("a bound item is kept apart, and one with no value is left out", bound[RING] == 1
+    and items[RING] == nil and items[JUNK] == nil and bound[JUNK] == nil)
+Check("the store itself keeps every item, the bound and no-value ones marked", kept.counts.bank[RING] == 1
+    and kept.bound.bank[RING] == 1 and kept.counts.bank[JUNK] == 1 and kept.novalue.bank[JUNK] == true)
 Check("and Bag Worth is told", changes == 1)
 local worth, at = Bank.Worth()
 Check("it is priced as the bags are: the auction price after the cut when it beats a vendor, a bound item at the vendor's",
@@ -61,15 +69,15 @@ t.bags[TAB][2] = World.Stack(LINEN, 4)
 t.Fire("PLAYERBANKSLOTS_CHANGED", 2)
 t.Fire("PLAYERBANKSLOTS_CHANGED", 3)
 t.Fire("BAG_UPDATE_DELAYED")
-Check("a burst of changes is read once, a frame later", #t.timers == 1 and kept.items[LINEN] == 10)
+Check("a burst of changes is read once, a frame later", #t.timers == 1 and Bank.Items()[LINEN] == 10)
 t.RunTimers()
-Check("and then kept", kept.items[LINEN] == 4 and changes == 2 and t.char.marketBank == kept)
+Check("and then kept", Bank.Items()[LINEN] == 4 and changes == 2 and Kept() == kept)
 
 t.now = NOW + 60
 t.Fire("BANKFRAME_CLOSED")
-Check("closing the bank dates what is kept and stops listening for changes", kept.at == NOW + 60
+Check("closing the bank dates what is kept and stops listening for changes", kept.at.bank == NOW + 60
     and not t.Listening("PLAYERBANKSLOTS_CHANGED")
-    and kept.items[ORE] == 24 and changes == 3)
+    and Bank.Items()[ORE] == 24 and changes == 3)
 t.Fire("BANKFRAME_CLOSED")
 Check("the game's second close changes nothing", changes == 3)
 
@@ -78,8 +86,9 @@ t.Fire("BAG_UPDATE_DELAYED")
 t.Fire("BANKFRAME_CLOSED")
 t.bags[TAB], t.bags[TAB_TWO] = nil, nil
 t.RunTimers()
+items, bound = Bank.Items()
 Check("a change still waiting when the bank closes is never read from a bank that can no longer be seen",
-    kept.items[ORE] == 24 and kept.bound[RING] == 1)
+    items[ORE] == 24 and bound[RING] == 1)
 
 Check("Sell's queue and the bags' own worth never read the bank", #t.M.Bags.Read() == 1 and t.M.Bags.Read()[1].count == 5
     and #t.M.Worth.Read() == 1 and t.M.Worth.total == 5 * 95)
@@ -90,9 +99,9 @@ many[601] = World.Stack(10001, 3)
 t.bags[TAB] = many
 t.Fire("BANKFRAME_OPENED")
 local count = 0
-for _ in pairs(kept.items) do count = count + 1 end
-Check("what is kept stops at its limit of items, and still counts more of one it holds", count == 500
-    and kept.items[10001] == 4 and kept.items[10600] == nil)
+for _ in pairs(Bank.Items()) do count = count + 1 end
+Check("every item is kept, and more of one it holds is added to it", count == 600
+    and Bank.Items()[10001] == 4 and Bank.Items()[10600] == 1)
 t.Fire("BANKFRAME_CLOSED")
 
 S.Set("bagWorthBank", false)
@@ -137,7 +146,8 @@ ns.Shared.Parts = {
     end,
     Backdrop = function() return { Paint = function() end } end,
 }
-ns.Shared.Bags = { OnGameUpdate = function() end, RepaintGame = function() end, Ellesmere = function() end,
+local painted = {}
+ns.Shared.Bags = { OnGameUpdate = function() end, RepaintGame = function(paint) painted.fn = paint end, Ellesmere = function() end,
     RefreshEllesmere = function() end }
 local makeFrame = env.CreateFrame
 env.CreateFrame = function(kind, _, parent)
@@ -165,7 +175,7 @@ local function Worth(label)
 end
 
 t.bags[TAB], t.bags[TAB_TWO] = nil, nil
-t.char.marketBank = nil
+t.account.inventory = nil
 ns.Apply()
 local card = Text("Most Valuable").parent
 local ROW_H = 22
@@ -201,5 +211,96 @@ S.Set("bagWorthBank", false)
 ns.Apply()
 Check("turned off, the bank's lines go and the card is its old height", Text("Bank") == nil
     and Text("Bags and bank") == nil and card.height == plain)
+
+-- NF Bags draws the total itself: no card on the game's faded bags, and a line and tooltip that follow the bags.
+local tip = {}
+env.GameTooltip = { Hide = function() end, SetOwner = function() tip = {} end, Show = function() end, SetText = function(_, text) tip[1] = text end,
+    AddLine = function(_, text) tip[#tip + 1] = text end,
+    AddDoubleLine = function(_, left, right) tip[#tip + 1] = left .. " = " .. right end }
+local BagWorth, told = ns.Market.BagWorth, 0
+BagWorth.OnChange(function() told = told + 1 end)
+local onCard = Text("Bags worth").text
+ns.Bags = { On = function() return true end }
+ns.Apply()
+Check("with NF Bags on, its card isn't put on the game's faded bags", not card.shown and told == 1)
+Check("NF Bags gets the same total", BagWorth.On() and BagWorth.Text() == onCard)
+BagWorth.Point({})
+local lines = table.concat(tip, "\n")
+Check("and the most valuable items, without the bank", tip[1] == "Most Valuable" and #tip == 3
+    and tip[2]:find("^1%. .*x5.* = 950c$") and not lines:find("Bank"))
+S.Set("bagWorthBank", true)
+ns.Apply()
+BagWorth.Point({})
+lines = table.concat(tip, "\n")
+Check("with Include Bank the line is both together", BagWorth.Text() == "Bags and bank worth 4780c")
+Check("and the tooltip starts with what each is worth", tip[1] == "Bag Worth" and tip[2] == "Bags = 950c"
+    and tip[3]:find("^Bank as of .* = 3830c$") and lines:find("Most Valuable\n1. ", 1, true))
+local inventory = t.account.inventory
+t.account.inventory = nil
+ns.Apply()
+BagWorth.Point({})
+Check("a bank not seen yet isn't in the total, and the tooltip says so", BagWorth.Text() == onCard
+    and tip[3] == "Bank not seen yet: open it once")
+t.account.inventory = inventory
+ns.Apply()
+
+-- After a login most of the bank isn't loaded, so it has no vendor price until the game sends it.
+local scanned = t.scan
+t.scan, t.unloaded = {}, { [ORE] = true, [LINEN] = true }
+BagWorth.Changed()
+t.RunTimers()
+Check("what isn't loaded has no price yet, and its loading is listened for", BagWorth.Text() == "Bags and bank worth 0c"
+    and t.Listening("GET_ITEM_INFO_RECEIVED"))
+t.unloaded[LINEN] = nil
+t.Fire("GET_ITEM_INFO_RECEIVED", HEARTH, true)
+Check("another item loading changes nothing", #t.timers == 0)
+t.Fire("GET_ITEM_INFO_RECEIVED", LINEN, true)
+t.RunTimers()
+Check("one that loads is counted", BagWorth.Text() == "Bags and bank worth 30c" and t.Listening("GET_ITEM_INFO_RECEIVED"))
+t.unloaded = nil
+t.Fire("GET_ITEM_INFO_RECEIVED", ORE, true)
+t.RunTimers()
+Check("and once all have, it is right and stops listening", BagWorth.Text() == "Bags and bank worth 280c"
+    and not t.Listening("GET_ITEM_INFO_RECEIVED"))
+t.scan = scanned
+BagWorth.Changed()
+t.RunTimers()
+
+-- The numbers on your most valuable items.
+local slot = Widget()
+slot.GetBagID, slot.GetID = function() return 0 end, function() return 1 end
+slot.GetFrameLevel = function() return 1 end
+env.C_Container.GetContainerItemID = function(bag, index) return t.bags[bag][index].itemID end
+local fronts
+local bag = { EnumerateValidItems = function() return ipairs({ slot }) end,
+    Fronts = function(button, where, index) return button == fronts and where == 0 and index == 1 end }
+local function Numbered()
+    painted.fn(bag)
+    for _, font in ipairs(fonts) do
+        if font.parent.parent == slot then return font.parent.shown and font.text == 1 end
+    end
+    return false
+end
+BagWorth.Leave()
+Check("in NF Bags they are hidden", not Numbered())
+BagWorth.Point({})
+Check("until you point at the line", Numbered())
+t.bags[0][2] = World.Stack(ORE, 1)
+slot.GetID = function() return 2 end
+Check("only its first stack has the number", not Numbered())
+fronts = slot
+Check("or the tile that stack is behind, with Combine Stacks on", Numbered())
+fronts, t.bags[0][2] = nil, nil
+slot.GetID = function() return 1 end
+BagWorth.Leave()
+Check("and go when you leave it", not Numbered())
+told = 0
+BagWorth.Changed()
+t.RunTimers()
+Check("a change in the bags tells NF Bags", told == 1)
+S.Set("bagWorthBank", false)
+ns.Bags = nil
+ns.Apply()
+Check("without NF Bags the card is back, and its numbers with it", card.shown and Numbered())
 
 print("market bank: " .. checks .. " checks passed")

@@ -8,6 +8,7 @@ local env = setmetatable({}, { __index = function(_, k)
     if v ~= nil then return v end
     if type(k) == "string" and k:find("^C_") then return NOTHING_NS end
 end })
+env.UnitFactionGroup = function() return "Horde" end
 env._G = env
 env.InputUtil = { IsGamepadUIEnabled = function() return false end }
 env.IsLoggedIn = function() return true end
@@ -67,9 +68,11 @@ function methods:SetParent(p) self.parent = p end
 function methods:GetParent() return self.parent end
 function methods:GetChildren() return unpack(self.children) end
 function methods:CreateTexture() return New("Texture", nil, self) end
+function methods:CreateMaskTexture() return New("MaskTexture", nil, self) end
 function methods:GetObjectType() return self.kind end
 -- One unit is one screen pixel here, so ns.Hairline and ns.PixelInset keep the layout's numbers.
 function methods:GetEffectiveScale() return 1 end
+env.Enum = { UITextureSliceMode = { Stretched = 1 } }
 env.PixelUtil = { GetPixelToUIUnitFactor = function() return 1 end,
     GetNearestPixelSize = function(v) return math.floor(v + 0.5) end }
 function methods:IsVisible() return self:IsShown() end
@@ -86,7 +89,7 @@ function methods:GetStringHeight() return self.size or 12 end
 function methods:SetTextColor(r, g, b, a) self.color = { r, g, b, a or 1 } end
 methods.SetColorTexture = methods.SetTextColor
 methods.SetVertexColor = methods.SetTextColor
-function methods:SetTexture(path) self.texture = path end
+function methods:SetTexture(path) self.texture = path; return true end
 function methods:SetAlpha(a) self.alpha = a end
 function methods:SetBlendMode(mode) self.blend = mode end
 function methods:SetRotation(r) self.rotation = r end
@@ -179,8 +182,10 @@ for _, path in ipairs(dofile("Tools/regression/toc_files.lua")("^Core/Unlock/.-%
 -- The options window is several files now: its modules and categories, the window, its Home and Settings pages,
 -- commands and launchers.
 local function LoadWindow()
-    for _, name in ipairs({ "Options/Modules", "Options/Categories", "Options/Window", "Options/HomePage",
-        "Options/SettingsPage", "Commands", "Options/Launchers" }) do
+    for _, path in ipairs(dofile("Tools/regression/toc_files.lua")("^Core/Integrations/EllesmereUI/.-%.lua$")) do Load(path) end
+    for _, name in ipairs({ "Options/Modules", "Options/Categories", "Options/Window", "Options/Planning",
+        "Options/PlanningReports", "Options/Progression", "Options/Activities", "Options/UniversalSearch", "Options/HomePage",
+        "Options/PaletteSection", "Options/SettingsPage", "Commands", "Options/Launchers" }) do
         Load("Core/" .. name .. ".lua")
     end
 end
@@ -244,6 +249,11 @@ local function Text(text)
     for _, f in ipairs(frames) do if f.text == text and f:IsShown() then return f end end
 end
 local function Button(text)
+    if text == "Home" then
+        for _, frame in ipairs(frames) do
+            if frame.text == text and frame:IsShown() and frame.parent.marker then return frame.parent end
+        end
+    end
     local label = assert(Text(text), "missing visible label: " .. text)
     local f = label.parent
     while f and not f.scripts.OnClick do f = f.parent end
@@ -263,9 +273,224 @@ local function Head(name)
         if head and head.card then return head end
     end
 end
-Check(Text("Home") and Text("Open a Window") and Text("Dungeon Journal") and Text("Open"),
+Check(Text("Home") and Text("Module windows") and Text("Dungeon Journal") and Text("Quick access"),
     "opens on Home, with a row for each module's window")
 Check(Text("CHARACTER") and Text("WORLD") and Text("COMBAT & GROUPS"), "the categories, grouped in bands")
+do
+    local row = Text("Dungeon Journal").parent
+    local home = row.parent
+    local before = home:GetHeight()
+    home.filter:SetText("JOURNAL")
+    Check(home.rows[1].mod.name == "Dungeon Journal" and not home.rows[2]:IsShown(), "filter matches the launcher")
+    Check(home:GetHeight() < before, "filter shrinks the list")
+    home.filter:SetText("qwerty123")
+    Check(home.empty:IsShown() and not home.rows[1]:IsShown(), "no match leaves no stale launcher")
+    home.filter.scripts.OnEscapePressed(home.filter)
+    Check(home:GetHeight() == before and not home.empty:IsShown(), "escape restores all launchers")
+    local oldRT, oldB, oldC = ns.RaidTools, ns.BiS, ns.Characters
+    local oldTime = env.time
+    env.time = function() return 100 end
+    local on, reads = true, 0
+    local function Enabled() return on end
+    ns.OpenRaidReady, ns.OpenUpgradePlanner, ns.OpenAltDashboard = function() end, function() end, function() end
+    ns.RaidTools = { On = Enabled, Settings = { Get = function() return false end },
+        RaidList = { On = Enabled, Entries = function() return {} end },
+        Ready = { Plan = function()
+            reads = reads + 1
+            return { packed = 3, count = 5, lines = { { buy = 4 }, { buy = 0 } } }
+        end } }
+    ns.BiS = { On = Enabled, Lists = { List = function() return {} end },
+        Upgrades = { Read = function() return { [1] = 5, [7] = 8 } end } }
+    ns.Characters = { On = Enabled, List = function() return { { cooldowns = { { ready = 50 } } }, {} } end }
+    UI:RefreshPage(true)
+    Flush()
+    Check(home.tiles[1].detail.text == "3/5 Consumes" and home.tiles[2].detail.text == "2 upgrades on your BiS list"
+        and home.tiles[3].detail.text == "Crafts ready 1    Characters 2", "three real summaries")
+    local first, third = home.tiles[1], home.tiles[3]
+    local art = first.art
+    Check(art.sceneKey == "person" and home.tiles[2].art.sceneKey == "shield" and third.art.sceneKey == "profiles",
+        "quick access uses the matching raid, gear and profile header artwork")
+    Check(art:GetWidth() < first:GetWidth() and art:GetHeight() == first:GetHeight(), "art stays inside the tile")
+    third.IsMouseOver = function() return true end
+    first.scripts.OnDragStart(first)
+    first.scripts.OnDragStop(first)
+    third.IsMouseOver = nil
+    Flush()
+    Check(home.tiles[3].mod.name == "Raid Ready" and account.homeFavorites[1] == "Upgrade Planner", "drag to reorder tiles")
+    Check(first.art == art and art.sceneKey == "shield", "reordering updates the existing artwork")
+    account.homeFavorites = { "The Market", "Dungeon Journal", "Discovery" }
+    UI:RefreshPage(true)
+    Flush()
+    local scenes = { "market", "group", "compass" }
+    for i, name in ipairs(account.homeFavorites) do
+        local tile = home.tiles[i]
+        Check(tile.art.sceneKey == scenes[i], name .. " shows matching header art")
+        local folder = scenes[i] == "group" and "" or "Horde\\"
+        Check(tile.art.texture == ns.MEDIA .. "Scenes\\" .. folder .. scenes[i] .. ".tga", name .. " uses faction or shared art")
+        Check(tile.mod.name == name and #tile.detail.text <= 42 and tile.detail.text ~= tile.mod.subtitle,
+            name .. " uses short card copy")
+    end
+    account.homeFavorites = nil
+    UI:RefreshPage(true)
+    Flush()
+    Check(home.tiles[1].fill:IsShown() and math.abs(home.tiles[1].fill:GetWidth() -
+        (home.tiles[1]:GetWidth() - 32) * 0.6) < 0.01 and not home.tiles[2].track:IsShown(), "only raid supplies show packing progress")
+    env.GetInventoryItemDurability = function() return 10, 100 end
+    account.smartHome, account.recentWindows, account.compactHome = true, true, true
+    ns.Planning.Record("Gold Dashboard")
+    ns.Planning.Record("Universal Search")
+    ns.Planning.Record("Gold Dashboard")
+    UI:RefreshPage(true)
+    Flush()
+    Check(home.suggestion.open == "OpenCommandCenter" and home.rows[1]:GetHeight() == 33, "repair suggestion and compact launchers")
+    Check(home.recent[1].mod.name == "Gold Dashboard" and #home.recent == 2, "recent launches are ordered and unique")
+    Check(not home.today, "dashboard is not built by default")
+    local oldNet, oldMoney = ns.Planning.SessionNet, ns.Shared.Parts.Coins
+    local oldBags, oldInventory = ns.Bags, ns.Shared.Inventory
+    local oldOpen, oldSession, oldCenter = ns.OpenFromOptions, ns.OpenSessionSummary, ns.OpenCommandCenter
+    local todayTarget
+    ns.OpenFromOptions = function(fn) fn() end
+    ns.OpenSessionSummary = function() todayTarget = "session" end
+    ns.OpenCommandCenter = function() todayTarget = "gear" end
+    ns.Planning.SessionNet = function() return -350 end
+    ns.Shared.Parts.Coins = function(n) return tostring(n) end
+    ns.Bags = { On = Enabled, Alts = { OpenMail = function() todayTarget = "mail" end },
+        Saved = { Split = function(n) return "item", n end } }
+    ns.Shared.Inventory = { Mine = function() return { slots = { mail = { 5, 7 } } } end }
+    account.todayHome = true
+    UI:RefreshPage(true)
+    Flush()
+    local cells = home.today.cells
+    Check(cells[1].value.text == "10%" and cells[2].value.text == "2" and cells[3].value.text == "3/5",
+        "personal gear and supplies")
+    Check(cells[4].value.text == "12" and cells[5].value.text == "1" and cells[6].value.text == "-350",
+        "mail quantities, ready crafts and signed session change")
+    local oldEnchant, oldLink = ns.BiSEnchants, env.GetInventoryItemLink
+    ns.BiSEnchants = {}
+    ns.BiS.Enchants = { Enchantable = function() return true, 0 end }
+    env.GetInventoryItemLink = function(_, slot) if slot == 16 then return "weapon" end end
+    home.refresh()
+    Flush()
+    Check(cells[1].value.text == "10%" and cells[1].warning:IsShown(), "gear cell flags an enchantable main hand")
+    ns.BiSEnchants, ns.BiS.Enchants, env.GetInventoryItemLink = oldEnchant, nil, oldLink
+    Click(cells[1])
+    Check(todayTarget == "gear", "gear opens character review")
+    Click(cells[4])
+    Check(todayTarget == "mail", "mail opens saved attachments")
+    Click(cells[6])
+    Check(todayTarget == "session", "money opens session report")
+    local combat = env.InCombatLockdown
+    env.InCombatLockdown = function() return true end
+    home.scripts.OnEvent(home, "PLAYER_REGEN_DISABLED")
+    Click(cells[1])
+    Check(todayTarget == "session" and cells[1].value.text == "After combat", "combat blocks dashboard actions")
+    env.InCombatLockdown = combat
+    local plans = reads
+    home.scripts.OnEvent(home, "PLAYER_REGEN_ENABLED")
+    Flush()
+    Check(reads == plans + 1 and cells[1].value.text == "10%", "dashboard and pins share one raid plan")
+    Check(not cells[1].warning:IsShown(), "main hand warning clears")
+    Check(cells[3].fill:IsShown() and math.abs(cells[3].fill:GetWidth() - (cells[3]:GetWidth() - 20) * 0.6) < 0.01,
+        "raid progress tracks packed lines")
+    local healthy = env.GetInventoryItemDurability
+    env.GetInventoryItemDurability = function() return 99, 100 end
+    ns.Planning.SessionNet = function() return 0 end
+    home.refresh()
+    Flush()
+    Check(cells[6].value.text == "0g", "zero session gold is neutral")
+    Check(home.suggestion.shop and home.suggestion.label.text == "2 raid supplies missing - Open Smart Shopping",
+        "shopping suggestion uses missing lines")
+    env.GetInventoryItemDurability = healthy
+    on = false
+    home.refresh()
+    Flush()
+    Check(cells[4].value.text == "Visit mailbox" and cells[3].value.text == "Unavailable"
+        and not cells[3].fill:IsShown(), "disabled modules show no stale data")
+    ns.Shared.Inventory.Mine = function() return { counts = { mail = { [25] = 11, [41] = 8 } } } end
+    home.refresh()
+    Flush()
+    Check(cells[4].value.text == "19", "shared snapshot works with Bags disabled")
+    local savedBags = ns.Bags
+    ns.Bags = nil
+    home.refresh()
+    Flush()
+    Check(cells[4].value.text == "19", "shared snapshot works without Bags")
+    ns.Bags = savedBags
+    ns.Shared.Inventory.Mine = function() return { counts = { mail = {} } } end
+    home.refresh()
+    Flush()
+    Check(cells[4].value.text == "0", "a visited empty mailbox is known")
+    on = true
+    local oldMenu, actions = ns.ContextMenu, {}
+    ns.ContextMenu = function(owner, build)
+        build(owner, {
+            CreateTitle = function() end, CreateDivider = function() end,
+            CreateButton = function(_, text, fn, data) actions[text] = function() fn(data) end end,
+            CreateCheckbox = function(_, text, _, fn, data) actions[text] = function() fn(data) end end,
+        })
+    end
+    cells[4].scripts.OnClick(cells[4], "RightButton")
+    actions["Move left"]()
+    Flush()
+    Check(cells[4].points.TOPLEFT[3] < cells[3].points.TOPLEFT[3], "reordering retains the mail cell")
+    actions["Mail snapshot"]()
+    Flush()
+    Check(not cells[4]:IsShown() and cells[5]:IsShown(), "hide one dashboard item")
+    Click(home.todayToggle)
+    Flush()
+    Check(not home.today:IsShown(), "collapse without disabling")
+    Click(home.todayToggle)
+    Flush()
+    Check(home.today:IsShown() and not cells[4]:IsShown(), "expand preserves hidden stats")
+    home.todayToggle.scripts.OnClick(home.todayToggle, "RightButton")
+    actions["Restore defaults"]()
+    Flush()
+    Check(cells[4]:IsShown() and cells[4].points.TOPLEFT[3] > cells[3].points.TOPLEFT[3], "reset restores order and visibility")
+    ns.ContextMenu = oldMenu
+    ns.OpenFromOptions, ns.OpenSessionSummary, ns.OpenCommandCenter = oldOpen, oldSession, oldCenter
+    ns.Planning.SessionNet, ns.Shared.Parts.Coins = oldNet, oldMoney
+    ns.Bags, ns.Shared.Inventory = oldBags, oldInventory
+    account.todayHome = nil
+    account.smartHome, account.recentWindows, account.compactHome = nil, nil, nil
+    account.recentLaunches = nil
+    UI:RefreshPage(true)
+    Flush()
+    Check(not home.today:IsShown() and not home.suggestion:IsShown() and not home.recent[1]:IsShown(), "disabled Home extras are hidden")
+    local start = reads
+    home.filter:SetText("smart")
+    Check(home.rows[1].mod.shop and reads == start, "filtering does not rescan gear or inventory")
+    home.filter:SetText("")
+    for _ = 1, 30 do home.scripts.OnEvent(home, "BAG_UPDATE_DELAYED") end
+    Flush()
+    Check(reads == start + 1, "bag changes share one summary refresh")
+    Check(not Text("Smart Shopping") and not Text("Gold Dashboard"), "Home hides specialist rows by default")
+    home.filter:SetText("smart")
+    Click(home.rows[1].pin)
+    Flush()
+    Check(home.tiles[1].mod.shop and home.tiles[1].detail.text == "1 item to buy" and home.rows[1].pin.pinned,
+        "a fourth favorite replaces the oldest one and counts purchases only")
+    Check(account.homeFavorites[1] == "Smart Shopping" and #account.homeFavorites == 3, "pins persist in account settings")
+    on = false
+    home.scripts.OnShow(home)
+    Check(home.tiles[1].detail.text == "Enable Raid Tools", "disabled feature directs the player to settings")
+    local navigate, destination = ns.OpenOptionsWindow
+    ns.OpenOptionsWindow = function(page) destination = page end
+    Click(home.tiles[1])
+    Check(destination == "Reminders > Reminder Options" and ns.Options.NavPage(destination) == destination,
+        "a disabled raid shortcut targets the page with the master switch")
+    ns.OpenOptionsWindow = navigate
+    home.filter:SetText("Alt Dashboard")
+    Check(not home.rows[1].pin.pinned, "the oldest pin was displaced")
+    home.filter:SetText("")
+    for _ = 1, 3 do Click(home.tiles[1].pin); Flush() end
+    Check(#account.homeFavorites == 0 and not home.tiles[1]:IsShown(), "can leave quick access empty")
+    account.homeFavorites = nil
+    ns.RaidTools, ns.BiS, ns.Characters = oldRT, oldB, oldC
+    ns.OpenRaidReady, ns.OpenUpgradePlanner, ns.OpenAltDashboard = nil, nil, nil
+    env.time = oldTime
+    UI:RefreshPage(true)
+    Flush()
+end
 do
     -- The game draws a scroll frame's rows only once it has measured them; the sidebar must measure on show.
     local navScroll
@@ -297,8 +522,8 @@ do
     Check(table.concat(listed, "|") == ":Interface|CHARACTER:Character & Gear|CHARACTER:Leveling & Training"
         .. "|CHARACTER:Action Bars & Macros|CHARACTER:Buffs & Consumables|WORLD:Quests & Exploration|WORLD:Map & Travel"
         .. "|WORLD:Crafting & Market|WORLD:Bags, Loot & Mail|COMBAT & GROUPS:Combat"
-        .. "|COMBAT & GROUPS:Dungeons & Groups|COMBAT & GROUPS:PvP",
-        "the twelve categories in their bands, Interface on its own under Home")
+        .. "|COMBAT & GROUPS:Dungeons & Groups|COMBAT & GROUPS:PvP|RAIDING:Reminders|RAIDING:Raid Tools",
+        "the fifteen categories in their bands, Interface on its own under Home")
 end
 local moduleList = Button("Map & Travel").parent
 local navTopBar = false
@@ -311,8 +536,9 @@ local mainWindow = moduleScroll.parent.parent
 local originalHeight = mainWindow:GetHeight()
 -- Tall enough for every entry, to see the scrollbar go again.
 local TALL_WINDOW = 1000
-mainWindow:SetHeight(822)
+mainWindow:SetHeight(784)
 moduleScroll.scripts.OnSizeChanged(moduleScroll)
+Check(moduleScroll:GetVerticalScrollRange() == 0, "all categories fit at 784px without scrolling")
 local lastModule
 for _, f in ipairs(frames) do
     if f.parent == moduleList and f.points and f.points.TOPLEFT and f:IsShown()
@@ -388,9 +614,12 @@ pageBar:SetValue(0)
 pageScroll:SetVerticalScroll(0)
 
 ns.OpenOptionsWindow("Interface > Top Bar"); Flush()
+Check(Text("Interface / Top Bar").parent.glyph.texture == ns.MEDIA .. "Navigation\\window.tga", "Interface header icon")
 Check(Head("Top Bar").card.uid == "QoL/Interface:topBar", "the Top Bar's card, declared on QoL Interface, is on Interface > Top Bar")
 ns.OpenOptionsWindow("Combat > Tank & Healer"); Flush()
 local S = ns.QoLSettings
+Check(Text("Combat / Tank & Healer").parent.glyph.texture == ns.MEDIA .. "Navigation\\swords.tga", "header icon follows navigation")
+Check(not Head("Co-Tank Frame").rail:IsShown(), "a folded card has no active stripe")
 Check(Head("Co-Tank Frame") and not Head("Stealth Reminder"),
     "each feature on the page is a card, and only the page's own")
 Check(not Text("Out of Stealth Color") and not Text("Max Icons"), "cards start closed: their settings do not show")
@@ -490,6 +719,7 @@ S.Set("coTankDebuffs", S.Get("coTankDebuffs")); Flush()
 Check(Setting("Width").label.alpha < 1 and Setting("Width").why.text == "Held by another setting",
     "its settings are greyed too, saying why, though its own switch is on")
 local coTankHead = Head("Co-Tank Frame")
+Check(coTankHead.rail:IsShown() and coTankHead.tint.alpha == 1, "expanded card has the active stripe and full tint")
 Check(coTankHead.summary.text == "Held by another setting" and coTankHead.switch.mouse == false and coTankHead.switch.alpha < 1,
     "a card switch held by another setting is greyed, saying why instead of Off")
 heldCard.switchWhy = nil
@@ -505,7 +735,7 @@ Click(Button("Map & Travel")); Flush()
 Check(Text("Map & Travel / Overview") and Text("Object Highlights") and not Text("Interface / Tooltips"),
     "a category opens on its Overview, with its own tabs only")
 Click(Button("Home")); Flush()
-Check(Text("Open a Window") and not Text("Overview"), "Home shows no tab row")
+Check(Text("Module windows") and not Text("Overview"), "Home shows no tab row")
 Click(Button("Combat")); Flush()
 Check(Text("Combat / Tank & Healer") ~= nil, "returning to a category remembers its page")
 local count = #frames
@@ -753,7 +983,7 @@ do
     local journalRow = Text("Dungeon Journal").parent
     local opened
     ns.ToggleJournalWindow = function() opened = true end
-    Click(journalRow._control); Flush()
+    Click(journalRow); Flush()
     Check(opened and not root:IsShown(), "Home opens a module's window from its row")
     ns.ToggleJournalWindow = nil
     ns.BuildProfileSettings = nil
@@ -851,6 +1081,7 @@ Check(Text("HUD Editor") and Text("Exit Config") and not Text("Snap Elements"), 
 Click(Button("Exit Config")); Flush()
 Check(not Text("Exit Config") and not ns.IsUnlockModeActive(), "and Exit Config closes it")
 
+ns.QoLSettings.Set("groupInspect", true) -- a module that is off has no minimap icon row
 ns.OpenOptionsWindow("Settings"); Flush()
 Check(not Text("Top Bar"), "the Top Bar is a card under Quality of Life, not a row under Settings > Modules")
 local function GroupInspectRows()
@@ -906,6 +1137,7 @@ end
 Click(Text("MODULES").parent.hit); Flush()
 Click(Text("MINIMAP ICONS").parent.hit); Flush()
 Check(GroupInspectRows() >= 2, "Group Inspect: under Settings > Modules and in Minimap Icons once opened")
+ns.QoLSettings.Set("groupInspect", false)
 local function FoldBox(title)
     local head = Text(title).parent
     for _, f in ipairs(frames) do
@@ -932,6 +1164,28 @@ ns.OpenOptionsWindow("Blessings/Settings"); Flush()
 Check(Text("Combat / Your Class") ~= nil, "existing module/tab deep links land on their category page")
 ns.OpenOptionsWindow("Combat > Tank & Healer"); Flush()
 local Settings = ns.Shared.Settings
+do
+    local reportCount, launched, original = 0, nil, ns.Planning.OpenWindow
+    ns.Planning.OpenWindow = function(mod) launched = mod.name end
+    for _, cat in ipairs(ns.Options.CATEGORIES) do
+        ns.Options.Compose(cat.overview)
+        for _, page in ipairs(cat.pages) do
+            if page.tools then
+                ns.Options.Compose(page)
+                local card = Settings.CardOf(page.key .. ":planning")
+                Check(ns.Options.NavPage(card.uid) == page.key, page.key .. " routes search jumps")
+                Check(ns.Options.PlanningCard(page) == card, page.key .. " retains its planning card")
+                for _, row in ipairs(card.rows) do
+                    row.button()
+                    Check(launched == row.label, page.key .. " opens " .. row.label)
+                    reportCount = reportCount + 1
+                end
+            end
+        end
+    end
+    ns.Planning.OpenWindow = original
+    Check(reportCount == 14, "all specialist reports are available in their categories")
+end
 local function American(text) return not (text and text:find("Colour", 1, true)) end
 for key, page in pairs(Settings.pages) do
     for _, card in ipairs(page.items) do
@@ -997,7 +1251,7 @@ missingAddOns.NaowhForever_QoL = true
 local built = #frames
 LoadWindow()
 ns.OpenOptionsWindow(); Flush()
-Check(Text("Open a Window") ~= nil, "with QoL not loaded, the window still opens on Home")
+Check(Text("Module windows") ~= nil, "with QoL not loaded, the window still opens on Home")
 ns.OpenOptionsWindow("Interface > Top Bar"); Flush()
 Check(Head("Quality of Life") and ModuleSwitch("Quality of Life")._get() == false and not Head("Top Bar"),
     "and its card stands in for the Top Bar on Interface > Top Bar")
@@ -1097,6 +1351,97 @@ do
     ns.OpenOptionsWindow("Home"); Flush()
     UI.GoToSetting(real.page, real.label, real.card); Flush()
     Check(Text("Bags, Loot & Mail / Loot") and Head("Undermine Real Reminder"), "and its result opens the Loot page at the card")
+end
+
+do
+    env.time = function() return 5000 end
+    env.UnitLevel = function() return 60 end
+    env.GetMoney = function() return 1234 end
+    env.C_CurrencyInfo = { GetCoinTextureString = tostring }
+    env.C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 500 end }
+    ns.Characters = { On = function() return true end, List = function()
+        return { { name = "Preview", realm = "Realm", money = 1234, ilvl = 50,
+            guid = env.UnitGUID("player"), profs = { { name = "Alchemy", rank = 100, max = 300 } } } }
+    end }
+    ns.OpenAccountAnalytics()
+    Check(Text("Average equipped item level 50.0"), "account analytics runs through the shared report view")
+    ns.OpenCommandCenter()
+    Check(Text("Alchemy    100/300"), "profession progress renders in the character report")
+    ns.OpenGoldDashboard()
+    ns.OpenWeeklyPlanner()
+    ns.OpenDungeonOptimizer()
+    env.BACKPACK_CONTAINER, env.NUM_TOTAL_EQUIPPED_BAG_SLOTS = 0, 4
+    env.C_Container = { GetContainerNumSlots = function() return 0 end }
+    ns.OpenUniversalSearch("Interface")
+    Check(Text("Universal Search"), "shared report search opens with settings results")
+end
+
+do
+    local parts = ns.Shared.Parts
+    local win = parts.Window(400, 300, "demoGrid")
+    local scaleHandle = win.resizeGrip
+    local cursor, oldTop = env.GetCursorPosition, env.UIParent.GetTop
+    local x, y = 400, 500
+    env.GetCursorPosition = function() return x, y end
+    env.UIParent.GetTop = function() return 1080 end
+    win.GetNumPoints = function() return 1 end
+    win.GetLeft = function() return 100 end
+    win.GetTop = function() return 900 end
+    win.SetScale = function(self, scale) self.zoom = scale end
+    win.GetScale = function(self) return self.zoom or 1 end
+    win.GetEffectiveScale = win.GetScale
+    scaleHandle.scripts.OnMouseDown(scaleHandle, "LeftButton")
+    x, y = 480, 440
+    scaleHandle.scripts.OnUpdate(scaleHandle)
+    Check(win.zoom == 1.2 and win:GetWidth() == 400 and win.points.TOPLEFT, "fixed grid scales around its top left")
+    scaleHandle.scripts.OnMouseUp(scaleHandle)
+    Check(not scaleHandle.scripts.OnUpdate and account.windowZoom.demoGrid == 1.2, "scale persists and drag ends")
+    local restored = parts.Window(400, 300, "demoGrid")
+    Check(restored.nfZoom == 1.2 and ns.UIScale(restored) == ns.UIScale() * 1.2, "restored zoom respects global scale")
+    scaleHandle.scripts.OnMouseDown(scaleHandle, "RightButton")
+    Check(win.zoom == 1 and not account.windowZoom.demoGrid, "reset restores base scale")
+    local saved = account.demoGrid
+    win.fixedZoomAnchor = true
+    win:ClearAllPoints()
+    win:SetPoint("BOTTOMRIGHT", env.UIParent, "BOTTOMRIGHT", -90, 110)
+    scaleHandle.scripts.OnMouseDown(scaleHandle, "LeftButton")
+    x, y = 560, 380
+    scaleHandle.scripts.OnUpdate(scaleHandle)
+    scaleHandle.scripts.OnMouseUp(scaleHandle)
+    Check(win.points.BOTTOMRIGHT and not win.points.TOPLEFT and account.demoGrid == saved,
+        "fixed corner survives scaling without changing saved free position")
+    win.scripts.OnDragStop(win)
+    Check(account.demoGrid == saved, "a drag stop at a fixed corner preserves the saved free position")
+    win.fixedZoomAnchor = nil
+    scaleHandle.scripts.OnMouseDown(scaleHandle, "LeftButton")
+    scaleHandle.scripts.OnHide(scaleHandle)
+    Check(not scaleHandle.scripts.OnUpdate, "hiding stops scale updates")
+    local _, dialog = ns.MakeModal(330, 200, "gripDemo")
+    local _, reused = ns.MakeModal(330, 200, "gripDemo")
+    Check(dialog.resizeGrip and dialog.resizeGrip == reused.resizeGrip, "modal reuses its grip")
+    env.GetCursorPosition, env.UIParent.GetTop = cursor, oldTop
+    local function Report(key)
+        return ns.Shared.View.Report(key, "Sample", "", "Home", function(view)
+            view:Clear()
+            view:Fit({})
+        end, {}, nil, { width = 686, height = 610 })
+    end
+    local report = Report("resizeDemo")
+    report:Present()
+    local handle = report.resizeGrip
+    local content
+    for _, f in ipairs(report.children) do if f.kind == "ScrollFrame" then content = f.child end end
+    local before = content:GetWidth()
+    handle.scripts.OnMouseDown(handle, "LeftButton")
+    report:SetSize(806, 460)
+    report.scripts.OnSizeChanged(report, 806, 460)
+    handle.scripts.OnMouseUp(handle)
+    Check(content:GetWidth() == before + 120 and not handle.sizing, "report reflows when wider and shorter")
+    local again = Report("resizeDemo")
+    Check(again:GetWidth() == 806 and again:GetHeight() == 460 and Report("otherDemo"):GetWidth() == 686,
+        "reports restore independent dimensions")
+    handle.scripts.OnMouseDown(handle, "RightButton")
+    Check(report:GetWidth() == 686 and report:GetHeight() == 610 and content:GetWidth() == before, "report resets")
 end
 
 print(cases .. " navigation checks passed")

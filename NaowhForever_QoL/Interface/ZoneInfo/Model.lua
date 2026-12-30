@@ -27,11 +27,14 @@ local TEXT_EXIT = ns.L("Road to %s")
 local TEXT_DUNGEON_RANGE = ns.L("Level %s")
 local TEXT_FLIGHT = ns.L("Flight Master")
 local TEXT_NO_TRAVEL = ns.L("No travel connections are recorded for this zone.")
+local TEXT_NO_BIOME = ns.L("This zone is in no biome.")
+local TEXT_BIOME_HERE = ns.L("Includes %s, where you are.")
 local TEXT_UNKNOWN_ZONE = ns.L("Unknown zone")
 local TEXT_UNAVAILABLE = ns.L("Zone information is unavailable here.")
 local TEXT_CONTENT = ns.L("Choose the details to show in Zone Info settings.")
 local TEXT_BELOW_MINIMUM, TEXT_MAY_ESCAPE, TEXT_RELIABLE = ns.L("Below minimum"), ns.L("Fish may escape"), ns.L("Reliable fishing")
 local GROUP_DUNGEONS, GROUP_TRAVEL, GROUP_FISHING, GROUP_GATHERING = "Dungeons & Raids", "Travel", "Fishing", "Herbs & Mining"
+local GROUP_BIOMES = "Biomes"
 local TERRITORY = { friendly = ns.L("Friendly territory"), hostile = ns.L("Hostile territory"),
     contested = ns.L("Contested territory"), sanctuary = ns.L("Sanctuary"), combat = ns.L("Combat zone") }
 
@@ -138,7 +141,7 @@ local function Travel(out, mapID)
     Add(out, "section", GROUP_TRAVEL)
     for _, npc in ipairs(ns.TownNPCs and ns.TownNPCs[source] or EMPTY) do
         if npc[3] == "flight" and Allowed(npc[7]) then
-            Add(out, "entry", ns.L(npc[4]), TEXT_FLIGHT, mapID, npc[1], npc[2])
+            Add(out, "entry", ns.TownName(npc), TEXT_FLIGHT, mapID, npc[1], npc[2])
         end
     end
     for _, stop in ipairs(ns.TownTravel and ns.TownTravel[source] or EMPTY) do
@@ -151,6 +154,14 @@ local function Travel(out, mapID)
         if info then Add(out, "entry", TEXT_EXIT:format(info.name), nil, mapID, exit[1], exit[2]) end
     end
     if out.count == count + 1 then Add(out, "note", TEXT_NO_TRAVEL) end
+end
+
+local function Biomes(out, mapID)
+    Add(out, "section", GROUP_BIOMES)
+    local list = Z.MapBiomes(mapID)
+    for _, name in ipairs(list) do Add(out, "entry", name).biome = true end
+    if #list == 0 then Add(out, "note", TEXT_NO_BIOME); return end
+    if mapID == Z.current and Z.subzone and Z.subzone ~= "" then Add(out, "note", TEXT_BIOME_HERE:format(Z.subzone)) end
 end
 
 local function BySkill(a, b)
@@ -208,6 +219,7 @@ function Z.Fill(out, mapID, gathering)
     out.territory = mapID == Z.current and Z.territory or nil
     if not info then Add(out, "note", TEXT_UNAVAILABLE); return end
     if gathering then Gathering(out, mapID); return end
+    if S.Get("zoneInfoBiomes") then Biomes(out, mapID) end
     if S.Get("zoneInfoDungeons") then Dungeons(out, mapID) end
     if S.Get("zoneInfoFishing") then
         local range = ns.FishingLevels[ns.Shared.Places.SameMap(mapID)]

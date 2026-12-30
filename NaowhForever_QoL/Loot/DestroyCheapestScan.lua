@@ -9,7 +9,6 @@ local GetItemInfoInstant = C_Item.GetItemInfoInstant
 local D = ns.DestroyCheapest
 local S = ns.QoLSettings
 
-local SELL = ns.QoLConstants.SELL_PRICE
 local FISHING = Enum.ItemWeaponSubclass.Fishingpole
 local BIND_ON_ACQUIRE = Enum.ItemBind.OnAcquire
 local BIND_QUEST = Enum.ItemBind.Quest
@@ -44,6 +43,14 @@ end
 
 local function ShowAll()
     return S.Get("destroyCheapestAll") == true
+end
+
+local function ZeroVendorOn()
+    return S.Get("destroyCheapestZeroVendor") == true
+end
+
+local function BoundGearOn()
+    return S.Get("destroyCheapestBoundGear") == true
 end
 
 local function QuestSlot(bag, slot)
@@ -84,19 +91,20 @@ end
 
 local function Kept(bag, slot, info, quality, vendor, classID, subclassID, bindType, setID)
     if D.Ignored(info.itemID) then return true end
+    if ns.ItemLocked and ns.ItemLocked(info.itemID) then return true end
     if KEEP_CLASS[classID] then return true end
     if setID and setID > 0 then return true end
     if classID == CLASS.WEAPON and subclassID == FISHING then return true end
     if TOOLS[info.itemID] or ns.IsLibraryBook(info.itemID) then return true end
     if InSet(bag, slot, info.itemID) then return true end
-    if ns.IsBisItem and ns.IsBisItem(info.itemID) then return true end
+    if ns.OnBisLists and ns.OnBisLists(info.itemID) then return true end
     if QuestSlot(bag, slot) then return true end
     if BIND_QUEST and bindType == BIND_QUEST then return true end
-    if BoundGear(classID, info, bindType) then return true end
+    if BoundGear(classID, info, bindType) and not BoundGearOn() then return true end
     if ShowAll() then return false end
     if quality == nil or quality < 0 or not QualityOn(quality) then return true end
     if not vendor or vendor <= 0 then
-        if classID ~= CLASS.CONSUMABLE or not ConsumableOn() then return true end
+        if (classID ~= CLASS.CONSUMABLE or not ConsumableOn()) and not ZeroVendorOn() then return true end
     end
     return false
 end
@@ -144,22 +152,30 @@ function D.Quote(itemID)
     return price, age, age <= StaleLimit()
 end
 
-local function ApplyMarket(e, itemID, count)
-    e.market, e.marketAge, e.marketFresh, e.marketChecked = nil, nil, nil, nil
-    if not (RankMarket() and itemID) then return end
-    e.marketChecked = true
-    local price, age, fresh = D.Quote(itemID)
-    if not price then return end
-    e.market, e.marketAge, e.marketFresh = price * (count or 1), age, fresh
+local function ApplyMarket(e)
+    e.market, e.marketUnit, e.marketAge, e.marketFresh, e.marketChecked = nil, nil, nil, nil, nil
+    if RankMarket() then D.EnsureMarket(e) end
+end
+
+local function UnitValue(e)
+    if RankMarket() and e.marketFresh and type(e.marketUnit) == "number" then
+        return e.marketUnit
+    end
+    return e.vendor
 end
 
 local function RankValue(e)
-    if RankMarket() and e.marketFresh and e.market then return e.market end
-    return e.value
+    local unit = UnitValue(e)
+    if D.RankQty() == "unit" then return unit end
+    return unit * e.count
+end
+
+local function CapValue(e)
+    return UnitValue(e) * e.count
 end
 
 local function Cheaper(a, b)
-    local ar, br = a.rank or a.value, b.rank or b.value
+    local ar, br = a.rank, b.rank
     if ar ~= br then return ar < br end
     if a.itemID ~= b.itemID then return a.itemID < b.itemID end
     if a.bag ~= b.bag then return a.bag < b.bag end
@@ -186,17 +202,32 @@ local function ReadQuality(fromBag, fromItem)
     return quality
 end
 
-local function ItemFacts(info)
-    local name, _, itemQuality, _, _, _, _, _, _, _, vendor, infoClass, infoSub, bindType, _, setID =
-        GetItemInfo(info.itemID)
-    if name == nil and info.hyperlink then
-        name, _, itemQuality, _, _, _, _, _, _, _, vendor, infoClass, infoSub, bindType, _, setID =
-            GetItemInfo(info.hyperlink)
+local function WornVendor(vendor, bag, slot, classID)
+    if S.Get("destroyCheapestDurability") ~= true then return vendor, false end
+    if type(vendor) ~= "number" or vendor <= 0 then return vendor, false end
+    if classID ~= CLASS.WEAPON and classID ~= CLASS.ARMOR then return vendor, false end
+    local api = C_Container.GetContainerItemDurability
+    if not api then return vendor, false end
+    local current, maximum = api(bag, slot)
+    if type(current) ~= "number" or type(maximum) ~= "number"
+        or maximum <= 0 or current < 0 or current >= maximum then
+        return vendor, false
     end
-    local _, _, _, _, _, classID, subclassID = GetItemInfoInstant(info.itemID)
+    return math.floor(vendor * current / maximum), true
+end
+
+local function ItemFacts(info, bag, slot)
+    local query = info.hyperlink or info.itemID
+    local name, _, itemQuality, _, _, _, _, _, _, _, vendor, infoClass, infoSub, bindType, _, setID,
+        isCraftingReagent =
+        GetItemInfo(query)
+    local _, _, _, _, _, classID, subclassID = GetItemInfoInstant(query)
     if type(classID) ~= "number" then classID = infoClass end
     if type(subclassID) ~= "number" then subclassID = infoSub end
-    return name, ReadQuality(info.quality, itemQuality), vendor, classID, subclassID, bindType, setID
+    local estimated
+    vendor, estimated = WornVendor(vendor, bag, slot, classID)
+    return name, ReadQuality(info.quality, itemQuality), vendor, classID, subclassID, bindType, setID,
+        estimated, isCraftingReagent == true
 end
 
 local function Queue(itemID)
@@ -232,7 +263,8 @@ function D.FlushLoads()
 end
 
 local function Offerable(bag, slot, info)
-    local name, quality, vendor, classID, subclassID, bindType, setID = ItemFacts(info)
+    local name, quality, vendor, classID, subclassID, bindType, setID, estimated, isCraftingReagent =
+        ItemFacts(info, bag, slot)
     local showAll = ShowAll()
     if name == nil or (quality == nil and not showAll) then return nil end
     if vendor == nil then
@@ -240,27 +272,37 @@ local function Offerable(bag, slot, info)
         vendor = 0
     end
     if Kept(bag, slot, info, quality, vendor, classID, subclassID, bindType, setID) then return false end
-    return true, name, quality, vendor
+    return true, name, quality, vendor, classID, estimated, isCraftingReagent
 end
 
-local function ScanSlot(bag, slot)
+local function ScanSlot(bag, slot, reagentOnly)
     local info = GetContainerItemInfo(bag, slot)
     if not (info and info.itemID) or info.isLocked then return end
-    local offer, name, quality, vendor = Offerable(bag, slot, info)
+    local offer, name, quality, vendor, _, estimated, isCraftingReagent = Offerable(bag, slot, info)
     if offer == nil then return Queue(info.itemID) end
-    if not offer then return end
+    if not offer or (reagentOnly and not isCraftingReagent) then return end
     local e = Take()
     local count = info.stackCount or 1
     e.bag, e.slot, e.itemID = bag, slot, info.itemID
     e.link, e.icon, e.name = info.hyperlink, info.iconFileID, name
     e.count, e.quality, e.value = count, quality, vendor * count
-    ApplyMarket(e, info.itemID, count)
+    e.vendor = vendor
+    e.vendorEstimated = estimated == true
+    ApplyMarket(e)
     e.rank = RankValue(e)
-    if OverCap(e.rank, maxValue) then
+    if OverCap(CapValue(e), maxValue) then
         D.used = D.used - 1
         return
     end
     D.picks[#D.picks + 1] = e
+end
+
+local function OfferReagentBag()
+    if S.Get("destroyCheapestReagentBag") ~= true then return false end
+    local bag = D.ReagentBagIndex()
+    if not bag or (GetContainerNumSlots(bag) or 0) <= 0 or D.ReagentFree() ~= 0 then return false end
+    local loot = D.loots[D.lootIndex]
+    return loot and loot.isCraftingReagent and not loot.locked and D.ReagentBagTakes(loot.itemID)
 end
 
 function D.Scan()
@@ -274,14 +316,17 @@ function D.Scan()
     if current then keepBag, keepSlot, keepID = current.bag, current.slot, current.itemID end
     for i = #D.picks, 1, -1 do D.picks[i] = nil end
     D.used = 0
-    wipe(D.waitingInfo)
     ReadSets()
     local last = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS
-    local everyBag = ShowAll()
+    local reagentBag = D.ReagentBagIndex()
+    local loot = ShowAll() and D.loots[D.lootIndex]
+    local offerReagent = OfferReagentBag()
+    if offerReagent and reagentBag > last then last = reagentBag end
     maxValue = MaxValue()
     for bag = BACKPACK_CONTAINER, last do
-        if everyBag or D.IsPlain(bag) then
-            for slot = 1, GetContainerNumSlots(bag) or 0 do ScanSlot(bag, slot) end
+        local reagent = bag == reagentBag
+        if (reagent and offerReagent) or D.IsPlain(bag) or D.SpecialtyFits(bag, loot) then
+            for slot = 1, GetContainerNumSlots(bag) or 0 do ScanSlot(bag, slot, reagent) end
         end
     end
     table.sort(D.picks, Cheaper)
@@ -312,11 +357,17 @@ local function LootTake()
     return e
 end
 
-function D.SlotOpen(slot)
-    if not D.LootShown() then return false end
-    if not LootSlotHasItem(slot) then return false end
-    local _, _, _, _, _, locked = GetLootSlotInfo(slot)
-    return not locked
+function D.SlotOpen(slot, link, count)
+    if not (link and D.LootShown() and LootSlotHasItem(slot)) then return false end
+    if GetLootSlotLink(slot) ~= link then return false end
+    local _, _, quantity, _, _, locked = GetLootSlotInfo(slot)
+    return not locked and quantity == count
+end
+
+local function LootPrice(link)
+    if not link then return end
+    local _, _, _, _, _, _, _, _, _, _, vendor, _, _, _, _, _, reagent = GetItemInfo(link)
+    return vendor, reagent == true
 end
 
 function D.ReadLoot()
@@ -327,20 +378,21 @@ function D.ReadLoot()
     D.lootIndex = 1
     if not D.LootShown() then return end
     for i = 1, GetNumLootItems() or 0 do
-        if LootSlotHasItem(i) and GetLootSlotType(i) == LOOT_SLOT_ITEM then
-            local texture, name, qty, currencyID, quality, _, isQuest, questID, _, isCoin = GetLootSlotInfo(i)
+        if LootSlotHasItem(i) and GetLootSlotType(i) == Enum.LootSlotType.Item then
+            local texture, name, qty, currencyID, quality, locked, isQuest, questID, _, isCoin = GetLootSlotInfo(i)
             if texture and not isCoin and not currencyID then
                 local link = GetLootSlotLink(i)
-                local vendor = link and select(SELL, GetItemInfo(link))
-                if link and vendor == nil then Queue(GetItemInfoInstant(link)) end
+                local id = link and GetItemInfoInstant(link)
+                local vendor, isCraftingReagent = LootPrice(link)
+                if vendor == nil then Queue(id) end
                 local e = LootTake()
                 e.slot, e.link, e.icon, e.name = i, link, texture, name
-                e.itemID = link and GetItemInfoInstant(link) or nil
+                e.itemID = id
                 e.count, e.quality = qty or 1, quality
                 e.quest = (isQuest or questID) and true or false
+                e.isCraftingReagent, e.locked = isCraftingReagent, locked == true or qty == nil
                 e.vendor = vendor
-                e.value = vendor and vendor > 0 and vendor * e.count or nil
-                ApplyMarket(e, e.itemID, e.count)
+                ApplyMarket(e)
                 D.loots[#D.loots + 1] = e
                 if e.slot == keepSlot then D.lootIndex = #D.loots end
             end
@@ -353,8 +405,16 @@ function D.Matches(pick)
     local info = GetContainerItemInfo(pick.bag, pick.slot)
     if not (info and info.itemID == pick.itemID) or info.isLocked then return false end
     if info.hyperlink ~= pick.link or (info.stackCount or 1) ~= pick.count then return false end
-    if not ShowAll() and not D.IsPlain(pick.bag) then return false end
-    local offer, _, _, vendor = Offerable(pick.bag, pick.slot, info)
+    local reagentPick = pick.bag == D.ReagentBagIndex()
+    if reagentPick then
+        if not OfferReagentBag() then return false end
+        local _, reagent = LootPrice(D.loots[D.lootIndex].link)
+        if not reagent then return false end
+    elseif not D.IsPlain(pick.bag) and not (ShowAll() and D.SpecialtyFits(pick.bag, D.loots[D.lootIndex])) then
+        return false
+    end
+    local offer, _, _, vendor, _, _, isCraftingReagent = Offerable(pick.bag, pick.slot, info)
+    if reagentPick and not isCraftingReagent then return false end
     if not offer or vendor * pick.count ~= pick.value then return false end
     local worth = pick.value
     if RankMarket() then
@@ -364,15 +424,20 @@ function D.Matches(pick)
     return not OverCap(worth, MaxValue())
 end
 
+function D.WorthUnits(pick, loot)
+    if loot.quest then return end
+    local gain = UnitValue(loot)
+    if not gain or gain <= 0 then return end
+    return UnitValue(pick), gain
+end
+
 function D.WorthIt(pick, loot)
     if not loot or loot.quest then return true end
-    if not RankMarket() then
-        if not loot.vendor or loot.vendor <= 0 then return true end
-        return loot.vendor * loot.count >= pick.value
+    local offerUnit, gainUnit = D.WorthUnits(pick, loot)
+    if not gainUnit then return false, true end
+    if not RankMarket() and pick.vendor == 0 and D.UseMarket() then
+        D.EnsureMarket(pick)
+        if pick.marketUnit and pick.marketUnit > 0 then return false end
     end
-    local offer = RankValue(pick) or 0
-    if offer <= 0 then return true end
-    local gain = RankValue(loot)
-    if not gain or gain <= 0 then return true end
-    return gain >= offer
+    return gainUnit * loot.count >= offerUnit * pick.count
 end

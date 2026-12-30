@@ -796,6 +796,7 @@ local function Build()
     panel:SetFrameStrata("HIGH")
     panel:SetToplevel(true)
     panel:SetMovable(true)
+    if ns.Shared.Parts.ZoomGrip then ns.Shared.Parts.ZoomGrip(panel, "game:AimTrainer") end
     panel:SetClampedToScreen(true)
     ns.AllowOffscreen(panel)
     panel:EnableMouse(true)
@@ -1053,6 +1054,7 @@ Settings.Page("QoL/Travel", S):Card({
 })
 
 ns.RegisterMinimapFeature({
-    id = "AimTrainer", name = "Aim Trainer", icon = "Interface\\Icons\\Ability_Marksmanship",
+    id = "AimTrainer", module = "NaowhForever_QoL", switch = "aimTrainer",
+    name = "Aim Trainer", icon = "Interface\\Icons\\Ability_Marksmanship",
     open = ns.ToggleAimTrainer, tooltip = "Click to open or close the Aim Trainer.",
 })

@@ -53,7 +53,7 @@ local Scan
 local events = CreateFrame("Frame")
 
 local function Feature()
-    return S.Get("enabled") == true and S.Get("naowhScore") == true
+    return not ns.CHINA and S.Get("enabled") == true and S.Get("naowhScore") == true
 end
 
 local function TooltipOn() return Feature() and S.Get("naowhScoreTooltip") == true end
@@ -439,7 +439,7 @@ local function ReadPlates()
     wipe(plates)
     if not (C_NamePlate and C_NamePlate.GetNamePlates) then return end
     for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
-        local unit = plate.namePlateUnitToken
+        local unit = plate.unitToken
         if Readable(unit) and UnitIsPlayer(unit) then plates[unit] = true end
     end
 end
@@ -459,6 +459,7 @@ local function ListenNearby()
 end
 
 local function Apply()
+    if ns.CHINA then ns.AccountSettings().naowhScoreGuild = nil end
     local on = Feature()
     if on and not hooked then
         hooked = true

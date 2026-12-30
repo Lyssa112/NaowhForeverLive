@@ -55,6 +55,7 @@ local ringGen = 0
 local showGen = 0
 local showArmed
 local campState, campExpiry, campUpcoming
+local auraQueued
 local events = CreateFrame("Frame")
 local Simple = Camp.Simple
 
@@ -546,6 +547,11 @@ local function RefreshUp(aura)
     ShowUp(duration, expiry, Camp.text, Camp.barLabels, Camp.barIcons, Camp.barCount)
 end
 
+local function InDungeonOrRaid()
+    local _, kind = IsInInstance()
+    return kind == "party" or kind == "raid"
+end
+
 local function ShowCamp(event)
     if not icon then return end
     if unlocked then
@@ -554,7 +560,8 @@ local function ShowCamp(event)
         SetAlert(S.Get("campNearbyAlert"))
         return
     end
-    if not (On() and Camp.InOpenWorld()) then
+    local world = Camp.InOpenWorld()
+    if not (On() and (world or (S.Get("campInInstances") and InDungeonOrRaid()))) then
         icon:Hide()
         return HideAlert()
     end
@@ -571,6 +578,9 @@ local function ShowCamp(event)
     end
     if aura then
         RefreshUp(aura)
+    elseif not world then
+        hasCamp = had
+        icon:Hide()
     else
         ShowMissing(C_UnitAuras.GetPlayerAuraBySpellID(CAMPFIRE_NEARBY) ~= nil)
         if had and S.Get("campSound") then
@@ -589,8 +599,19 @@ local function Refresh(_, event)
     SyncBag()
 end
 
+local function RunAura()
+    auraQueued = false
+    Refresh()
+end
+
 local function OnEvent(_, event)
+    if event == "BAG_UPDATE_COOLDOWN" and not CampBag.Shown() then return end
     if event == "BAG_UPDATE_DELAYED" or event == "BAG_UPDATE_COOLDOWN" then return SyncBag() end
+    if event == "UNIT_AURA" then
+        if auraQueued then return end
+        auraQueued = true
+        return C_Timer.After(0, RunAura)
+    end
     Refresh(nil, event)
 end
 

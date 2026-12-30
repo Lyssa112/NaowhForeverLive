@@ -70,14 +70,8 @@ end
 
 local function ChainLines(record)
     local chain = Quests.Chain(record)
-    local at = 1
-    for i = #chain, 1, -1 do
-        if Quests.StepState(chain[i]) == "done" then
-            at = i + 1
-            break
-        end
-    end
-    if at > #chain then
+    local at, finished = Quests.ChainAt(chain)
+    if finished then
         GameTooltip:AddLine(TEXT_CHAIN_DONE, St.HAVE_RGB.r, St.HAVE_RGB.g, St.HAVE_RGB.b)
         return
     end

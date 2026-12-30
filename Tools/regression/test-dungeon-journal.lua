@@ -80,6 +80,9 @@ local METHODS = {
     SetText = function(frame, text) frame.text = text end,
     GetText = function(frame) return rawget(frame, "text") or "" end,
     IsShown = function(frame) return rawget(frame, "shown") ~= false end,
+    IsForbidden = function() return false end,
+    Click = function(frame) frame.scripts.OnClick(frame, "LeftButton") end,
+    SetDesaturated = function(frame, value) frame.desaturated = value end,
     SetTexture = function(frame, texture) frame.texture = texture end,
     SetTexCoord = function(frame, left, right, top, bottom)
         frame.texCoord = frame.texCoord or {}
@@ -184,7 +187,7 @@ local function fixture(settings, noBis, language)
         showAlliance = true, showHorde = true, showKills = true, shareRequests = true,
         showAppearance = false, showTips = true, missingBisOnly = false, myRecipes = true, showCosmetic = true,
         repQuestsOpen = true, bossTipOpen = true, bossQuestsOpen = true, bossAbilitiesOpen = true,
-        showKeys = true, questHelp = false, lootMinLevel = 0, lootMaxLevel = 0,
+        showKeys = true, questHelp = false, lootMinLevel = 0, lootMaxLevel = 0, hiddenQuests = {},
     }
     for k, v in pairs(settings or {}) do values[k] = v end
     -- The kit's module settings: Set tells every listener, as UI.ModuleSettings does.
@@ -201,7 +204,8 @@ local function fixture(settings, noBis, language)
 
     local ns = { LOCALE = language and language.code or "enUS",
         L = language and language.L or dofile("Tools/regression/locale_stub.lua").L,
-        Upper = string.upper, Lower = string.lower,
+        Upper = string.upper, Lower = string.lower, FitPixels = function(_, fit) fit(1) end,
+        LoadOnFirstUse = function(t, key, _, fallback) t[key] = fallback end,
         MEDIA = dofile("Tools/regression/core_media.lua"),
         THEME = setmetatable({}, { __index = function() return WHITE end }),
         UI = { ModuleSettings = function(_, defaults) state.defaults = defaults; return S end,
@@ -243,6 +247,7 @@ local function fixture(settings, noBis, language)
             state.fonts[#state.fonts + 1] = font
             return font
         end,
+        DialogSurface = function() end,
         Solid = function(parent) return Frame(state, parent) end,
         ThemeAlpha = function() return 1 end,
         -- As ns.Hairline and ns.PixelInset: whole-pixel sizing has no effect on these stubs.
@@ -306,14 +311,15 @@ local function fixture(settings, noBis, language)
     local env = {
         _G = { NaowhForever = ns, ObjectiveTrackerFrame = state.gameTracker },
         strsplit = strsplit,
+        IsLoggedIn = function() return false end,
         strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end,
         wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
         issecretvalue = function() return false end,
-        -- You are a mage; a group member is what the test made them.
+        -- You are a mage (class 8); a group member is what the test made them.
         UnitClass = function(unit)
             local member = state.party and state.party[tonumber(unit:match("^party(%d)$") or 0)]
             if member and member.class then return member.class, member.class end
-            return "Mage", "MAGE"
+            return "Mage", "MAGE", 8
         end,
         UnitGroupRolesAssigned = function(unit)
             if unit == "player" then return state.role or "NONE" end
@@ -325,11 +331,16 @@ local function fixture(settings, noBis, language)
         C_ClassColor = { GetClassColor = function() return CLASS_COLOR end },
         UnitLevel = function() return state.level end,
         GetMaxLevelForPlayerExpansion = function() return state.maxLevel or 60 end,
+        IsXPUserDisabled = function() return false end,
+        UnitXP = function() return 0 end,
+        UnitXPMax = function() return 1000 end,
         GetBuildInfo = function() return "1.60.1", "70205" end,
         UnitFactionGroup = function() return "Alliance" end,
         UnitRace = function() return "Human", "Human", 1 end,
         IsInInstance = function() return state.instance ~= nil, state.instance and (state.instance.kind or "party") end,
         LOOT_ITEM_SELF = "You receive loot: %s.",
+        LOOT_ITEM = "%s receives loot: %s.",
+        C_PartyInfo = { GetLootMethod = function() return state.lootMethod or 3 end },
         GetInstanceInfo = function()
             local i = state.instance or {}
             return i.name, nil, nil, nil, nil, nil, nil, i.id
@@ -408,8 +419,8 @@ local function fixture(settings, noBis, language)
             return member and member.name
         end,
         QuestLogPushQuest = function(index) state.pushed[#state.pushed + 1] = index end,
-        Enum = { SendAddonMessageResult = { Success = 0 }, PvPRanks = { Rank_1 = 5 }, UIMapType = { Zone = 3 },
-            TooltipDataType = { Item = 0 },
+        Enum = { SendAddonMessageResult = { Success = 0 }, LootMethod = { Masterlooter = 2 }, PvPRanks = { Rank_1 = 5 }, UIMapType = { Zone = 3 },
+            TooltipDataType = { Item = 0 }, UITextureSliceMode = { Stretched = 1 },
             InventoryType = { IndexHeadType = 1, IndexNeckType = 2, IndexShoulderType = 3, IndexChestType = 5,
                 IndexWaistType = 6, IndexLegsType = 7, IndexFeetType = 8, IndexWristType = 9, IndexHandType = 10,
                 IndexFingerType = 11, IndexTrinketType = 12, IndexWeaponType = 13, IndexShieldType = 14,
@@ -519,6 +530,7 @@ local function fixture(settings, noBis, language)
                 return id, nil, nil, "INVTYPE_CHEST"
             end,
             GetItemIconByID = function() return 134400 end,
+            GetItemSetInfo = function(id) return state.setNames and state.setNames[id] end,
             GetItemQualityColor = function() return 1, 1, 1, "ffffffff" end,
             GetItemQualityByID = function() return nil end,
             RequestLoadItemDataByID = function(id) state.requested[#state.requested + 1] = id end,
@@ -527,7 +539,9 @@ local function fixture(settings, noBis, language)
         C_QuestLog = {
             IsOnQuest = function(id) return state.onQuest ~= nil and state.onQuest[id] == true end,
             IsComplete = function() return false end,
-            IsQuestFlaggedCompleted = function() return state.allDone == true end,
+            IsQuestFlaggedCompleted = function(id)
+                return state.allDone == true or state.doneIds ~= nil and state.doneIds[id] == true
+            end,
             GetTitleForQuestID = function() return nil end,
             GetQuestDifficultyLevel = function() return 0 end,
             IsUnitOnQuest = function(unit, id)
@@ -725,6 +739,13 @@ do
     -- The raids announced for Forever, and only those: the classic ones wait in the data.
     check("the three announced raids, with their sizes", raids.OnyxiasLair == 40 and raids.BarrowDeeps == 10
         and raids.HyjalSummit == 20)
+    for key, path in pairs(J.RaidArt) do
+        local art = io.open(path:gsub("^Interface\\AddOns\\", ""):gsub("\\", "/") .. ".blp", "rb")
+        local header = art and art:read(20)
+        if art then art:close() end
+        check(key .. "'s card art is in the addon, and square", header and header:sub(1, 4) == "BLP2"
+            and header:sub(13, 16) == header:sub(17, 20))
+    end
     check("no raid that is not announced", raids.MoltenCore == nil and raids.Naxxramas == nil)
     check("a raid's page says what is not known yet", J.Get("HyjalSummit").note ~= nil)
     check("a raid for one level shows it once", J.LevelRange(J.Get("OnyxiasLair")) == "60")
@@ -742,7 +763,7 @@ do
         and tome[QUEST.X] == 66.7 and tome[QUEST.Y] == 81.0)
     check("and has a waypoint: the dungeon's entrance", glowing.canWaypoint)
     check("hundreds of bosses", bosses > 150)
-    check("the entrances with a source that matches Forever's map", entrances == 35)
+    check("the entrances with a source that matches Forever's map", entrances == 37)
     local boss, dungeon = J.Boss(639)
     check("the boss loot window finds a boss by its NPC ID", boss and boss.name == "Edwin VanCleef"
         and dungeon.key == "Deadmines")
@@ -824,6 +845,40 @@ do
         J.Current()[1].key == "ScarletMonasteryCathedral")
     state.subzone, state.standingOn = "Athenaeum", 304
     check("the map wins over the subzone", J.Current()[1].key == "ScarletMonasteryArmory")
+    state.subzone, state.standingOn = "", 302
+    check("a mob of no wing, or of another dungeon, names none", not J.SawNpc(1) and not J.SawNpc(639))
+    check("a Library mob met here names the wing", J.SawNpc(4287))
+    check("and wins over the map", J.Current()[1].key == "ScarletMonasteryLibrary")
+    check("so does a boss", J.SawNpc(3976) and J.Current()[1].key == "ScarletMonasteryCathedral")
+    state.instance = nil
+    J.Current()
+    state.instance = { id = 189, name = "Scarlet Monastery" }
+    check("and after leaving it is forgotten", J.Current()[1].key == "ScarletMonasteryGraveyard")
+    -- Dire Maul - West showing North (#401): no room inside has a subzone on Forever, and the map
+    -- read there named North.
+    state.instance, state.subzone, state.standingOn = { id = 429, name = "Dire Maul" }, "", 235
+    check("Dire Maul by the map alone: North", J.Current()[1].key == "DireMaulNorth")
+    check("a West boss names West", J.SawNpc(11489) and J.Current()[1].key == "DireMaulWest")
+    check("an East one East", J.SawNpc(11492) and J.Current()[1].key == "DireMaulEast")
+    check("a North one North", J.SawNpc(11501) and J.Current()[1].key == "DireMaulNorth")
+    check("a Scarlet Monastery mob names no Dire Maul wing", not J.SawNpc(4287))
+    local listed, matched = 0, true
+    for _, key in ipairs({ "DireMaulEast", "DireMaulWest", "DireMaulNorth" }) do
+        for _, wing in ipairs(J.Get(key).wings) do
+            for _, boss in ipairs(wing.bosses) do
+                if boss.npc then
+                    listed = listed + 1
+                    matched = matched and J.WingNpcs[boss.npc] == key
+                end
+            end
+        end
+    end
+    for _, key in pairs(J.WingNpcs) do
+        if key:find("^DireMaul") then listed = listed - 1 end
+    end
+    check("Dire Maul's wing mobs are the Journal's bosses, each in its wing", matched and listed == 0)
+    state.instance = nil
+    J.Current()
     state.subzone, state.standingOn = nil, nil
     check("each wing's quests: the Library's books", #J.Get("ScarletMonasteryLibrary").quests.quests == 5
         and #J.Get("ScarletMonasteryArmory").quests.quests == 0)
@@ -894,7 +949,6 @@ do
         J.Get("ScarletMonasteryLibrary").name == "Monasterio Escarlata - Biblioteca"
         and J.Get("ScarletMonasteryArmory").name == catalog["Scarlet Monastery - Armory"])
     check("and so do the Blackrock Spires", J.Get("UpperBlackrockSpire").name == "Cumbre de Roca Negra Superior")
-    check("a raid the game has no instance for yet keeps its English name", J.Get("HyjalSummit").name == "Hyjal Summit")
     for _, dungeon in ipairs(J.Dungeons()) do
         check("every other dungeon takes the game's name: " .. dungeon.english,
             not dungeon.instance or dungeon.name ~= dungeon.english)
@@ -907,7 +961,7 @@ do
     check("a boss takes its Spanish name by its NPC", names.npcs[647] and greenskin.name == names.npcs[647]
         and greenskin.name ~= "Captain Greenskin" and greenskin.english == "Captain Greenskin")
     local tribute
-    for _, wing in ipairs(J.Get("DireMaul").wings) do
+    for _, wing in ipairs(J.Get("DireMaulNorth").wings) do
         for _, boss in ipairs(wing.bosses) do
             if boss.chest == 179564 then tribute = boss end
         end
@@ -924,7 +978,11 @@ do
     state.instance = { id = 189, name = "Monasterio Escarlata" }
     state.subzone = "El Athenaeum"
     check("Scarlet Monastery's wing by its Spanish subzone", J.Current()[1].key == "ScarletMonasteryLibrary")
-    state.instance, state.subzone = nil, nil
+    state.instance, state.subzone, state.standingOn = { id = 429, name = "La Masacre" }, "Barrio Alabeo", 235
+    check("a Dire Maul wing by the floor's map, whatever its language: North", J.Current()[1].key == "DireMaulNorth")
+    state.standingOn = 238
+    check("and West", J.Current()[1].key == "DireMaulWest")
+    state.instance, state.subzone, state.standingOn = nil, nil, nil
     local vanCleef = J.Boss(639)
     state.account.journalLoot = { [state.guid] = { { id = vanCleef.loot[1], link = "|Hitem:" .. vanCleef.loot[1] .. "|h",
         at = 1, dungeon = "Deadmines", boss = "Edwin VanCleef" } } }
@@ -936,6 +994,30 @@ do
         if row and (rawget(row, "text") or ""):find(names.titles[644], 1, true) then about = rawget(row, "text") end
     end
     check("a boss's title in Spanish, and its kind the game's", about and about:find("Humanoide", 1, true) ~= nil)
+
+    env = { NaowhForever = { LOCALE = "itIT" } }
+    chunk = assert(loadfile("NaowhForever_Locales/itIT.lua"))
+    setfenv(chunk, env)
+    chunk()
+    local italianCatalog = env.NaowhForeverTranslation
+    local italian = {
+        code = "itIT",
+        L = function(text) return italianCatalog[text] or text end,
+        instances = { [189] = "Monastero Scarlatto", [229] = "Bastioni di Roccianera", [429] = "Maglio Infausto" },
+        areas = {},
+    }
+    ns = fixture(nil, nil, italian)
+    local byInstance = {}
+    local apart = true
+    for _, dungeon in ipairs(ns.Journal.Dungeons()) do
+        local seen = dungeon.instance and byInstance[dungeon.instance] or {}
+        if dungeon.instance then byInstance[dungeon.instance] = seen end
+        if seen[dungeon.name] then apart = false end
+        seen[dungeon.name] = true
+    end
+    check("dungeons that share an instance keep apart names when a translation is missing", apart
+        and ns.Journal.Get("ScarletMonasteryGraveyard").name == "Scarlet Monastery - Graveyard")
+    check("Dire Maul's wings in Italian", ns.Journal.Get("DireMaulWest").name == "Maglio Infausto - Ovest")
 
     ns = fixture()
     deadmines = ns.Journal.Get("Deadmines")
@@ -1005,8 +1087,10 @@ do
     check("a wide one stops at the most across", Columns(5000) == St.MAX_COLUMNS)
 
     local Plain = J.View.Parts.Plain
-    check("a where line loses its colors and has dots for dashes",
+    check("a where line loses its colors and separates its place as the house does",
         Plain("|cffffd100Ratchet|r - Crane Operator") == "Ratchet" .. St.PLACE_DOT .. "Crane Operator")
+    check("a source's middle dot is not shown: the Russian client's font has none",
+        Plain("Lady Sarevess \194\183 Blackfathom Deeps") == "Lady Sarevess - Blackfathom Deeps")
     check("a line with neither is unchanged", Plain("Plain place") == "Plain place")
 end
 
@@ -1025,6 +1109,10 @@ do
     check("a mage can use cloth", Loot.Usable(cloth))
     check("but not leather", not Loot.Usable(leather))
     check("an item the journal does not know is usable", Loot.Usable(1))
+    check("a mage can use a mage's robe, not a warlock's", not Loot.Usable(280883) and Loot.Usable(280450))
+    check("nor a tier token for other classes", not Loot.Usable(279025) and not Loot.Shown(279025, filters))
+    check("but one for mages, druids and hunters", Loot.Usable(279024) and Loot.Shown(279024, filters))
+    check("an item with no facts still goes by its classes", not Loot.Usable(1101) and Loot.Usable(4143))
     check("My Class Only hides leather", not Loot.Shown(leather, filters))
     S.Set("usableOnly", false)
     check("the filters are what was read, not the setting now", not Loot.Shown(leather, filters))
@@ -1189,23 +1277,7 @@ end
 -------------------------------------------------------------------------------
 --  Cost: counting over every dungeon, as the list and the page header do
 -------------------------------------------------------------------------------
-local function Measure(label, budget, fn)
-    -- Shared CI runners run these about 1.5x slower than a desktop, and vary.
-    if os.getenv("CI") then budget = budget * 2 end
-    fn()   -- warm up
-    local runs = 200
-    collectgarbage("collect")
-    collectgarbage("stop")
-    local before = collectgarbage("count")
-    local start = os.clock()
-    for _ = 1, runs do fn() end
-    local ms = (os.clock() - start) * 1000 / runs
-    local kb = (collectgarbage("count") - before) / runs
-    collectgarbage("restart")
-    print(("  %s: %.3f ms, %.3f KB"):format(label, ms, kb))
-    check(label .. " takes under " .. budget .. " ms", ms < budget)
-    check(label .. " makes no garbage", kb < 0.01)
-end
+local Measure = dofile("Tools/regression/measure.lua")(check)
 
 do
     local ns, state = fixture()
@@ -1261,12 +1333,13 @@ do
     check("turning the panel on with the module off hooks nothing", #state.hooks == 0)
     S.Set("enabled", true)
     check("turning the module on hooks the map", #state.hooks == 3)
-    check("and makes four frames, the kill count's, the loot's, the share asks' and the quartermasters', "
-        .. "until the map shows in a dungeon, and the one that folds the quest log there", state.frames == 5)
+    check("and makes five frames, the kill count's, the wing finder's, the loot's, the share asks' and the "
+        .. "quartermasters', until the map shows in a dungeon, and the one that folds the quest log there", state.frames == 6)
     -- Each by what it listens to.
-    local counter, looted, asks, vendors
+    local counter, wings, looted, asks, vendors
     for _, frame in ipairs(state.made) do
         if frame.events.ENCOUNTER_END then counter = frame
+        elseif frame.events.ZONE_CHANGED_INDOORS then wings = frame
         elseif frame.events.PLAYER_ENTERING_WORLD then looted = frame
         elseif frame.events.GROUP_ROSTER_UPDATE then asks = frame
         elseif frame.events.MERCHANT_SHOW then vendors = frame end
@@ -1277,6 +1350,25 @@ do
     check("which listen for boss fights", counter.events.ENCOUNTER_START and counter.events.ENCOUNTER_END)
     check("and for loading screens, not loot, outside a dungeon", looted.events.PLAYER_ENTERING_WORLD
         and not looted.events.CHAT_MSG_LOOT)
+    check("and for rooms, not mobs, outside a shared instance", wings.events.ZONE_CHANGED
+        and not wings.events.NAME_PLATE_UNIT_ADDED)
+    local function Killed(npc)
+        wings.scripts.OnEvent(wings, "PARTY_KILL", "Player-1-0001", "Creature-0-1-429-1-" .. npc .. "-0000000001")
+    end
+    state.instance = { id = 189, name = "Scarlet Monastery" }
+    wings.scripts.OnEvent(wings, "PLAYER_ENTERING_WORLD")
+    Killed(4287)
+    check("in Scarlet Monastery the first wing mob settles it", ns.Journal.Current()[1].key == "ScarletMonasteryLibrary"
+        and not wings.events.PARTY_KILL)
+    state.instance = { id = 429, name = "Dire Maul" }
+    wings.scripts.OnEvent(wings, "PLAYER_ENTERING_WORLD")
+    Killed(11489)
+    check("in Dire Maul a West boss names West", ns.Journal.Current()[1].key == "DireMaulWest")
+    check("and it keeps watching, as the wings join up", wings.events.PARTY_KILL)
+    Killed(11501)
+    check("so walking on into North and meeting its boss names North", ns.Journal.Current()[1].key == "DireMaulNorth")
+    state.instance = nil
+    wings.scripts.OnEvent(wings, "PLAYER_ENTERING_WORLD")
     -- A loading screen into a dungeon the Journal has: the game's quest log beside the map
     -- folds, and comes back as it was on leaving.
     local function LoadingScreen()
@@ -1292,12 +1384,13 @@ do
     LoadingScreen()
     check("and comes back on leaving", state.cvars.questLogOpen == "1" and state.account.journalQuestLogWas == nil)
     S.Set("enabled", false)
-    check("off again, they stop listening", next(counter.events) == nil and next(looted.events) == nil
+    check("off again, they stop listening", next(counter.events) == nil and next(wings.events) == nil
+        and next(looted.events) == nil
         and next(asks.events) == nil and next(vendors.events) == nil)
     S.Set("enabled", true)
     ns.Apply()
     check("and hooks the map only once", #state.hooks == 3)
-    check("and makes its frames only once", state.frames == 5)
+    check("and makes its frames only once", state.frames == 6)
 end
 
 -------------------------------------------------------------------------------
@@ -2038,6 +2131,48 @@ do
     picker.set(ragefireKey)
     check("picking another shows it", picker.get() == ragefireKey and tracker:IsShown())
     picker.set(deadmines.key)
+    -- Up, a party member's quest log, a roster or a bag update draws it again only when what it
+    -- shows changed.
+    do
+        local function RunTimers()
+            local timers = state.timers
+            state.timers = {}
+            for _, fn in ipairs(timers) do fn() end
+        end
+        RunTimers()
+        local trackerView
+        for _, made in ipairs(state.made) do
+            if rawget(made, "tracker") == true and rawget(made, "DrawTracker") then trackerView = made end
+        end
+        local drawTracker, drawn = trackerView.DrawTracker, 0
+        trackerView.DrawTracker = function(...)
+            drawn = drawn + 1
+            return drawTracker(...)
+        end
+        local function Event(event, arg)
+            trackerView.scripts.OnEvent(trackerView, event, arg)
+            RunTimers()
+        end
+        Event("UNIT_QUEST_LOG_CHANGED", "party1")
+        Event("GROUP_ROSTER_UPDATE")
+        Event("BAG_UPDATE_DELAYED")
+        check("the tracker up: party, roster and bag updates that change nothing leave it", drawn == 0)
+        state.party = { { name = "Ally", quests = {} } }
+        Event("GROUP_ROSTER_UPDATE")
+        check("joining a group draws it again, for its party counts", drawn == 1)
+        local shared = trackerView.questList[1].quest[ns.Journal.C.QUEST.ID]
+        state.party[1].quests[shared] = true
+        Event("UNIT_QUEST_LOG_CHANGED", "party1")
+        check("a party member taking one of its quests draws it again", drawn == 2)
+        Event("UNIT_QUEST_LOG_CHANGED", "party1")
+        check("and the same update after it does not", drawn == 2)
+        state.party = nil
+        Event("GROUP_ROSTER_UPDATE")
+        check("leaving the group draws it again", drawn == 3)
+        Event("PLAYER_EQUIPMENT_CHANGED")
+        check("other events still draw it", drawn == 4)
+        trackerView.DrawTracker = drawTracker
+    end
     ns.OpenQuestTracker(deadmines)
     check("and closes on a second click", not tracker:IsShown())
 
@@ -2138,9 +2273,37 @@ do
         check("one in your log: it opens", tracker:IsShown())
         local logOnly = Quests.List(deadmines.quests, {}, {}, false, false, true)
         check("listing that quest alone", #logOnly == 1 and logOnly[1].quest == mine.quest)
+        local mineRow
+        for _, made in ipairs(state.made) do
+            local parent = rawget(made, "markHit") and made:GetParent()
+            if parent and rawget(parent, "tracker") and rawget(made, "quest") == mine.quest then mineRow = made end
+        end
+        check("its row says it is in your log, under its name", mineRow and mineRow.where:IsShown()
+            and rawget(mineRow.where, "text"):find("In log", 1, true) ~= nil)
         S.Set("trackerLogOnlyMaxLevel", false)
         check("off again, the rest are back", #Quests.List(deadmines.quests, {}, {}) > 1 and tracker:IsShown())
         state.logged[mine.quest[1]], state.onQuest, state.maxLevel = nil, nil, nil
+        local QUEST = ns.Journal.C.QUEST
+        check("Group Quests by Zone is off by default", state.defaults.trackerByZone == false)
+        check("a quest's zone is its start map's name", Quests.StartZone({ [QUEST.MAP] = 52 }) == "Westfall")
+        check("else the where text before its comma or dash",
+            Quests.StartZone({ [QUEST.WHERE] = "Stormwind City, Old Town" }) == "Stormwind City"
+            and Quests.StartZone({ [QUEST.WHERE] = "Redridge - Lakeshire (30, 45)" }) == "Redridge")
+        check("else none", Quests.StartZone({ [QUEST.WHERE] = "Inside" }) == nil)
+        local function Headings()
+            local found = {}
+            for _, made in ipairs(state.made) do
+                local label = rawget(made, "text")
+                local text = type(label) == "table" and rawget(label, "text")
+                if type(text) == "string" and text:upper():find("^STORMWIND") and made:IsShown() then found[#found + 1] = made end
+            end
+            return #found
+        end
+        local before = Headings()
+        S.Set("trackerByZone", true)
+        check("on, the tracker heads its quests with their zone", Headings() > before)
+        S.Set("trackerByZone", false)
+        check("off again, no zone headings", Headings() == before)
     end
     -- A /reload inside: the settings are applied during that loading screen's own event, so
     -- applying them has to look where you are.
@@ -2430,7 +2593,7 @@ do
     J.View.OpenBossLoot(pickRow.boss, ragefire)
     local stackedHeader = TitleRow("Bazzalan", false)
     check("the stacked page has its name on top", stackedHeader ~= nil)
-    check("its kind is the game's name for it", rawget(stackedHeader.about, "text"):find("Humanoid", 1, true) ~= nil)
+    check("its kind is the game's name for it", rawget(stackedHeader.about, "text"):find("Type 3", 1, true) ~= nil)
     local stacked = stackedHeader:GetParent()
     local stackedAbility = PageRow(stacked, function(made) return rawget(made, "spell") == spells[1] end)
     check("its abilities written out whole", stackedAbility ~= nil
@@ -2693,6 +2856,54 @@ do
             if type(text) == "string" and text:find("^%d+ to do$") then toDo = true end
         end
         check("the header counts the quests left to do", toDo)
+        do
+            local function Saying(pattern)
+                return Shown(function(made)
+                    local label = rawget(made, "text")
+                    local text = type(label) == "table" and rawget(label, "text")
+                    return type(text) == "string" and text:find(pattern) ~= nil
+                end) ~= nil
+            end
+            local function ToDo()
+                local stat = Shown(function(made)
+                    return rawget(made, "stats") ~= nil and rawget(made, "dungeon") == hall
+                end).stats.quests
+                return stat:IsShown() and rawget(stat.text, "text") or nil
+            end
+            check("with nothing left off, nothing is said to be", not Saying("filtered") and not Saying("not listed by"))
+            local env = getfenv(J.Quests.List)
+            local color, grey = env.GetQuestDifficultyColor, env.QuestDifficultyColors.trivial
+            grey.r, grey.g, grey.b = 0.5, 0.5, 0.5
+            env.GetQuestDifficultyColor = function() return grey end
+            ns.OpenJournalWindow(hall)
+            local listed = #J.Quests.List(hall.quests, {}, {})
+            local all = #J.Quests.List(hall.quests, {}, {}, false, true)
+            check("every quest grey: the header counts only the ones listed", all > listed
+                and ToDo() == (listed > 0 and listed .. " to do" or nil))
+            check("the title says how many are filtered", Saying("%+" .. all - listed .. " filtered"))
+            check("and a line under the list says why", Saying("not listed by your filters: " .. all - listed .. " low%-level"))
+            S.Set("showLowQuests", true)
+            check("listed again, the header counts them and nothing is filtered", ToDo() == all .. " to do"
+                and not Saying("filtered") and not Saying("not listed by"))
+            S.Set("showLowQuests", false)
+            env.GetQuestDifficultyColor = color
+            local offered, none = J.QuestUnavailable, {}
+            for _, entry in ipairs(J.Quests.List(hall.quests, {}, {}, false, true)) do none[entry.quest[1]] = true end
+            J.QuestUnavailable = none
+            S.Set("questsOpen", true)
+            ns.OpenJournalWindow(hall)
+            local says, zero = false, false
+            for _, font in ipairs(state.fonts) do
+                local text = rawget(font, "text")
+                says = says or type(text) == "string" and text:find("Not offered on Forever yet|r", 1, true) ~= nil
+                zero = zero or type(text) == "string" and text:find("QUESTS.*|c%x+0|r$") ~= nil
+            end
+            check("quests nobody can take are listed with why, but counted in neither number",
+                says and zero and ToDo() == nil and not Saying("filtered"))
+            S.Set("questsOpen", nil)
+            J.QuestUnavailable = offered
+            ns.OpenJournalWindow(hall)
+        end
         local hallDone, hallTotal = J.Quests.Progress(hall.quests)
         local doneOf = hallDone .. "/" .. hallTotal .. "|r"
         local counted = false
@@ -2712,6 +2923,8 @@ do
         local open = ns.Journal.View.OpenBossLoot
         local plunderRow = Card("Plunder")
         plunderRow:GetParent().openBoss = function(boss, dungeon) opened = { boss = boss, dungeon = dungeon } end
+        plunderRow.scripts.OnMouseUp(plunderRow, "Button4")
+        check("the mouse's Back button leaves a boss alone", opened == nil)
         plunderRow.scripts.OnMouseUp(plunderRow, "LeftButton")
         check("clicking a boss opens its page", opened ~= nil and opened.boss.name == "Plunder" and opened.dungeon == hall)
         plunderRow.canPin = true
@@ -2989,7 +3202,7 @@ do
                 check("it starts, takes or is used for a quest: " .. data.name, roles > 0)
             end
         end
-        check("the quest givers and objects of every classic dungeon with one inside", entries == 60 and maps == 19)
+        check("the quest givers and objects of every classic dungeon with one inside", entries == 59 and maps == 21)
 
         local function QuestPins()
             local list = {}
@@ -3147,10 +3360,11 @@ do
 
     local NOT_PLACED = {
         Dalaran = { [246931] = "Mana Wraith" },
-        LowerBlackrockSpire = { [10584] = "Urok Doomhowl" },
+        DireMaulEast = { [16097] = "Isalien" },
+        LowerBlackrockSpire = { [10584] = "Urok Doomhowl", [16080] = "Mor Grayhoof" },
         Scholomance = { [10432] = "Vectus", [10433] = "Marduk Blackpool", [10508] = "Ras Frostwhisper",
             [16118] = "Kormok" },
-        Stratholme = { [11032] = "Malor the Zealous", [11058] = "Ezra Grimm" },
+        Stratholme = { [11143] = "Postmaster Malown", [11121] = "Black Guard Swordsmith" },
         ShapersTerrace = { [261993] = "King Op" },
         UpperBlackrockSpire = { [16042] = "Lord Valthalak" },
     }
@@ -3263,7 +3477,7 @@ do
                 if rawget(made, "also") then faded = faded + 1 end
             end
         end
-        check("Lorgus Jett: his pin and the two other spots he can spawn at", lorgus == 3 and faded == 2)
+        check("Lorgus Jett: his pin and the three other spots he can spawn at", lorgus == 4 and faded == 3)
         J.OpenDungeonMap(J.Get("Stockade"))
         local stockView = ShownView("Targorr the Dread")
         local spots = {}
@@ -3280,7 +3494,8 @@ do
             check(name .. ": his pin and the three other spots he can spawn at",
                 spots[name] and spots[name][1] == 4 and spots[name][2] == 3)
         end
-        for _, key in ipairs({ "RazorfenDowns", "Uldaman", "Maraudon", "SunkenTemple", "BlackrockDepths", "DireMaul",
+        for _, key in ipairs({ "RazorfenDowns", "Uldaman", "Maraudon", "SunkenTemple", "BlackrockDepths", "DireMaulEast",
+            "DireMaulWest", "DireMaulNorth",
             "LowerBlackrockSpire", "UpperBlackrockSpire", "Scholomance", "Stratholme", "Dalaran", "ShadowfangKeep",
             "Deadmines" }) do
             local dungeon = J.Get(key)
@@ -3562,6 +3777,17 @@ do
     check("the switch goes to its second floor", floorText.text == "Moonshrine Sanctum")
     J.ShowMapOnWorldMap(bfd)
     check("and drawn again for a boss's page, it stays there", floorText.text == "Moonshrine Sanctum")
+    J.ShowMapOnWorldMap(nil)
+    J.ShowMapOnWorldMap(bfd)
+    check("the map closed and opened again (M), it stays there", floorText.text == "Moonshrine Sanctum")
+    J.ShowMapOnWorldMap(nil)
+    J.DungeonMap.RedrawPlacing()
+    J.ShowMapOnWorldMap(bfd)
+    check("and redrawn on opening, it stays there too", floorText.text == "Moonshrine Sanctum")
+    J.ShowMapOnWorldMap(nil)
+    J.Kills.NoteRun({ bfd }, false)
+    J.ShowMapOnWorldMap(bfd)
+    check("entering a dungeon starts its map on the first floor again", floorText.text == "Pool of Ask'ar")
     J.ShowMapOnWorldMap(stockade)
     J.ShowMapOnWorldMap(bfd)
     check("another dungeon in between: it starts on its first floor again", floorText.text == "Pool of Ask'ar")
@@ -3684,9 +3910,8 @@ do
                         or (price > 0 and price % 1 == 0))
                 end
             end
-            check(faction.key .. " has a side on the PvP tab, or is a city", (faction.side ~= nil) == (tab == "pvp"
-                or faction.group == "Cities"))
-        end
+            check(faction.key .. " has a side on the PvP tab, or is a city", faction.side ~= nil or (tab ~= "pvp"
+                and faction.group ~= "Cities"))        end
     end
     local dawn, strat = FactionOf(J, "ArgentDawn"), J.Get("Stratholme")
     local linked = false
@@ -3772,7 +3997,7 @@ end
 --  search across them, and Up and Down through the faction list
 -------------------------------------------------------------------------------
 do
-    local ns, state, S = fixture({ enabled = true })
+    local ns, state, S = fixture({ enabled = true, runPanel = true, runsTab = true })
     local J = ns.Journal
     ns.Apply()
     ns.OpenJournalWindow(J.Get("Stratholme"))
@@ -3803,8 +4028,23 @@ do
         end
     end
     check("a dungeon's page links the faction earned there", Said("Argent Dawn"))
-    check("the switch over the list has its three parts", Said("Dungeons & Raids") and Said("Reputation")
+    check("the switch over the list has its four parts", Said("Dungeons") and Said("Raids") and Said("Reputation")
         and Said("PvP"))
+    local function Tab(label)
+        for _, font in ipairs(state.fonts) do
+            if rawget(font, "text") == label and Shown(font) then return true end
+        end
+        return false
+    end
+    check("the Runs tab is there with the Run Panel on", Tab("Runs"))
+    S.Set("runsTab", false)
+    check("Runs Tab off takes it away", not Tab("Runs"))
+    J.OpenRun()
+    check("the Run Panel's Open in Journal still shows the runs page", Said("No runs yet."))
+    check("and a tab click leaves it", Click("Reputation") and not Said("No runs yet."))
+    ns.OpenJournalWindow(J.Get("Stratholme"))
+    S.Set("runsTab", true)
+    check("and on brings it back", Tab("Runs"))
 
     state.standings[529] = { reaction = 6, currentStanding = 12000, currentReactionThreshold = 9000,
         nextReactionThreshold = 21000 }
@@ -3895,8 +4135,15 @@ do
         and Said("Warsong Gulch") and Said("Legs, wrists and hands.") and Said("Darkspear Islands"))
 
     -- Back to the dungeons: the page last shown there.
-    check("the first tab goes back", Click("Dungeons & Raids"))
+    check("the first tab goes back", Click("Dungeons"))
     check("to the dungeon last shown", state.account.journalTab == "dungeons" and Said("Argent Dawn"))
+    check("the Raids tab opens a raid", Click("Raids") and state.account.journalTab == "raids")
+    local List = J.DungeonList
+    check("it lists raids, not dungeons", List.Listed(J.Get("OnyxiasLair")) and not List.Listed(J.Get("Deadmines")))
+    check("Down from a raid stays among raids", List.Next(J.Get("OnyxiasLair"), 1).raid ~= nil)
+    check("and Dungeons comes back from it", Click("Dungeons") and state.account.journalTab == "dungeons"
+        and Said("Argent Dawn"))
+    check("Dungeons lists dungeons, not raids", List.Listed(J.Get("Deadmines")) and not List.Listed(J.Get("OnyxiasLair")))
 
     -- A search finds a faction by its name, with its rewards and a link to it.
     state.searchBox:SetText("argent dawn")
@@ -4115,6 +4362,14 @@ do
     local unlocked, total = Rep.Unlocked(druids, 6, Loot.ReadFilters(filters))
     check("Honored unlocks the Friendly and Honored rewards for you", unlocked > 0 and unlocked < total)
     check("the row says how many", Said(unlocked .. "/" .. total) ~= nil)
+    local CountUnlocked, counts = Rep.Unlocked, 0
+    Rep.Unlocked = function(...) counts = counts + 1 return CountUnlocked(...) end
+    J.FactionList.Paint(druids)
+    check("a repaint keeps the counts", counts == 0)
+    state.level = state.level + 1
+    J.FactionList.Paint(druids)
+    check("a new level counts them again: at 40 a class wears heavier armor", counts > 0)
+    state.level, Rep.Unlocked = state.level - 1, CountUnlocked
 
     -- Reputation's factions are no side's: the switch has nothing to do there.
     local switch
@@ -4208,6 +4463,8 @@ do
     check("into the chat box, nothing sent", #state.said == sayCount)
     -- Shift-click links it into the open chat box, and opens nothing else.
     state.inserted, state.shift = nil, true
+    logged.scripts.OnMouseUp(logged, "Button4")
+    check("the mouse's Back button leaves a quest alone", state.inserted == nil)
     logged.scripts.OnMouseUp(logged, "LeftButton")
     check("Shift-click links the quest into the chat box", state.inserted == "|Hquest:70001|h[Quest 70001]|h")
     state.shift = nil
@@ -4288,9 +4545,25 @@ do
     check("not a hand-in", rise.entry.turnin == nil)
     check("with a waypoint to who gives it", rise.entry.canWaypoint and Said("Lieutenant Haggerdin (39.5, 81.2)"))
     local hero = QuestRow("Hero of the Stormpike")
-    check("Hero of the Stormpike, after The Battle of Alterac", hero and hero.entry.step == 2 and hero.entry.steps == 2
+    check("Hero of the Stormpike, after The Battle of Alterac", hero and hero.entry.step == 3 and hero.entry.steps == 3
         and QuestRow("The Battle of Alterac"))
     check("with the weapons to choose from", J.QuestRewards[8271].choose[1] == 19107)
+    local insignia = J.Quests.Chain(rise.entry.quest)
+    local function StepID(step) return type(step) == "table" and step[1] or step end
+    local Reached, At = J.Quests.ChainReached, J.Quests.ChainAt
+    check("a chain not picked up has got nowhere, and its next step is the first",
+        Reached(insignia) == 0 and At(insignia) == 1)
+    state.onQuest = { [StepID(insignia[1])] = true }
+    check("its first step in the log has got one step in, still on the first",
+        Reached(insignia) == 1 and At(insignia) == 1)
+    state.onQuest, state.doneIds = nil, { [StepID(insignia[1])] = true, [StepID(insignia[2])] = true }
+    check("two steps handed in have got two in, on the third", Reached(insignia) == 2 and At(insignia) == 3)
+    check("a faction page still numbers each row by its own place", rise.entry.step == 2 and rise.entry.at == 2)
+    state.doneIds = nil
+    state.allDone = true
+    local _, finished = At(insignia)
+    check("a chain handed in to the end is finished", Reached(insignia) == #insignia and finished)
+    state.allDone = nil
     check("the chain's steps are named before the game knows them", J.Quests.StepName(7172) == "The Eye of Command")
     ns.OpenJournalWindow(FactionOf(J, "FrostwolfClan"))
     check("the Horde's are not an Alliance character's", not QuestRow("Hero of the Frostwolf"))
@@ -4613,6 +4886,8 @@ do
         GetAllEncounterInfos = function() return { { encounterID = 2747 } } end,
         GetSortedDropsForEncounter = function() return drops end,
         GetSortedInfoForDrop = function() return history end,
+        -- Its own clock, an hour ahead of GetTime.
+        GetLootHistoryTime = function() return state.clock * 1000 + 3600000 end,
     }
     ns.Apply()
     state.instance = { id = 36, name = "The Deadmines" }
@@ -4649,13 +4924,13 @@ do
     local record = J.Kills.Record(vanCleef)
     check("a kill keeps no drops before the rolls end", record.drops[#record.at] == false)
     local saw = "|cnIQ2:|Hitem:5191::::::::20:::::|h[Cruel Barb]|h|r"
-    drops[1] = { itemHyperlink = saw, startTime = state.clock * 1000 + 2000, rollInfos = {
+    drops[1] = { itemHyperlink = saw, startTime = state.clock * 1000 + 3602000, rollInfos = {
             { playerName = "Ding", state = 3, roll = 96, isWinner = true, playerClass = "SHAMAN" },
             { playerName = "Die Man", state = 3, roll = 74, isSelf = true, playerClass = "MAGE" } },
         winner = { playerName = "Ding" } }
-    drops[2] = { itemHyperlink = link, startTime = state.clock * 1000 - 3600000, winner = {},
+    drops[2] = { itemHyperlink = link, startTime = state.clock * 1000, winner = {},
         rollInfos = {} }   -- an hour before: another run's
-    drops[3] = { itemHyperlink = link, startTime = state.clock * 1000 + 3000, rollInfos = {} }   -- still rolling
+    drops[3] = { itemHyperlink = link, startTime = state.clock * 1000 + 3603000, rollInfos = {} }   -- still rolling
     kills.scripts.OnEvent(kills, "LOOT_HISTORY_UPDATE_DROP", 2747, 1)
     check("each drop with a winner is kept with the kill nearest it: only this run's, only ended rolls",
         record.drops[#record.at] == saw .. "\tDing,3,96,w,SHAMAN;Die Man,3,74,,MAGE")
@@ -4703,6 +4978,32 @@ do
     check("and everything that dropped, with who won it", Says("Ding"))
     check("the fastest kill says it is the record", Says("Record|r  took 1:00"))
     Panel.Show(vanCleef, from)
+
+    -- Master Loot: the history names no winner, the chat line does.
+    local function Chat(text) kills.scripts.OnEvent(kills, "CHAT_MSG_LOOT", text) end
+    Chat("Trudy receives loot: " .. link .. ".")
+    check("group loot leaves who won to the rolls", record.given[#record.at] == false)
+    state.lootMethod = 2
+    Chat("Trudy receives loot: |cnIQ1:|Hitem:2589::::::::20:::::|h[Linen Cloth]|h|r.")
+    check("an item the boss does not drop is not its loot", record.given[#record.at] == false)
+    Chat("Trudy Vale receives loot: " .. link .. ".")
+    check("an item the master looter hands out is kept with the kill, and who got it",
+        record.given[#record.at] == link .. "\tTrudy Vale,4,,w,")
+    Chat("You receive loot: " .. link .. ".")
+    check("so is one handed to you", record.given[#record.at]
+        == link .. "\tTrudy Vale,4,,w,\n" .. link .. "\tDie Man,4,,w,")
+    Panel.Show(vanCleef, from)
+    check("the panel shows who it went to", Says("Trudy Vale"))
+    Panel.Show(vanCleef, from)
+    record.drops[#record.at] = link .. "\tEmmy,0,87,w,DRUID"
+    Panel.Show(vanCleef, from)
+    check("an item with a finished roll shows the roll alone", Says("Emmy") and not Says("Trudy Vale"))
+    Panel.Show(vanCleef, from)
+    state.now = state.now + 16 * 60
+    local before = record.given[#record.at]
+    Chat("Trudy receives loot: " .. link .. ".")
+    check("long after the kill it is no longer its loot", record.given[#record.at] == before)
+    state.lootMethod = nil
     local unnamed
     for _, w in ipairs(J.Get("BlackfathomDeeps").wings) do
         for _, b in ipairs(w.bosses) do
@@ -4711,6 +5012,12 @@ do
     end
     Panel.Show(unnamed, from)
     check("a boss the game does not report says why", Says("no boss fight to the game"))
+    local barrow = J.Get("BarrowDeeps")
+    unnamed = {}
+    for k, v in pairs(barrow.wings[1].bosses[1]) do unnamed[k] = v end
+    unnamed.encounters = nil
+    Panel.Show(unnamed, from, barrow)
+    check("an open raid's boss with no known fight says so", Says("not known yet") and not Says("once the raid opens"))
 end
 
 -------------------------------------------------------------------------------
@@ -4929,6 +5236,7 @@ do
             out[1] = l.slots[slot]
             return out
         end }
+    ns.StatWeights = dofile("Tools/regression/plan_stub.lua")(env)
     for _, path in ipairs({ "NaowhForever_BiS/BiS/Quests.lua", "NaowhForever_BiS/BiS/View/QuestsPage.lua" }) do
         local chunk = assert(loadfile(path))
         setfenv(chunk, env)
@@ -4938,8 +5246,9 @@ do
     local zones = Q.Zones(list)
     local byName = {}
     for _, zone in ipairs(zones) do byName[zone.name] = zone end
-    check("the zones the quests start in", byName["Elwynn Forest"] and byName.Durotar and #zones == 3)
-    check("lowest first", zones[1].level <= zones[2].level and zones[2].level <= zones[3].level)
+    check("the zones the quests start in", byName["Elwynn Forest"] and #zones == 2)
+    check("an Alliance character is not shown a Horde quest", not byName.Durotar)
+    check("lowest first", zones[1].level <= zones[2].level)
     local own
     for _, zone in ipairs(zones) do
         if zone.data.quests[1] == journal then own = zone end
@@ -4959,6 +5268,12 @@ do
         end
     end
     state.owned[880002] = nil
+    local alliance = env.UnitFactionGroup
+    env.UnitFactionGroup = function() return "Horde" end
+    local horde = {}
+    for _, zone in ipairs(Q.Zones(list)) do horde[zone.name] = true end
+    check("a Horde character is", horde.Durotar)
+    env.UnitFactionGroup = alliance
 
     -- The page: each quest for you as the Journal's row, your picks under it.
     local view = ns.BiS.View.QuestsPage(env.CreateFrame("Frame"))
@@ -5151,16 +5466,17 @@ do
     providers[1]:RefreshAllData()
     local doors = {}
     for _, group in ipairs(pins) do
-        if group.dungeons[1].key == "DireMaul" then doors[group.door] = group end
+        doors[group.dungeons[1].key .. (group.door and ":" .. group.door or "")] = group
     end
-    check("Dire Maul has a pin for each door, none for its courtyard", doors.East and doors["East Back Door"]
-        and doors.West and doors.North and #pins == 4)
-    pin:OnAcquired(doors.West)
+    check("Dire Maul: a pin for each wing's door, East's two, none for its courtyard",
+        doors["DireMaulEast:Front Door"] and doors["DireMaulEast:Back Door"] and doors.DireMaulWest
+        and doors.DireMaulNorth and #pins == 4)
+    pin:OnAcquired(doors["DireMaulEast:Back Door"])
     pin:OnMouseEnter()
     pin:OnClick("LeftButton")
     waypoint = state.waypoints[#state.waypoints]
-    check("a door's waypoint is on that door, named for it", waypoint.map == 1444 and waypoint.x == 60.3
-        and waypoint.y == 30.7 and waypoint.title == "Dire Maul: West")
+    check("a door's waypoint is on that door, named for it", waypoint.map == 1444 and waypoint.x == 76.5
+        and waypoint.y == 35.9 and waypoint.title == "Dire Maul - East: Back Door")
     S.Set("mapEntrances", false)
     check("off again, its pins go", #pins == 0)
 end
@@ -5170,6 +5486,10 @@ do
     local J = ns.Journal
     ns.Apply()
     for id in pairs(J.Items) do state.names[id] = "Item " .. id end
+    for _, rewards in pairs(J.QuestRewards) do
+        for _, id in ipairs(rewards.choose or {}) do state.names[id] = "Item " .. id end
+        for _, id in ipairs(rewards.get or {}) do state.names[id] = "Item " .. id end
+    end
     local filters, hidden = J.Loot.ReadFilters({}), nil
     for id in pairs(J.Items) do
         if not J.Loot.Shown(id, filters) then hidden = id end
@@ -5187,6 +5507,109 @@ do
     check("a name that matches is still left out when the filters hide it", not view:Listed(hidden, "zq"))
     check("a name that does not match is left out", not view:Listed(next(J.Items), "zq"))
     Measure("a search over every dungeon and faction redrawn", 2, function() view:Redraw() end)
+end
+
+-- A search finds a dungeon by its name or a short name, and a quest's reward by the item's name;
+-- /nfdj opens a dungeon the same way.
+do
+    local ns, state = fixture({ enabled = true })
+    local J = ns.Journal
+    local S = J.Settings
+    ns.Apply()
+    local portraits = rawget(_G, "SetPortraitTextureFromCreatureDisplayID")
+    _G.SetPortraitTextureFromCreatureDisplayID = function() end
+    _G.RequestRaidInfo, _G.GetNumSavedInstances = function() end, function() return 0 end
+    local function Shown(frame)
+        while frame do
+            if rawget(frame, "shown") == false then return false end
+            frame = rawget(frame, "parent")
+        end
+        return true
+    end
+    local function ShownView()
+        for _, frame in ipairs(state.made) do
+            if rawget(frame, "waitingFor") and frame:IsVisible() then return frame end
+        end
+    end
+    local function InView(font, view)
+        while font do
+            if font == view then return true end
+            font = rawget(font, "parent")
+        end
+        return false
+    end
+    -- Said on the page the window shows, not in its dungeon list; the old layout's headings are capitals.
+    local function Said(want)
+        local view = ShownView()
+        want = want:lower()
+        for _, font in ipairs(state.fonts) do
+            local text = rawget(font, "text")
+            if type(text) == "string" and Shown(font) and InView(font, view) and text:lower():find(want, 1, true) then
+                return true
+            end
+        end
+        return false
+    end
+    local function Search(text)
+        state.searchBox:SetText(text)
+        state.onSearch()
+        for i = #state.timers, 1, -1 do table.remove(state.timers, i)() end
+    end
+
+    local wc, filters = J.Get("WailingCaverns"), J.Loot.ReadFilters({})
+    local quest, reward
+    for _, q in ipairs(wc.quests.quests) do
+        local rewards = J.Quests.Rewards(q)
+        if not reward and rewards and J.Quests.ForMe(q) then
+            for _, id in ipairs(rewards.choose or rewards.get) do
+                if not reward and J.Loot.Shown(id, filters) then quest, reward = q, id end
+            end
+        end
+    end
+    check("a Wailing Caverns quest rewards an item to search for", reward ~= nil)
+    state.names[reward] = "Zq Reward"
+
+    check("a short name is a dungeon's alias", J.IsAlias(J.Get("BlackfathomDeeps"), "bfd"))
+    check("only the whole short name", not J.IsAlias(J.Get("BlackfathomDeeps"), "bf"))
+    check("a dungeon's name matches in part", J.NameMatches(J.Get("Stratholme"), "strath"))
+
+    for _, newLayout in ipairs({ true, false }) do
+        local layout = newLayout and "in New Layout" or "in the old layout"
+        S.Set("newLayout", newLayout)
+        ns.OpenJournalWindow(J.Get("Stratholme"))
+        Search("bfd")
+        check("bfd finds Blackfathom Deeps and its bosses " .. layout,
+            Said("Blackfathom Deeps") and Said("Aku'mai") and not Said("Stratholme"))
+        Search("sm cath")
+        check("sm cath finds the Cathedral, not the other wings " .. layout,
+            Said("Scarlet Monastery - Cathedral") and not Said("Scarlet Monastery - Library"))
+        Search("wailing")
+        check("a dungeon's name finds it " .. layout, Said("Wailing Caverns") and Said("Mutanus the Devourer"))
+        Search("zq reward")
+        check("a quest's reward is found by its name, with its quest " .. layout,
+            Said("Wailing Caverns") and Said("Quest: " .. J.Quests.Name(quest)))
+        local row
+        for _, frame in ipairs(state.made) do
+            if rawget(frame, "itemID") == reward and frame:IsVisible() then row = frame end
+        end
+        check("as a row " .. layout, row ~= nil)
+        row.scripts.OnClick(row, "LeftButton")
+        check("which opens its dungeon " .. layout, ShownView().dungeon == wc)
+    end
+
+    ns.JournalCommand("ubrs")
+    check("/nfdj ubrs opens Upper Blackrock Spire", ShownView().dungeon == J.Get("UpperBlackrockSpire"))
+    ns.JournalCommand("SM")
+    check("/nfdj sm opens the first Scarlet Monastery wing", ShownView().dungeon == J.Get("ScarletMonasteryGraveyard"))
+    ns.JournalCommand("razorfen d")
+    check("/nfdj takes part of a name", ShownView().dungeon == J.Get("RazorfenDowns"))
+    ns.JournalCommand("Zq Reward")
+    state.onSearch()   -- the game's edit box runs it on SetText
+    for i = #state.timers, 1, -1 do table.remove(state.timers, i)() end
+    check("/nfdj with no dungeon by that name searches for it", state.searchBox:GetText() == "Zq Reward"
+        and ShownView().query == "zq reward")
+    _G.SetPortraitTextureFromCreatureDisplayID = portraits
+    _G.RequestRaidInfo, _G.GetNumSavedInstances = nil, nil
 end
 
 do
@@ -5235,9 +5658,12 @@ do
     S.Set("itemSources", true)
     ns.Apply()
     check("and only once", #state.itemTips == 1)
-    local lines, owner = {}, nil
+    local lines, owner, wrapped = {}
     local tooltip = {
-        AddLine = function(_, text) lines[#lines + 1] = text end,
+        AddLine = function(_, text, _, _, _, wrap)
+            lines[#lines + 1] = text
+            wrapped = wrap
+        end,
         GetOwner = function() return owner end,
     }
     local post = state.itemTips[1]
@@ -5249,6 +5675,29 @@ do
     lines = {}
     post(tooltip, { id = 6948 })
     check("an item no boss drops adds nothing", #lines == 0)
+    lines = {}
+    post(tooltip, { id = 22703 })
+    check("a reputation reward names its faction and standing",
+        #lines == 1 and lines[1] == "Reward from Argent Dawn, FACTION_STANDING_LABEL8")
+    lines = {}
+    post(tooltip, { id = 6087 })
+    check("a dungeon quest's reward names the quest and its dungeon",
+        #lines == 1 and lines[1] == "Reward from The Defias Brotherhood, The Deadmines")
+    lines = {}
+    post(tooltip, { id = 647 })
+    check("anything else shows its known source", #lines == 1 and lines[1] == "Source: World drop")
+    for _ = 1, 2 do
+        lines, wrapped = {}, nil
+        post(tooltip, { id = 226907 })
+        check("Deathmist Bracers keep their quest source on each refresh",
+            #lines == 1 and lines[1] == "Source: An Earnest Proposition - Quest")
+        check("the source can wrap within the item tooltip", wrapped == true)
+    end
+    lines = {}
+    post(tooltip, { id = 888 })
+    check("a boss drop shows its boss, not the known source too",
+        #lines == 1 and lines[1]:find("^Drops from Lady Sarevess, Blackfathom Deeps") ~= nil)
+    lines = {}
     owner = { journalItem = true }
     post(tooltip, { id = 5202 })
     check("the Journal's own item rows add nothing", #lines == 0)
@@ -5699,6 +6148,119 @@ do
 end
 
 -------------------------------------------------------------------------------
+--  Item Sets: off by default; the sets for your class at first; the kind and Started picks; on the
+--  window, each set folded with your pieces, opening to its pieces, where they come from and its
+--  bonuses; /nf sets
+-------------------------------------------------------------------------------
+do
+    local ns, state, S = fixture({ enabled = true })
+    local J = ns.Journal
+    local Sets = J.Sets
+    local DEFIAS, VANCLEEF_DROP, GREENSKIN_DROP = 161, 10399, 10403
+    local MAGE_BIT, ALL = 128, 0
+    check("Item Sets starts off", state.defaults.itemSets == false)
+    local out = {}
+    local n = Sets.Collect(out)
+    local mine = true
+    for i = 1, n do
+        local classes = out[i].classes
+        if classes ~= ALL and math.floor(classes / MAGE_BIT) % 2 == 0 then mine = false end
+    end
+    check("Your Class is picked first: only sets a mage's class or armor fits", n > 0 and mine)
+    local groups = Sets.Groups()
+    local yours, kind, started = groups[2].picks[1], groups[1].picks, groups[2].picks[2]
+    Sets.Toggle(yours)
+    local all = Sets.Collect(out)
+    check("without it, every set", all > n and all == #J.ItemSets)
+    local defias
+    for _, set in ipairs(J.ItemSets) do
+        if set.id == DEFIAS then defias = set end
+    end
+    check("Defias Leather is a dungeon set", defias ~= nil and defias.kind == "dungeon")
+    Sets.Toggle(kind[1])
+    n = Sets.Collect(out)
+    local dungeons, listed = n > 0, false
+    for i = 1, n do
+        if out[i].kind ~= "dungeon" then dungeons = false end
+        if out[i] == defias then listed = true end
+    end
+    check("a kind lists only its sets", dungeons and listed and n < all)
+    Sets.Toggle(kind[1])
+    Sets.Toggle(started)
+    check("Started lists none while you have no piece", Sets.Collect(out) == 0)
+    state.owned[GREENSKIN_DROP] = 1
+    n = Sets.Collect(out)
+    check("and a set once you have one of it", n == 1 and out[1] == defias)
+    check("its count is the pieces you have", Sets.Count(defias) == "1/" .. #defias.items)
+    Sets.Toggle(started)
+    check("a piece the Journal lists names its boss and dungeon", select(2, Sets.Where(VANCLEEF_DROP)).name == "Edwin VanCleef"
+        and Sets.Where(VANCLEEF_DROP) == "Edwin VanCleef" .. J.Style.PLACE_DOT .. "The Deadmines")
+    check("the client's set name wins, the data's when it has none", Sets.Name(defias) == "Defias Leather")
+    state.setNames = { [DEFIAS] = "Defias-Leder" }
+    check("the client's name in its language", Sets.Name(defias) == "Defias-Leder")
+    state.setNames = nil
+    local roles = {}
+    for _, set in ipairs(J.ItemSets) do
+        if set.name == "Feralheart Raiment" then roles[set.role] = set end
+    end
+    check("Forever's Tier 0.5 lists a set for each role, named with it", roles.tank and roles.healer and roles.caster
+        and roles.melee and Sets.Name(roles.tank) == "Feralheart Raiment (Tank)")
+
+    ns.Apply()
+    ns.OpenJournalWindow(J.Get("Deadmines"))
+    local function Hanger()
+        for _, frame in ipairs(state.made) do
+            if rawget(frame, "tip") == "Item Sets" then return frame end
+        end
+    end
+    check("off, the window has no hanger", Hanger() == nil)
+    check("nor does /nf sets open it", ns.OpenItemSets() == nil and Hanger() == nil)
+    S.Set("itemSets", true)
+    local hanger = Hanger()
+    check("on, its hanger is on the title bar", hanger ~= nil and hanger:IsShown())
+    hanger.scripts.OnClick(hanger)
+    local view
+    for _, frame in ipairs(state.made) do
+        if rawget(frame, "sets") and frame:IsVisible() then view = frame end
+    end
+    check("the hanger opens Item Sets on the window's page", view ~= nil)
+    local function Shown(key, value)
+        for _, frame in ipairs(state.made) do
+            if rawget(frame, key) == value and frame:IsShown() then return frame end
+        end
+    end
+    check("a set is folded: no pieces listed", Shown("itemID", VANCLEEF_DROP) == nil)
+    Sets.Toggler(defias, view)()
+    local piece = Shown("itemID", VANCLEEF_DROP)
+    check("opened, its pieces are listed with where they drop", piece ~= nil
+        and piece.where == "Edwin VanCleef" .. J.Style.PLACE_DOT .. "The Deadmines")
+    check("and its bonuses", Shown("spell", defias.bonuses[2]) ~= nil)
+    piece.scripts.OnClick(piece, "LeftButton")
+    check("a piece's click opens its boss's dungeon", view.dungeon == J.Get("Deadmines") and not view.sets)
+    local draws, begin = 0, view.Begin
+    view.Begin = function(...)
+        draws = draws + 1
+        return begin(...)
+    end
+    ns.OpenItemSets()
+    view.Begin = begin
+    check("/nf sets opens the page again", view.sets)
+    check("drawing it once", draws == 1)
+    piece = Shown("itemID", VANCLEEF_DROP)
+    check("its pieces know their dungeon", piece ~= nil and piece.dungeon == J.Get("Deadmines"))
+    view.kinds.item.Set(piece, VANCLEEF_DROP, nil, nil, nil, nil, "Crafted")
+    check("an item row drawn again without a dungeon forgets its old one", piece.boss == nil and piece.dungeon == nil)
+    piece.scripts.OnClick(piece, "LeftButton")
+    check("so its click opens no dungeon", view.sets)
+    ns.OpenItemSets()
+    Sets.Toggler(defias, view)()
+    Sets.Toggle(yours)
+    check("Your Class is picked again", not Sets.Picked(started) and Sets.Picked(yours))
+    S.Set("itemSets", false)
+    check("turned off, the hanger goes and the page comes back", not hanger:IsShown() and not view.sets)
+end
+
+-------------------------------------------------------------------------------
 --  New Layout: on by default; nothing of it is built while it is off; on, it shows its pages
 -------------------------------------------------------------------------------
 do
@@ -5728,18 +6290,22 @@ do
     check("at Map Size 100% the window keeps its size", window.w == St.WINDOW_W and window.h == St.WINDOW_H)
     state.env.UIParent:SetSize(2133, 1200)
     S.Set("mapSize", 1.5)
-    check("a bigger map grows the window by its extra width and height",
-        window.w == St.WINDOW_W + 220 and window.h == St.WINDOW_H + 147)
-    check("so the loot beside it keeps its width", loot.w == lootW)
-    state.env.UIParent:SetSize(1365, 768)
+    local wideW = window.w
+    check("a bigger map grows the window wider, never taller", wideW > St.WINDOW_W and window.h == St.WINDOW_H)
+    check("and the loot beside it grows with it: the map keeps two thirds", loot.w > lootW)
+    state.env.UIParent:SetSize(St.WINDOW_W + 32, 768)
     S.Set("mapSize", 2)
-    check("on a screen with no room to spare the map stays at its own size",
+    check("on a screen with no room to spare the window stays at its own size",
         window.w == St.WINDOW_W and window.h == St.WINDOW_H)
-    state.env.UIParent:SetSize(2133, St.WINDOW_H + 32 + 100)
+    state.env.UIParent:SetSize(St.WINDOW_W + 32 + 100, 1200)
     S.Set("mapSize", 1.9)
     check("with a little room it grows only as far as the screen allows",
-        window.h > St.WINDOW_H and window.h <= St.WINDOW_H + 101 and window.w < St.WINDOW_W + 396)
-    check("and the loot still keeps its width", loot.w == lootW)
+        window.w > St.WINDOW_W and window.w <= St.WINDOW_W + 101 and window.h == St.WINDOW_H)
+    check("and a bigger setting on a big screen grows it further", (function()
+        state.env.UIParent:SetSize(2133, 1200)
+        S.Set("mapSize", 1.9)
+        return window.w > wideW
+    end)())
     local Finder = J.Finder
     S.Set("lootFinder", true)
     Finder.Toggle(Finder.GROUPS[1].picks[1])
@@ -5764,6 +6330,384 @@ do
     S.Set("mapSize", 1)
     _G.SetPortraitTextureFromCreatureDisplayID = portraits
     _G.RequestRaidInfo, _G.GetNumSavedInstances = nil, nil
+end
+
+-------------------------------------------------------------------------------
+--  Dire Maul split into its wings: what was saved under the old key moves, once
+-------------------------------------------------------------------------------
+do
+    local ns, state = fixture({ enabled = true })
+    local J = ns.Journal
+    local westPin = next(J.Maps.DireMaulWest.pins)
+    local north = { dungeon = "DireMaul", wing = 3, kills = { [362] = 50 }, done = 900, trash = 40 }
+    local west = { dungeon = "DireMaul", wing = 2, kills = {}, done = 700, trash = 30 }
+    local open = { dungeon = "DireMaul", kills = {}, trash = 55 }
+    local crossed = { dungeon = "DireMaul", wing = 2, kills = { [2792] = 10, [350] = 20 }, done = 800, trash = 35 }
+    local partial = { dungeon = "DireMaul", kills = { [350] = 5 } }
+    local deadmines = { dungeon = "Deadmines", wing = 1, kills = {}, done = 500, trash = 10 }
+    local looted = { dungeon = "DireMaul", boss = "Tendris Warpwood" }
+    local account = state.account
+    account.journalRuns = { [state.guid] = { north, west, open, crossed, partial, deadmines } }
+    account.journalLoot = { me = { looted } }
+    account.journalTrash = { DireMaul = 99, Deadmines = 10 }
+    account.journalMapPins = { DireMaul = { [westPin] = { 2, 0.5, 0.5 }, entrance = { 1, 0.1, 0.1 } } }
+    local parked = { route = { "Dire Maul" } }
+    local list = { route = { "Scholomance", "Dire Maul", "Stratholme", "Dire Maul - West" }, bySpec = { frost = parked } }
+    account.bisLists = { MAGE = { lists = { list } } }
+    ns.Apply()
+    check("a run moves to the wing of the boss it killed", north.dungeon == "DireMaulNorth" and north.wing == 1)
+    check("a run with no kills moves by its old wing", west.dungeon == "DireMaulWest" and west.wing == 1)
+    check("and one with neither to the first wing", open.dungeon == "DireMaulEast")
+    check("a finished run stays on the wing it finished, whatever else it killed first",
+        crossed.dungeon == "DireMaulWest" and crossed.wing == 1)
+    check("an unfinished run goes by its kills", partial.dungeon == "DireMaulWest")
+    check("other dungeons' runs stay", deadmines.dungeon == "Deadmines")
+    check("a moved run counts for its wing's best time", J.Runs.BestTime("DireMaulWest", 1) == 700)
+    check("loot moves to the wing of its boss", looted.dungeon == "DireMaulWest")
+    check("trash totals come from the moved finished runs", account.journalTrash.DireMaulNorth == 40
+        and account.journalTrash.DireMaulWest == 35 and account.journalTrash.DireMaulEast == nil
+        and account.journalTrash.DireMaul == nil and account.journalTrash.Deadmines == 10)
+    local pins = account.journalMapPins
+    check("a moved map pin goes to the wing whose map has it", pins.DireMaulWest[westPin][1] == 2
+        and (pins.DireMaulNorth or {})[westPin] == nil and pins.DireMaul == nil)
+    check("the moved entrance to the wing whose map has the entrance", pins.DireMaulNorth.entrance[2] == 0.1
+        and pins.DireMaulWest.entrance == nil)
+    check("a BiS route names the three wings where Dire Maul was, once each", table.concat(list.route, ",")
+        == "Scholomance,Dire Maul - East,Dire Maul - West,Dire Maul - North,Stratholme")
+    check("and so does a route parked for another spec", table.concat(parked.route, ",")
+        == "Dire Maul - East,Dire Maul - West,Dire Maul - North")
+    check("the move is remembered", account.journalSplitDone.DireMaul == true)
+    local late = { dungeon = "DireMaul", wing = 2, kills = {} }
+    table.insert(account.journalRuns[state.guid], late)
+    ns.Apply()
+    check("and not run again", late.dungeon == "DireMaul")
+end
+
+-------------------------------------------------------------------------------
+--  New Layout's dungeon page: an item jump, the portraits' kills, a dungeon with no bosses
+-------------------------------------------------------------------------------
+do
+    local ns, state, S = fixture({ enabled = true })
+    local J = ns.Journal
+    ns.Apply()
+    _G.RequestRaidInfo, _G.GetNumSavedInstances = function() end, function() return 0 end
+    local portraits = rawget(_G, "SetPortraitTextureFromCreatureDisplayID")
+    _G.SetPortraitTextureFromCreatureDisplayID = function() end
+    local function Made(field)
+        for _, frame in ipairs(state.made) do
+            if rawget(frame, field) ~= nil then return frame end
+        end
+    end
+    local function Face(boss)
+        for _, frame in ipairs(state.made) do
+            if rawget(frame, "disc") and rawget(frame, "boss") == boss and frame:IsShown() then return frame end
+        end
+    end
+    local deadmines = J.Get("Deadmines")
+    ns.OpenJournalWindow(deadmines)
+    S.Set("newLayout", true)
+    local infoView = Made("withLoot")
+    local infoScroll = infoView:GetParent()
+    infoScroll.SetVerticalScroll = function(f, y) f.scrolled = y end
+    local listed = Made("lootDense").pools.item
+    local last, item
+    for i = 1, listed.used do
+        local shown = listed[i]
+        if shown.boss and not shown.boss.trash then last, item = shown.boss, shown.itemID end
+    end
+    ns.OpenJournalWindow(deadmines, nil, nil, item)
+    local row = infoView:Find("item", function(r, id) return r.itemID == id end, item)
+    check("an item jump shows its boss's page, scrolled to the item", infoScroll:IsShown() and infoView.boss == last
+        and row and (infoScroll.scrolled or 0) > 0)
+
+    -- The mouse's Back button goes up one page at a time: the boss, then its dungeon.
+    local function MouseBack()
+        for _, event in ipairs({ "GLOBAL_MOUSE_DOWN", "GLOBAL_MOUSE_UP" }) do
+            for _, frame in ipairs(state.made) do
+                if frame.events[event] then frame.scripts.OnEvent(frame, event, "Button4") break end
+            end
+        end
+    end
+    _G.GetMouseFoci = function() return { infoView } end
+    MouseBack()
+    check("on a boss's page the mouse's Back button shows all bosses", not infoScroll:IsShown() and J.DungeonPane.shown)
+    MouseBack()
+    check("and on the dungeon's, all dungeons", not J.DungeonPane.shown)
+    _G.GetMouseFoci = nil
+
+    local noMap, alcazMap = J.Get("AlcazPrison"), J.Maps.AlcazPrison
+    J.Maps.AlcazPrison = nil
+    local first = noMap.wings[1].bosses[1]
+    for _, frame in ipairs(state.made) do
+        if rawget(frame, "disc") then frame.SetAlpha = function(f, alpha) f.alpha = alpha end end
+    end
+    local current, thisRun = J.Current, J.Kills.ThisRun
+    J.Current = function() return { noMap } end
+    J.Kills.ThisRun = function(boss) return boss == first end
+    ns.OpenJournalWindow(noMap)
+    local face = Face(first)
+    check("inside a dungeon with no map, its portraits grey the bosses killed this run",
+        face and face.alpha < 1)
+    J.Current, J.Kills.ThisRun = current, thisRun
+
+    local strip, wings = face:GetParent(), noMap.wings
+    noMap.wings = {}
+    ns.OpenJournalWindow(noMap)
+    check("a dungeon with no bosses has no row of portraits", strip.h == 0 and Face(first) == nil)
+    noMap.wings = wings
+    J.Maps.AlcazPrison = alcazMap
+
+    S.Set("newLayout", false)
+    _G.SetPortraitTextureFromCreatureDisplayID = portraits
+    _G.RequestRaidInfo, _G.GetNumSavedInstances = nil, nil
+end
+
+-- The Run Panel: its key binding shows and hides it, Lock Window keeps it from being dragged, and
+-- End This Run asks first, then ends the run.
+do
+    local ns, state, S = fixture({ enabled = true })
+    local J = ns.Journal
+    ns.Apply()
+    local portraits = rawget(_G, "SetPortraitTextureFromCreatureDisplayID")
+    _G.SetPortraitTextureFromCreatureDisplayID = function() end
+    state.env.C_Timer.NewTicker = function() return { Cancel = function() end } end
+    -- The trash bar's gradient needs the game's status bar; the stub frame has none.
+    local Parts = ns.Shared.Parts
+    local progressLine = Parts.ProgressLine
+    Parts.ProgressLine = function(parent) return state.env.CreateFrame("Frame", nil, parent) end
+    local run = { dungeon = "Deadmines", start = 1000, kills = {}, loot = {}, copper = 0, worth = 0, xp = 0, deaths = 0,
+        trash = 0, out = 0, needWon = 0, needLost = 0, rolled = {} }
+    local Runs = J.Runs
+    local on, open, inside, ended = Runs.On, Runs.Open, Runs.Inside, Runs.End
+    local endedRuns = 0
+    Runs.On, Runs.Open, Runs.Inside = function() return true end, function() return run end, function() return true end
+    Runs.End = function() endedRuns = endedRuns + 1 end
+    local asked
+    ns.Confirm = function(text, onYes) asked = { text = text, yes = onYes } end
+
+    state.env.NaowhForever_ToggleRunPanel()
+    check("its key binding shows the Run Panel", J.RunPanel.IsShown())
+    local finish
+    for _, button in ipairs(state.buttons) do
+        if button.label == "End This Run" then finish = button end
+    end
+    check("the full panel has End This Run", finish ~= nil and finish:IsShown())
+    finish.onClick(finish)
+    check("which asks first", asked ~= nil and asked.text:find("End this run?", 1, true) and endedRuns == 0)
+    asked.yes()
+    check("and ends the run on yes", endedRuns == 1)
+
+    local panel = finish:GetParent():GetParent()
+    while panel and not rawget(panel, "opts") do panel = panel:GetParent() end
+    check("the panel is a tracker panel", panel ~= nil)
+    check("it can be dragged while Lock Window is off", not panel.opts.locked())
+    S.Set("runLocked", true)
+    check("and not while it is on", panel.opts.locked())
+    S.Set("runLocked", false)
+
+    S.Set("runCompact", true)
+    check("the compact panel leaves End This Run out", not finish:IsShown())
+    S.Set("runCompact", false)
+
+    local bossRow
+    for _, frame in ipairs(state.made) do
+        if rawget(frame, "boss") and rawget(frame, "pills") and frame:IsShown() and not bossRow then bossRow = frame end
+    end
+    check("the full panel lists the bosses", bossRow ~= nil)
+    local tipRow
+    for _, frame in ipairs(state.made) do
+        if rawget(frame, "pills") and frame:IsShown() and frame.boss and J.Tip(frame.boss) and not tipRow then tipRow = frame end
+    end
+    local hoverLines = {}
+    rawset(state.tooltip, "AddLine", function(_, text) hoverLines[#hoverLines + 1] = text end)
+    tipRow.scripts.OnEnter(tipRow)
+    rawset(state.tooltip, "AddLine", nil)
+    check("hovering a boss shows Naowh's tip", hoverLines[1] == "Naowh's tip" and hoverLines[2] == J.Tip(tipRow.boss))
+    local openLoot, openPage = J.View.OpenBossLoot, J.OpenBossPage
+    local lootFor, pageFor
+    J.View.OpenBossLoot = function(boss, dungeon) lootFor = { boss, dungeon } end
+    J.OpenBossPage = function(dungeon, boss) pageFor = { boss, dungeon } end
+    bossRow.scripts.OnClick(bossRow, "RightButton")
+    check("right-clicking a boss opens its loot",
+        lootFor and lootFor[1] == bossRow.boss and lootFor[2] == J.Get("Deadmines") and pageFor == nil)
+    bossRow.scripts.OnClick(bossRow, "LeftButton")
+    check("clicking it still opens it in the Journal", pageFor and pageFor[1] == bossRow.boss)
+    J.View.OpenBossLoot, J.OpenBossPage = openLoot, openPage
+    bossRow.scripts.OnClick(bossRow, "RightButton")
+    check("the popup shows that boss's loot", J.View.BossLootShown(bossRow.boss))
+    bossRow.scripts.OnClick(bossRow, "RightButton")
+    check("right-clicking the boss again closes it", not J.View.BossLootShown(bossRow.boss))
+
+    S.Set("runCompact", true)
+    local face
+    for _, frame in ipairs(state.made) do
+        if rawget(frame, "boss") and rawget(frame, "ring") and not rawget(frame, "pills") and frame:IsShown() and not face then
+            face = frame
+        end
+    end
+    check("the compact panel's boss faces take clicks", face ~= nil and face.scripts.OnClick ~= nil)
+    if face then
+        do
+            local today, done = J.Reals.Today, J.Reals.Done
+            local claimed = false
+            state.currency = { iconFileID = 133799 }
+            J.Reals.Today = function(boss) return boss == face.boss and not claimed end
+            J.Reals.Done = function(boss) return boss == face.boss and claimed end
+            check("no compact coin while off", not face.real)
+            S.Set("undermineReals", true)
+            check("available Real shows in color", face.real and face.real:IsShown()
+                and face.real.texture == 133799 and face.real.desaturated == false)
+            claimed = true
+            S.Set("runCompact", false)
+            S.Set("runCompact", true)
+            check("earlier daily kill greys the coin without a run tick", face.real.desaturated and not face.tick:IsShown())
+            local id = face.boss.encounters[1]
+            run.kills[id] = 20
+            S.Set("runCompact", false)
+            S.Set("runCompact", true)
+            check("a current kill keeps both the grey coin and the run tick",
+                face.real:IsShown() and face.real.desaturated and face.tick:IsShown())
+            run.kills[id] = nil
+            S.Set("undermineReals", false)
+            check("turning Reals off hides the reused coin", not face.real:IsShown())
+            J.Reals.Today, J.Reals.Done = today, done
+            state.currency = nil
+        end
+        face.scripts.OnClick(face, "RightButton")
+        check("right-clicking a compact boss face opens its loot", J.View.BossLootShown(face.boss))
+        face.scripts.OnClick(face, "RightButton")
+        check("and right-clicking it again closes it", not J.View.BossLootShown(face.boss))
+        pageFor = nil
+        J.OpenBossPage = function(_, boss) pageFor = boss end
+        face.scripts.OnClick(face, "LeftButton")
+        check("clicking a compact boss face opens it in the Journal", pageFor == face.boss)
+        J.OpenBossPage = openPage
+        local dragged
+        panel.GetScript = function(frame, script) return frame.scripts[script] end
+        local drag = panel.scripts.OnDragStart
+        panel.scripts.OnDragStart = function(frame) dragged = frame end
+        face.scripts.OnDragStart(face)
+        check("dragging a compact boss face moves the panel", dragged == panel)
+        panel.scripts.OnDragStart, panel.GetScript = drag, nil
+    end
+    S.Set("runCompact", false)
+
+    -- Money, XP, trash and a pull refresh its numbers alone; loot, a death or a Need roll draw it again.
+    do
+        local function RunTimers()
+            local timers = state.timers
+            state.timers = {}
+            for _, fn in ipairs(timers) do fn() end
+        end
+        RunTimers()
+        local listeners = select(2, debug.getupvalue(Runs.OnChange, 1))
+        local function Stats()
+            for _, fn in ipairs(listeners) do fn("stats") end
+            RunTimers()
+        end
+        local VP = J.View.Parts
+        local setFace, drawn = VP.SetBossFace, 0
+        VP.SetBossFace = function(...)
+            drawn = drawn + 1
+            return setFace(...)
+        end
+        local trashTotal, counted = Runs.TrashTotal, 0
+        Runs.TrashTotal = function(...)
+            counted = counted + 1
+            return trashTotal(...)
+        end
+        run.copper, run.xp, run.trash = 500, 1200, 3
+        Stats()
+        check("money, XP and trash update its numbers without drawing its bosses again", drawn == 0 and counted == 1)
+        run.loot[1] = { id = J.Boss(639).loot[1], link = "[Loot]", boss = "Nobody", at = 1000 }
+        Stats()
+        check("loot draws it again", drawn > 0)
+        drawn = 0
+        run.deaths = 1
+        Stats()
+        check("so does a death, for its footer", drawn > 0)
+        drawn = 0
+        run.needWon = 1
+        Stats()
+        check("and a Need roll won", drawn > 0)
+        drawn = 0
+        local wanted = J.Boss(639).loot[2]
+        J.Favourites.Toggle(wanted)
+        S.Set("favourites", true)
+        RunTimers()
+        drawn = 0
+        run.trash = 4
+        Stats()
+        check("a favourite still missing keeps its row as drawn", drawn == 0)
+        state.owned[wanted] = 1
+        Stats()
+        check("one looted outside the run's loot draws its row again", drawn > 0)
+        J.Favourites.Toggle(wanted)
+        S.Set("favourites", false)
+        state.owned[wanted] = nil
+        VP.SetBossFace, Runs.TrashTotal = setFace, trashTotal
+    end
+
+    state.env.NaowhForever_ToggleRunPanel()
+    check("the key binding again hides it", not J.RunPanel.IsShown())
+
+    Runs.On, Runs.Open, Runs.Inside, Runs.End = on, open, inside, ended
+    Parts.ProgressLine = progressLine
+    _G.SetPortraitTextureFromCreatureDisplayID = portraits
+end
+
+-------------------------------------------------------------------------------
+--  Fold Shared Loot: a dungeon's shared drops once, under Shared Loot, not under each boss
+-------------------------------------------------------------------------------
+do
+    local ns, state, S = fixture({ enabled = true, newLayout = false, usableOnly = false })
+    local J = ns.Journal
+    ns.Apply()
+    local HELM = 252512
+    local stockade = J.Get("Stockade")
+    check("the build lists the Stockade's shared loot", stockade.shared ~= nil and #stockade.shared > 0)
+    ns.OpenJournalWindow(stockade)
+    local view
+    for _, frame in ipairs(state.made) do
+        if rawget(frame, "skipped") and rawget(frame, "dungeon") == stockade and frame.pools.item.used > 0 then
+            view = frame
+        end
+    end
+    local function Rows(id)
+        local rows, items = {}, view.pools.item
+        for i = 1, items.used do
+            if items[i].itemID == id then rows[#rows + 1] = items[i] end
+        end
+        return rows
+    end
+    local function Section(title)
+        local sections = view.pools.section
+        for i = 1, sections.used do
+            if sections[i].text.text:find(title, 1, true) then return sections[i] end
+        end
+    end
+    local bosses = 0
+    for _, boss in ipairs(stockade.wings[1].bosses) do
+        for _, id in ipairs(not boss.trash and boss.loot or {}) do
+            if id == HELM then bosses = bosses + 1 end
+        end
+    end
+    check("off, a shared drop is listed under each boss", bosses >= 2 and #Rows(HELM) == bosses
+        and Section("SHARED LOOT") == nil)
+    S.Set("foldSharedLoot", true)
+    check("on, it is under no boss and Shared Loot is folded shut", #Rows(HELM) == 0
+        and Section("SHARED LOOT") ~= nil and not S.Get("sharedLootOpen"))
+    S.Set("sharedLootOpen", true)
+    local rows = Rows(HELM)
+    check("opened, it is listed once, naming the bosses that drop it", #rows == 1 and rows[1].boss == nil
+        and rows[1].from:find(stockade.wings[1].bosses[2].name, 1, true) ~= nil)
+    check("a boss's own items stay on its card", #Rows(stockade.wings[1].bosses[2].loot[1]) == 1)
+    S.Set("sharedLootOpen", false)
+    ns.OpenJournalWindow(stockade, nil, nil, HELM)
+    check("a jump to a shared drop opens Shared Loot at it", S.Get("sharedLootOpen") == true and #Rows(HELM) == 1)
+    S.Set("foldSharedLoot", false)
+    check("off again, it is back under each boss", #Rows(HELM) == bosses)
+    S.Set("sharedLootOpen", false)
 end
 
 print(("test-dungeon-journal: %d checks passed"):format(checks))

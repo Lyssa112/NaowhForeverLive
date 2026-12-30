@@ -40,6 +40,8 @@ Setup.ITEMS = {
         blurb = ns.L("Paladin blessings shared with your group.") },
     professions = { addon = "NaowhForever_Professions", db = "professions", key = "enabled",
         blurb = ns.L("Recipes, reagents and crafting in one window.") },
+    bags = { addon = "NaowhForever_Bags", db = "bags", key = "enabled",
+        blurb = ns.L("Your bags in one window, sorted and searchable.") },
     market = { addon = "NaowhForever_Market", db = "market", key = "enabled",
         blurb = ns.L("Your bags priced and posted at the auction house.") },
     macros = { addon = "NaowhForever_Macros", db = "macros", key = "enabled",
@@ -64,6 +66,8 @@ Setup.ITEMS = {
         blurb = ns.L("A druid's mana while shapeshifted.") },
     raidDebuffs = { addon = "NaowhForever_RaidDebuffs", db = "raidDebuffs", key = "enabled",
         blurb = ns.L("The raid debuffs on your target.") },
+    raidTools = { addon = "NaowhForever_RaidTools", db = "raidTools", key = "enabled",
+        blurb = ns.L("Boss reminders, a marker bar and a raid list.") },
     trackingReminder = { addon = "NaowhForever_TrackingReminder", db = "trackingReminder", key = "enabled",
         blurb = ns.L("Reminds you to turn on tracking.") },
     undermineReal = { addon = "NaowhForever_UndermineReal", db = "undermineReal", key = "enabled",
@@ -110,8 +114,8 @@ local function PresetOn(preset, m)
     return SwitchIn(preset.profile[m.db], m)
 end
 
-local function SwitchOn(m)
-    return SwitchIn(ns.SettingsRoot()[m.db], m)
+local function SwitchOn(m, root)
+    return SwitchIn((root or ns.SettingsRoot())[m.db], m)
 end
 
 local function Enabled(m)

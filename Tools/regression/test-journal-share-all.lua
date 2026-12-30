@@ -18,7 +18,7 @@ local function Data()
     return {
         QuestData = {},
         QuestPrereqs = {}, QuestChains = {}, QuestWhere = {}, QuestChainNames = {},
-        QuestChainStarts = {}, QuestTurnIns = {},
+        QuestChainStarts = {}, QuestTurnIns = {}, QuestPartOf = {},
         QuestMinLevel = { [214] = 14, [600] = 30 },
     }
 end
@@ -37,6 +37,7 @@ local function Fixture(opts)
     local seen = { pushed = {}, printed = {}, timers = {} }
     local J = Data()
     J.Sharing = {}
+    J.Settings = { Get = function(key) return key == "hiddenQuests" and {} or nil end }
     local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower,
         OnApply = function() end,
         Journal = J, Shared = {},

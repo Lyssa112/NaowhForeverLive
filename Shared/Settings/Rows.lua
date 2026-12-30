@@ -9,7 +9,7 @@ local SS = Settings.Style
 local PAD, CONTROL_GAP, CONTROL_LEVEL, RULE_ALPHA = SS.PAD, SS.CONTROL_GAP, SS.CONTROL_LEVEL, SS.RULE_ALPHA
 local DIM_ALPHA = SS.DIM_ALPHA
 local SMALL_SIZE = SS.SMALL_SIZE
-local ROW_H = 36
+local ROW_H, CLOSED_TINT_ALPHA = 36, 0.45
 local HEAD_H, GROUP_H = SS.HEAD_H, SS.GROUP_H
 local FOOT_H = 30
 local DOT_X = 5
@@ -300,9 +300,13 @@ end
 local function NewHead(view)
     local head = CreateFrame("Button", nil, view)
     head:SetHeight(HEAD_H)
-    local fill = ns.Solid(head, "BACKGROUND", T.panel, 1)
-    fill:SetAllPoints()
-    fill:Hide()
+    if not ns.foreverSkin then
+        head.tint = Parts.Band(head, nil, T.accent, Shared.Style.CARD_TINT_ALPHA)
+        head.rail = ns.Solid(head, "ARTWORK", T.accent, 1)
+        head.rail:SetPoint("TOPLEFT", 1, -1)
+        head.rail:SetPoint("BOTTOMLEFT", 1, 1)
+        head.rail:SetWidth(3)
+    end
     head.rule = Rule(head, 1)
     head.chevron = head:CreateTexture(nil, "ARTWORK")
     head.chevron:SetTexture(ns.UI.CHEVRON)
@@ -325,9 +329,10 @@ local function NewHead(view)
     head:SetScript("OnEnter", HeadEnter)
     head:SetScript("OnLeave", HeadLeave)
     if ns.foreverSkin then
-        fill:Hide()
         Parts.ForeverBar(head)
         head.summary:SetJustifyH("RIGHT")
+    else
+        Parts.HoverFade(head)
     end
     return head
 end
@@ -400,6 +405,10 @@ local function SetHead(head, card, isOpen, held)
     head.chevron:SetRotation(isOpen and OPEN_TURN or 0)
     head.chevron:SetShown(Settings.Openable(card) and not held)
     head.rule:SetShown(isOpen)
+    head.tint:SetAlpha(isOpen and 1 or CLOSED_TINT_ALPHA)
+    head.rail:SetShown(isOpen)
+    local color = isOpen and T.accentSoft or T.fg
+    head.name:SetTextColor(color.r, color.g, color.b)
     local anchor = PlaceSwitch(head, card)
     head.summary:ClearAllPoints()
     head.summary:SetPoint("LEFT", anchor, "RIGHT", SUMMARY_GAP, 0)
@@ -560,6 +569,8 @@ local function SetInfoLine(row, line)
         row.text:SetPoint("TOPLEFT", PAD, -INFO_TOP)
     end
     row.text:SetWidth(row:GetWidth() - PAD * 2)
+    local colour = line.colour or T.muted
+    row.text:SetTextColor(colour.r, colour.g, colour.b)
     row.text:SetText(ns.L(line.text) or "")
     local textH = line.text and math.ceil(row.text:GetStringHeight()) or 0
     local titleH = titled and (LABEL_SIZE + (line.text and INFO_GAP or 0)) or 0

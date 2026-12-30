@@ -37,7 +37,7 @@ function Backdrop:Card(left, top, right, bottom)
     fill:SetPoint("BOTTOMRIGHT", -right, bottom)
     local parts = { fill }
     for _, edge in ipairs(EDGES) do
-        local line = self:Keep(frame:CreateTexture(nil, "BORDER"), BORDER_RGB, CARD_EDGE)
+        local line = self:Keep(frame:CreateTexture(nil, "BORDER"), self.pattern and BORDER_RGB or T.line, CARD_EDGE)
         line:SetPoint(edge[1], fill)
         line:SetPoint(edge[2], fill)
         ns.Hairline(line, edge[3] and "v" or "h")
@@ -55,7 +55,8 @@ function Backdrop:Paint(alpha, colors)
         self.top:SetRGBA(top.r, top.g, top.b, alpha)
     else
         self.bottom:SetRGBA(bg.r, bg.g, bg.b, alpha)
-        self.top:SetRGBA(bg.r, bg.g, bg.b, alpha)
+        self.top:SetRGBA(top.r, top.g, top.b, alpha)
+        if self.band then self.band:SetAlpha(alpha) end
     end
     self.gradient:SetGradient("VERTICAL", self.bottom, self.top)
     local pattern = self.pattern
@@ -108,7 +109,7 @@ local function PlaceBeside(panel, owner)
     panel:ClearAllPoints()
     local right = (owner:GetRight() or 0) * owner:GetEffectiveScale()
     local room = UIParent:GetRight() * UIParent:GetEffectiveScale() - right
-    if room >= (panel:GetWidth() + BESIDE_ROOM) * owner:GetEffectiveScale() then
+    if room >= (panel:GetWidth() + BESIDE_ROOM) * panel:GetEffectiveScale() then
         panel:SetPoint("TOPLEFT", owner, "TOPRIGHT", BESIDE_GAP, 0)
     else
         panel:SetPoint("TOPRIGHT", owner, "TOPLEFT", -BESIDE_GAP, 0)
@@ -137,15 +138,18 @@ function Parts.Backdrop(frame, forever)
     return backdrop
 end
 
-function Parts.Panel(title, windowLook, opacity)
+function Parts.Panel(title, windowLook, opacity, zoomKey)
     local panel = CreateFrame("Frame", nil, UIParent)
     panel:SetWidth(PANEL_W)
     panel:SetClampedToScreen(true)
     panel:EnableMouse(true)
     if windowLook then
         panel.backdrop = Parts.Backdrop(panel)
-    else
+        if not ns.foreverSkin then panel.backdrop.band = Parts.Band(panel, PANEL_HEADER) end
+    elseif windowLook == false then
         ns.Solid(panel, "BACKGROUND", T.bg, (opacity or PANEL_ALPHA) * ns.ThemeAlpha(T.bg)):SetAllPoints()
+    else
+        ns.DialogSurface(panel, T.bg, (opacity or PANEL_ALPHA) * ns.ThemeAlpha(T.bg))
     end
     ns.Border(panel, BORDER_RGB)
     panel.title = ns.Font(panel, St.TEXT_SIZE, nil, T.accent)
@@ -156,6 +160,7 @@ function Parts.Panel(title, windowLook, opacity)
     panel.title:SetText(ns.L(title))
     panel.close = ns.Button(panel, "x", St.CLOSE_SIZE, St.CLOSE_SIZE, function() panel:Hide() end)
     panel.close:SetPoint("TOPRIGHT", -St.CLOSE_IN, -St.CLOSE_IN)
+    if zoomKey and Parts.ZoomGrip then Parts.ZoomGrip(panel, zoomKey) end
     return panel
 end
 
@@ -188,7 +193,10 @@ function Parts.ShowBeside(panel, from)
     HideOthers(panel)
     local owner = Owner(from)
     CloseWith(panel, owner)
-    panel:SetScale(owner:GetScale())
+    if Parts.ZoomGrip and not panel.resizeGrip then
+        Parts.ZoomGrip(panel, "side:" .. (owner.positionKey or "default"))
+    end
+    panel:SetScale(owner:GetScale() * (panel.nfZoom or 1))
     panel:SetHeight(math.max(SIDE_MIN_H, owner:GetHeight()))
     PlaceBeside(panel, owner)
     panel.scroll:SetVerticalScroll(0)

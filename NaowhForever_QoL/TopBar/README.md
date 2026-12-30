@@ -2,7 +2,8 @@
 
 `[buttons] [clock] [buttons]` across the top of the screen, with the FPS / MS readout under it.
 One saved layout orders the buttons on each side: Friends, Guild and Hearthstone (secure
-buttons) and any addon's LibDataBroker launcher. Its card on the QoL Interface page has a live
+buttons), any addon's LibDataBroker launcher, and data texts (gold across your characters, free bag
+slots, durability, XP per hour), each switched on by itself. Its card on the QoL Interface page has a live
 preview that edits the layout: drag a button to move it, its x removes it, a side's + adds one.
 The bar moves in the HUD Editor. `/nf lockouts` prints your saved instances. It is part of
 NaowhForever_QoL, where its card is: switching QoL off takes the Top Bar with it.
@@ -16,12 +17,17 @@ NaowhForever_QoL/TopBar/
   Constants.lua         the gaps, sizes, rounding, Hearthstone and broker prefix several files share (TB.C)
   Layout.lua            the saved layout, its migration from the old button keys, editing it (TB.Layout)
   Info.lua              friends and guild online, the Hearthstone's cooldown, saved instances (TB.Info)
+  Readings.lua          its own data texts: gold across your characters, free bag slots, durability, XP per hour
+  Texts.lua             every registered data text as a broker data source, its switch, kept current while on (TB.Texts)
   View/
     Style.lua           its glyphs, the pills, the badges, the readout's bands, the tooltips' colors (TB.Style)
     Look.lua            how the bar and its preview draw: pills, clock, rows of buttons, the readout (TB.Look)
   UI/
     Tooltips.lua        its tooltips at Tooltip Size (TB.Tooltips)
+    Social.lua          the Friends and Guild lists on hover: click a name to whisper, Shift-click to invite (TB.Social)
     Buttons.lua         the secure Friends, Guild and Hearthstone buttons and one per broker (TB.Buttons)
+    AltDashboard.lua    the optional character summary and link to the Alt Dashboard
+    Professions.lua     the Professions launcher: your professions' skill, their cooldowns, a click opens the main one
     Widgets.lua         the game's top-centre display moved below the bar, and back (TB.Widgets)
     Bar.lua             the bar on screen: built on first use, kept current, its events
     Preview.lua         the card's live preview, which edits the layout (TB.Preview)
@@ -90,13 +96,59 @@ Each layer uses only the ones above it. The bar hands its buttons the function t
   the Top Bar ships inside QoL, so a Top Bar switched off must cost nothing, not even the saved
   instances request it makes on every loading screen.
 - `GetSavedInstanceInfo`'s reset counts down from the last `UPDATE_INSTANCE_INFO`, not from now.
-- `ROSTER_CAP` (40) keeps a big guild's tooltip on the screen.
+- A data text is a table given to `ns.RegisterDataText` (in the core, so a module that loads before QoL
+  can register one): `id`, `name`, `icon`, `events`, `text()` and optionally `lines(tooltip)`, `every`
+  (seconds between refreshes), `idle()` (true stops that ticker), `start()` (when it is switched on) and `help`. Its switch is `text<id>` in
+  the Top Bar's settings, with its default in `Core/Features.lua` and `TopBar.lua`; the card lists a
+  toggle for each. A data text is a LibDataBroker data source named `NaowhForeverText<id>`, made the first
+  time it is switched on, so other broker displays can show it too. It reads and listens only while its
+  switch and the Top Bar are on. Switching it on adds it to the right side of the bar, off takes it away.
+- Broker objects cannot be removed, so a data text switched off keeps its broker until a reload, its
+  text blanked so other broker displays show no stale value; the bar and the preview's + leave it out
+  while it is off (`Texts.Off`).
+- The data texts were once named `NaowhForever<id>`, the name our module launchers use, so Bag Slots
+  clashed with the Bags launcher: LibDataBroker refuses a name that is taken. Once per profile, after
+  login (`textKeysMoved`), a text that is switched on takes its old key's place in the layout; where a
+  launcher owns the old name, the key is left to it and the text joins the right side.
+- Only our own data texts show their text on the bar; another addon's broker stays an icon, as before.
+- A data text whose width changes moves the buttons beside it, which are secure, so in combat the text
+  changes at once and the bar is laid out again when combat ends.
+- Gold adds up your characters on this realm and faction: yours from `GetMoney`, the others from the
+  Characters record (`ns.Characters.List()`, read when the text is drawn), so alts count only with
+  Characters on, and a character forgotten there drops out. Bag slots count plain bags only, not
+  quivers, ammo pouches or profession bags.
+- XP per Hour counts from when it is switched on or from login, and refreshes every `XP_EVERY` (5)
+  seconds so the rate falls while you earn nothing; at the level cap it shows a dash and the ticker stops.
+- `ROSTER_CAP` (30) keeps a big guild's list on the screen.
+- The Friends and Guild lists are our own panel, not `GameTooltip`, so their names can be clicked. A
+  click whispers; Shift-click invites; right-click on a Battle.net friend whispers their character
+  when it is on your faction. Battle.net invites and character whispers go through the friend's game
+  account on this version of the game (`ns.ForeverAccount`, from Invites); without one, the click
+  whispers their Battle.net account. Whispers wait out chat lockdown with a message; invites do not.
+- The panel hides a frame after the mouse leaves the button, the panel or a row and is over none of
+  them, so moving from the button into the panel keeps it open without an `OnUpdate`. While it is
+  open the bar counts as hovered for Show On Mouseover. Within 2px of its edge (`BRIDGE`) it checks
+  again each frame rather than hiding, so a slow move into the panel does not close it.
+- The panel takes the mouse, so one taller than the room beside its button would be clamped over
+  the button and take its clicks: it shrinks below Tooltip Size to fit that room instead.
+- Guild rows show the name without its realm but whisper and invite the full name.
+- Show Friend & Guild Notes (`showNotes`, off) adds each note after the name, through
+  `ns.PlainText` so a note's `|` codes print as typed.
+- Professions is a registered launcher (`ns.RegisterMinimapFeature`), so it is on the bar only once added
+  with a side's +, like the Shopping List. Its cooldowns come from Buff Reminders' own list and saved
+  ready times (`Buffs.EachProfessionCooldown`), read only when the tooltip shows; without the Combat addon
+  it lists the professions alone. Its click calls `C_TradeSkillUI.OpenTradeSkill` with the first
+  primary profession's skill line, as Blizzard's own profession alerts do.
 - Roster names and zones can come back secret in combat, so the friends and guild lists wait for
   combat to end.
 - `GuildRoster()` answers later and is rate limited, so the guild list may be a request behind: the
-  tooltip asks at most every 10 seconds, the badges every 15.
+  list asks at most every 10 seconds, the badges every 15.
 - The tooltips are shown at Tooltip Size; `GameTooltip`'s own scale comes back when it hides. That
   hook is made with the bar's first tooltip, not at load.
+- The tooltips open below a bar in the top half of the screen and above one in the bottom half, as the
+  Friends and Guild panel does, so a bar at the bottom never has its tooltip clamped over its own buttons. The
+  FPS / MS readout can hang under the bar, so above means above the bar (`under`). A broker with its own
+  `OnEnter` places its own tooltip.
 - The addon memory scan is a frame spike, so it runs at most every 30 seconds; a click on the
   readout runs it again.
 - The resting "zzz" is an 8-frame flipbook, 16 columns across the top half of its texture.
@@ -116,6 +168,15 @@ Each layer uses only the ones above it. The bar hands its buttons the function t
 - `luacheck NaowhForever_QoL/TopBar` from the repo root.
 - `lua Tools/regression/test-topbar-layout.lua`: the layout, its migration, the drawing order and
   the preview's remove, move and add.
+- `lua Tools/regression/test-topbar-texts.lua`: the data texts' switches, brokers, layout and readings.
 - `lua Tools/regression/test-topbar-look.lua`, `test-topbar-readout.lua`,
   `test-topbar-mouseover.lua`, `test-topbar-widgets.lua` and `test-lockouts.lua`: the look, the
   readout, the fade, the top-centre display and the saved instances, on stubs.
+
+## Alt Dashboard
+
+Add Alt Dashboard to either side of the Top Bar. Click to open the dashboard or hover for
+saved characters by realm. Choose Rested XP, Character Gold and Equipped Item Level in the
+Top Bar settings. A dash means a missing reading. Rested XP uses the same offline estimate
+as the character window. The tooltip shows up to 20 characters and counts any additional ones.
+When character tracking is off, the tooltip explains how to enable it and omits saved readings.

@@ -1,7 +1,8 @@
--- Searches.lua: your searches kept in named lists and the last ones you ran, run in Blizzard's Buy tab, and a list as a string to share (Market.Searches).
+-- Searches.lua: your searches kept in named lists and the last ones you ran, found in Blizzard's Buy tab, and a list as a string to share (Market.Searches).
 local ns = _G.NaowhForever
 
 local Market = ns.Market
+local C = Market.C
 local Decode, Encode = ns.Shared.Decode, ns.Shared.Encode
 
 local STORE = "marketSearchLists"
@@ -22,13 +23,22 @@ local SEARCH_FIELDS = { text = true, exact = true, cat = true, min = true, max =
 local SEARCH_VALUES, SHARE_VALUES = 16, 3
 local LIMITS = { maxChars = 100000, maxBytes = 262144, maxDepth = 3, maxValues = MAX_SEARCHES * SEARCH_VALUES + SHARE_VALUES }
 local READY = "AUCTION_HOUSE_THROTTLED_SYSTEM_READY"
+local ALL_EVENTS = { "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_FAILURE", READY }
+local SORTS = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
+local MAX_FOUND = 200
 local FILTER = Enum.AuctionHouseFilter
 local QUALITY_FILTERS = { [0] = FILTER.PoorQuality, FILTER.CommonQuality, FILTER.UncommonQuality,
     FILTER.RareQuality, FILTER.EpicQuality, FILTER.LegendaryQuality }
 local NONE = {}
+local TEXT_BUY_TAB = ns.L("Click Blizzard's Buy tab to see what the search found.")
+local TEXT_BACK = ns.L("Press Back in Blizzard's window to see what the search found.")
+local TEXT_CATEGORY = ns.L("Pick another category in Blizzard's window to see what the search found.")
 
 local names, on = {}, {}
-local pending, events, hooked
+local pending, events, hooked, othersHooked
+local last, typed
+local all, allEvents, sending
+local allGen = 0
 
 local Searches = { MAX_LISTS = MAX_LISTS, MAX_SEARCHES = MAX_SEARCHES, MAX_NAME = MAX_NAME, MAX_TEXT = MAX_TEXT,
     MAX_PRICE = MAX_PRICE }
@@ -127,30 +137,120 @@ end
 
 local function Path(search)
     wipe(names)
-    local nodes = AuctionCategories
+    local nodes, node = AuctionCategories, nil
     for i, index in ipairs(search.cat or NONE) do
-        local node = nodes and nodes[index]
+        node = nodes and nodes[index]
         if not node then return nil end
         names[i] = node.name
         nodes = node.subCategories
     end
-    return search.cat
+    return search.cat, node
 end
 
 local function Filters(search)
     local filters = {}
     for i, q in ipairs(search.quality or ALL_QUALITIES) do filters[i] = QUALITY_FILTERS[q] end
+    if search.usable and FILTER.UsableOnly then filters[#filters + 1] = FILTER.UsableOnly end
     if search.exact then filters[#filters + 1] = FILTER.ExactMatch end
     return filters
 end
 
+local function Query(search)
+    local filters = Filters(search)
+    local _, node = Path(search)
+    if node and node.implicitFilter then filters[#filters + 1] = node.implicitFilter end
+    return { searchString = search.text, minLevel = search.min or 0, maxLevel = search.max or 0, filters = filters,
+        itemClassFilters = node and node.filters, sorts = SORTS }
+end
+
 local function Send(search)
     local ah = _G.AuctionHouseFrame
+    local query = Query(search)
+    query.sorts = ah:GetSortsForContext(ah:GetBrowseSearchContext())
+    C_AuctionHouse.SendBrowseQuery(query)
     local path = Path(search) or NONE
-    ah:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy)
-    ah:GetCategoriesList():SetSelectedCategory(path[1], path[2], path[3])
-    ah.SearchBar:SetSearchText(search.text)
-    ah:SendBrowseQuery(search.text, search.min or 0, search.max or 0, Filters(search))
+    local recent = FromQuery(search.text, search.min, search.max, query.filters, path[1], path[2], path[3])
+    if recent then Searches.Note(recent) end
+    local mode, modes = ah:GetDisplayMode(), AuctionHouseFrameDisplayMode
+    if mode == modes.Buy or ah:GetAlpha() == 0 then return end
+    if ah:GetCategoriesList():IsWoWTokenCategorySelected() then return ns.Print(TEXT_CATEGORY) end
+    ns.Print((mode == modes.ItemBuy or mode == modes.CommoditiesBuy) and TEXT_BACK or TEXT_BUY_TAB)
+end
+
+local function FoundKey(key)
+    return key.itemID .. ":" .. key.itemLevel .. ":" .. key.itemSuffix .. ":" .. key.battlePetSpeciesID
+end
+
+local function Merge(search)
+    for _, result in ipairs(C_AuctionHouse.GetBrowseResults()) do
+        if not (search.price and result.minPrice > search.price) then
+            local key = FoundKey(result.itemKey)
+            local row = all.byKey[key]
+            if row then
+                row.price = math.min(row.price, result.minPrice)
+                row.quantity = math.max(row.quantity, result.totalQuantity)
+            elseif #all.rows < MAX_FOUND then
+                row = { itemKey = result.itemKey, price = result.minPrice, quantity = result.totalQuantity,
+                    search = search }
+                all.byKey[key] = row
+                all.rows[#all.rows + 1] = row
+            end
+        end
+    end
+end
+
+local function Finish()
+    all.running, all.waiting = false, false
+    allGen = allGen + 1
+    allEvents:UnregisterAllEvents()
+    Changed()
+end
+
+local Advance
+
+local function TimedOut(gen)
+    if gen == allGen and all.waiting then Advance() end
+end
+
+local function SendNext()
+    all.waiting = true
+    allGen = allGen + 1
+    local gen = allGen
+    sending = true
+    C_AuctionHouse.SendBrowseQuery(Query(all.searches[all.at]))
+    sending = false
+    C_Timer.After(C.SEARCH_TIMEOUT, function() TimedOut(gen) end)
+end
+
+function Advance()
+    all.waiting = false
+    all.at = all.at + 1
+    if all.at > #all.searches then return Finish() end
+    Changed()
+    if C_AuctionHouse.IsThrottledMessageSystemReady() then SendNext() end
+end
+
+local function OnAllEvent(_, event)
+    if event == READY then
+        if not all.waiting and C_AuctionHouse.IsThrottledMessageSystemReady() then SendNext() end
+        return
+    end
+    if not all.waiting then return end
+    if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then Merge(all.searches[all.at]) end
+    Advance()
+end
+
+local function OnOtherBrowse()
+    last = nil
+    if not sending and all and all.running then Finish() end
+end
+
+local function HookOthers()
+    if othersHooked then return end
+    othersHooked = true
+    hooksecurefunc(C_AuctionHouse, "SendBrowseQuery", OnOtherBrowse)
+    hooksecurefunc(C_AuctionHouse, "SearchForFavorites", OnOtherBrowse)
+    hooksecurefunc(C_AuctionHouse, "SearchForItemKeys", OnOtherBrowse)
 end
 
 local function OnReady()
@@ -180,7 +280,7 @@ function Searches.CategoryName(search)
     return table.concat(names, PATH_JOIN)
 end
 
-function Searches.Current()
+local function Typed()
     local ah = _G.AuctionHouseFrame
     local bar = ah.SearchBar
     local min, max = bar:GetLevelFilterRange()
@@ -188,7 +288,14 @@ function Searches.Current()
         ah:GetCategoriesList():GetSelectedCategory())
 end
 
+function Searches.Current()
+    local now = Typed()
+    if last and (now and Key(now)) == (typed and Key(typed)) then return last end
+    return now
+end
+
 function Searches.Note(search)
+    last, typed = search, Typed()
     local recent = Store(true).recent
     local at = Find(recent, search)
     if at then table.remove(recent, at) end
@@ -228,6 +335,10 @@ function Searches.RenameList(index, name)
 end
 
 function Searches.DeleteList(index)
+    if all then
+        Searches.Stop()
+        all = nil
+    end
     table.remove(Searches.Lists(), index)
     Changed()
 end
@@ -274,6 +385,57 @@ function Searches.Export(index)
     return Encode.String(SHARE, { v = VERSION, name = list.name, searches = list.searches })
 end
 
+function Searches.Preview(text, favorites)
+    local lists, count, skipped = {}, 0, 0
+    if type(text) ~= "string" or #text > LIMITS.maxChars then return lists, 0, 1 end
+    local usedNames = {}
+    for _, list in ipairs(Searches.Lists()) do usedNames[ns.Lower(list.name)] = true end
+    local function Parse(name, terms)
+        name = Text(name, MAX_NAME)
+        local available = name and name ~= "" and not usedNames[ns.Lower(name)] and #Searches.Lists() + #lists < MAX_LISTS
+        local entries = {}
+        for term in terms:gmatch("[^^\r\n]+") do
+            term = term:match("^%s*(.-)%s*$"):gsub(";+$", "")
+            local exact = term:match('^"([^"]+)"$')
+            local value = exact or term
+            local valid = available and #entries < MAX_SEARCHES and #value <= MAX_TEXT and not value:find('[;"|%c]')
+            local search = valid and Clean({ text = value, exact = exact and true or nil })
+            if search and search.text == value and not Find(entries, search) then
+                entries[#entries + 1] = search
+                count = count + 1
+            else
+                skipped = skipped + 1
+            end
+        end
+        if #entries > 0 then
+            usedNames[ns.Lower(name)] = true
+            lists[#lists + 1] = { name = name, searches = entries }
+        end
+    end
+    if favorites then
+        Parse("Imported favorites", text)
+    else
+        for line in text:gmatch("[^\r\n]+") do
+            local name, terms = line:match("^([^^]+)%^(.+)$")
+            if name then Parse(name, terms) else skipped = skipped + 1 end
+        end
+    end
+    return lists, count, skipped
+end
+
+function Searches.ApplyPreview(lists)
+    local store = Store(true).lists
+    if #store + #lists > MAX_LISTS then return end
+    for _, added in ipairs(lists) do
+        for _, old in ipairs(store) do
+            if ns.Lower(old.name) == ns.Lower(added.name) then return end
+        end
+    end
+    for _, list in ipairs(lists) do store[#store + 1] = list end
+    Changed()
+    return #store
+end
+
 function Searches.Import(text)
     local body = type(text) == "string" and text:match(SHARE_PATTERN)
     local data = body and Decode.String(body, LIMITS)
@@ -315,10 +477,37 @@ end
 function Searches.Stop()
     pending = nil
     if events then events:UnregisterAllEvents() end
+    if all and all.running then Finish() end
+end
+
+function Searches.RunAll(index)
+    Searches.Stop()
+    local searches = {}
+    for i, search in ipairs(Searches.Lists()[index].searches) do searches[i] = search end
+    all = { list = index, searches = searches, at = 0, rows = {}, byKey = {}, running = true }
+    if not allEvents then
+        allEvents = CreateFrame("Frame")
+        allEvents:SetScript("OnEvent", OnAllEvent)
+        HookOthers()
+    end
+    for _, event in ipairs(ALL_EVENTS) do allEvents:RegisterEvent(event) end
+    Advance()
+end
+
+function Searches.All()
+    return all
+end
+
+function Searches.ClearAll()
+    Searches.Stop()
+    all = nil
+    Changed()
 end
 
 function Searches.Watch()
     if hooked then return end
     hooked = true
+    HookOthers()
     hooksecurefunc(_G.AuctionHouseFrame, "SendBrowseQuery", OnBrowse)
+    _G.AuctionHouseFrame:HookScript("OnHide", function() last = nil end)
 end

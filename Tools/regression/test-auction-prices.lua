@@ -6,6 +6,7 @@ local function Check(label, value) assert(value, label); checks = checks + 1 end
 local function Noop() end
 
 local GEAR_FIRST = 500
+local held, heldBank = {}, {}
 
 local function Setup(buttonOn, captureOn, withFrame, cratesOn, tooltipOn, feed, region)
     local values = { ahPrices = buttonOn, ahCapture = captureOn, ahCrates = cratesOn, ahTooltip = tooltipOn,
@@ -18,6 +19,7 @@ local function Setup(buttonOn, captureOn, withFrame, cratesOn, tooltipOn, feed, 
     local loads, skew, faction = 0, 0, "Alliance"
     local npc, decodes, territory = nil, 0, "contested"
     local card, button
+    local active = 0
     local ahShown = true
     local listings, links = {}, {}
     local frame = {}
@@ -42,8 +44,12 @@ local function Setup(buttonOn, captureOn, withFrame, cratesOn, tooltipOn, feed, 
         THEME = { accent = { r = 0, g = 0.57, b = 0.93 } },
         Tooltip = Noop,
         Font = function() return { SetPoint = Noop, SetText = Noop } end,
-        Button = function(_, _, _, _, click)
-            button = { click = click, label = { SetText = Noop },
+        Solid = function()
+            return { SetPoint = Noop, SetHeight = Noop, SetWidth = function(self, w) self.width = w end,
+                SetShown = function(self, show) self.shown = show end }
+        end,
+        Button = function(_, _, width, _, click)
+            button = { click = click, GetWidth = function() return width end, label = { SetText = function(self, text) self.text = text end },
                 ClearAllPoints = Noop, SetPoint = function(self, ...) self.at = { ... } end,
                 SetShown = function(self, on) self.shown = on end }
             return button
@@ -87,7 +93,10 @@ local function Setup(buttonOn, captureOn, withFrame, cratesOn, tooltipOn, feed, 
         C_CurrencyInfo = { GetCoinTextureString = function(amount) return amount .. "c" end },
         C_Timer = {
             After = function(delay, fn) timers[#timers + 1] = { delay = delay, fn = fn } end,
-            NewTicker = function() return { Cancel = Noop } end,
+            NewTicker = function()
+                active = active + 1
+                return { Cancel = function() active = active - 1 end }
+            end,
         },
         C_AuctionHouse = {
             ReplicateItems = function() requests = requests + 1 end,
@@ -104,6 +113,7 @@ local function Setup(buttonOn, captureOn, withFrame, cratesOn, tooltipOn, feed, 
             GetNumReplicateItems = function() return total end,
             GetReplicateItemLink = function(i) return links[i] end,
             GetItemKeyInfo = function(key) return key.name and { itemName = key.name } or nil end,
+            GetItemKeySampleLink = function() end,
             GetReplicateItemInfo = function(i)
                 local listing = listings[i]
                 if listing then
@@ -129,7 +139,8 @@ local function Setup(buttonOn, captureOn, withFrame, cratesOn, tooltipOn, feed, 
         end,
         TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) posts[#posts + 1] = fn end },
         TooltipUtil = { GetDisplayedItem = function(tooltip) return nil, tooltip.link end },
-        C_Item = { GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id >= GEAR_FIRST and 4 or 7 end },
+        C_Item = { GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id >= GEAR_FIRST and 4 or 7 end,
+            GetItemCount = function(id, bank) return (held[id] or 0) + (bank and heldBank[id] or 0) end },
         Enum = { ItemClass = { Weapon = 2, Armor = 4 }, TooltipDataType = { Item = 0 }, AuctionHouseSortOrder = { Price = 0, Name = 1 },
             AuctionHouseFilter = { PoorQuality = 2, CommonQuality = 3, UncommonQuality = 4, RareQuality = 5,
                 EpicQuality = 6, LegendaryQuality = 7 } },
@@ -161,6 +172,7 @@ local function Setup(buttonOn, captureOn, withFrame, cratesOn, tooltipOn, feed, 
     function t.Requests() return requests end
     function t.Refreshes() return refreshes end
     function t.Button() return button end
+    function t.Active() return active end
     function t.Reloads() return reloads end
     function t.ReplicateHooks() return replicateHooks end
     function t.Flush() for _ = 1, 20 do t.Run(0) end end
@@ -312,7 +324,7 @@ Check("and the vendor line under those", t.card.rows[5].key == "ahVendor")
 local capture = t.card.rows[6]
 Check("capture row always shown", capture.key == "ahCapture" and capture.label == "Capture Other Addons' Scans" and capture.hidden == nil)
 t.settings.Set("ahCapture", true)
-Check("first enable installs hook without arming results", t.ReplicateHooks() == 1 and not t.Listening() and not t.Button().shown)
+Check("first enable installs hook without arming results", t.ReplicateHooks() == 1 and not t.Listening() and not t.Button())
 t.ExternalScan()
 t.Fire("REPLICATE_ITEM_LIST_UPDATE")
 t.settings.Set("ahCapture", false)
@@ -328,9 +340,11 @@ t.Advance(901)
 t.ExternalScan()
 t.Fire("REPLICATE_ITEM_LIST_UPDATE")
 t.Flush()
-Check("capture works with the button hidden", t.Refreshes() == 2 and not t.Button().shown)
+Check("capture works without building the hidden button", t.Refreshes() == 2 and not t.Button())
 t.settings.Set("ahPrices", true)
+Check("showing starts one timer", t.Button().shown and t.Active() == 1)
 t.settings.Set("ahPrices", false)
+Check("hiding cancels it", not t.Button().shown and t.Active() == 0)
 t.settings.Set("ahCapture", false)
 Check("toggling never asks for a reload", t.Reloads() == 0)
 
@@ -371,6 +385,11 @@ lines = t.Tooltip(HERBS)
 Check("crate prices alone head the bundles with the scan's age", #lines == 4 and Headers(lines) == 1
     and lines[1].right == "Last scan 5m ago" and lines[3].right == "160c cheapest")
 Check("an item that is no crate gets nothing from crate prices alone", #t.Tooltip(PEACEBLOOM) == 0)
+held[PEACEBLOOM], heldBank[PEACEBLOOM] = 4, 3
+lines = t.Tooltip(HERBS)
+Check("a bundle you hold any of says how many, bank too, its price still the whole bundle's",
+    lines[2].left == "20 item2447 have 7" and lines[2].right == "200c" and lines[3].left == "20 item765")
+held[PEACEBLOOM], heldBank[PEACEBLOOM] = nil, nil
 t.settings.Set("ahTooltip", true)
 t.settings.Set("ahCrates", false)
 lines = t.Tooltip(HERBS)
@@ -418,6 +437,9 @@ lines = t.Tooltip(WRIT)
 Check("with the item price on, the writ's own price heads it", #lines == 2
     and lines[1].right == "30c |cff808080each, 5m ago|r" and lines[2].right == "250c")
 Check("an item that is no writ gets no requested line", #t.Tooltip(FIREWATER) == 1)
+held[FIREWATER] = 1
+Check("a requested item you hold says so", t.Tooltip(WRIT)[2].left == "Requested: item246948 have 1")
+held[FIREWATER] = nil
 t.settings.Set("ahTooltip", false)
 t.settings.Set("ahWrits", false)
 Check("writ prices off leave the writ alone", #t.Tooltip(WRIT) == 0)
@@ -644,6 +666,48 @@ local function Row(id, each, quantity, suffix)
         totalQuantity = quantity, containsOwnerItem = false }
 end
 
+do
+    local p = Setup(true, false, true)
+    local progress = {}
+    p.ns.MarketScanProgress = function() progress[#progress + 1] = p.ns.AuctionScanProgress() end
+    p.Fire("AUCTION_HOUSE_SHOW")
+    p.Total(4000)
+    local b = p.Button()
+    b.click()
+    Check("fast scan begins at zero", b.label.text == "Scanning 0%" and progress[1] == 0)
+    p.Fire("REPLICATE_ITEM_LIST_UPDATE")
+    Check("first thousand of four thousand", b.label.text == "Scanning 25%" and b.scanFill.shown and b.scanFill.width == 30)
+    p.Run(0)
+    Check("both windows see halfway", progress[3] == 50 and b.scanFill.width == 60)
+    p.Run(0)
+    Check("not complete while listings remain", progress[4] == 75 and not p.ns.AuctionScanTime())
+    p.Run(0)
+    Check("one hundred only after saving", b.label.text == "Scanning 100%" and b.scanFill.width == 120 and p.ns.AuctionScanTime())
+    b.click()
+    p.Run(2)
+    Check("old completion timer leaves restart alone", p.ns.AuctionScanProgress() == 0 and not b.scanFill.shown)
+    p.Page({ Row(10, 99, 1) }, false)
+    local estimate, label, detail = p.ns.AuctionScanProgress()
+    Check("page estimates are marked and show received count", estimate > 0 and estimate < 100
+        and label:find("~") and detail == "1 item")
+    p.Page({ Row(20, 20, 3) }, true, true)
+    Check("last page completes", p.ns.AuctionScanProgress() == 100)
+    p.Run(2)
+    Check("idle scan button returns", not p.ns.AuctionScanProgress() and b.label.text == "Scan Prices" and not b.scanFill.shown)
+    b.click()
+    p.Page({ Row(10, 15, 3) }, false)
+    p.Fire("AUCTION_HOUSE_CLOSED")
+    Check("closing clears partial progress", not p.ns.AuctionScanProgress() and not b.scanFill.shown)
+    p = Setup(true, false, true)
+    p.Profile("ahPagedOnly", true)
+    p.Fire("AUCTION_HOUSE_SHOW")
+    p.Button().click()
+    p.Page({ Row(10, 100, 1), Row(20, 50, 2) }, false)
+    Check("first scan without baseline shows actual count", select(3, p.ns.AuctionScanProgress()) == "2 items")
+    p.Run(30)
+    Check("a timeout never displays success", not p.ns.AuctionScanProgress() and p.Button().label.text == "Scan Prices")
+end
+
 local function Paged()
     local p = Setup(true, false, true)
     p.Fire("AUCTION_HOUSE_SHOW")
@@ -795,6 +859,19 @@ t.Fire("AUCTION_HOUSE_SHOW")
 t.Run(1)
 Check("and on Blizzard's own window it scans", t.Requests() == 3)
 
+t = Setup(true, false, true)
+Check("Page by Page Only follows the age row", t.card.rows[9].key == "ahPagedOnly")
+t.settings.Set("ahPagedOnly", true)
+t.Fire("AUCTION_HOUSE_SHOW")
+t.Button().click()
+Check("on, a click with the fast scan free pages straight away", t.Requests() == 0 and t.Browses() == 1
+    and t.Paging() and t.messages[#t.messages] == "Naowh AH: reading the auction house page by page.")
+t.Fire("AUCTION_HOUSE_CLOSED")
+t.settings.Set("ahAutoScan", true)
+t.Fire("AUCTION_HOUSE_SHOW")
+t.Run(1)
+Check("and so does Scan on Opening", t.Requests() == 0 and t.Browses() == 2)
+
 local BAY = {}
 for i = 1, 25 do BAY[2000 + i] = 300 + i end
 BAY[10] = 120
@@ -867,7 +944,7 @@ Check("before your faction is known there is no other house", t.ns.AuctionOtherH
     and t.ns.AuctionOtherPrice(10) == nil)
 
 t = Setup(true, false, true, nil, true)
-t.Priced({ [10] = 49, [20] = 70 }, 300)
+t.Priced({ [10] = 49, [20] = 70 }, 7200)
 local tsmAsked = {}
 local tsm = { GetCustomPriceValue = function(source, item)
     tsmAsked[#tsmAsked + 1] = source .. " " .. item
@@ -876,7 +953,8 @@ local tsm = { GetCustomPriceValue = function(source, item)
 end }
 local tsmRow
 for _, row in ipairs(t.card.rows) do if row.key == "ahTsm" then tsmRow = row end end
-Check("TSM Prices is the card's last row, unavailable without TSM", tsmRow == t.card.rows[#t.card.rows]
+Check("TSM Prices sits just above Prices From, and is unavailable without TSM",
+    tsmRow == t.card.rows[#t.card.rows - 2] and t.card.rows[#t.card.rows - 1].key == "ahSource"
     and tsmRow.needs() == false)
 t.env.TSM_API = tsm
 Check("with TSM loaded it is free, and off it asks TSM nothing", tsmRow.needs() == true
@@ -886,10 +964,11 @@ local tsmPrice, tsmAt = t.ns.AuctionPrice(10)
 Check("on, an item TSM prices is its lowest buyout, with no age", tsmPrice == 555 and tsmAt == nil
     and tsmAsked[1] == "dbminbuyout i:10")
 Check("an item TSM has no price for keeps the scan's", t.ns.AuctionPrice(20) == 70)
+Check("and asks for TSM's market value when it has no lowest buyout", tsmAsked[#tsmAsked] == "dbmarket i:20")
 lines = t.Tooltip(10)
 Check("its tooltip line says TSM in place of an age", #lines == 1 and lines[1].right == "555c |cff808080each, TSM|r")
 lines = t.Tooltip(20)
-Check("and a scanned one keeps its age", #lines == 1 and lines[1].right == "70c |cff808080each, 5m ago|r")
+Check("and a scanned one keeps its age", #lines == 1 and lines[1].right == "70c |cff808080each, 2h ago|r")
 tsm.GetCustomPriceValue = function() error("TSM failed") end
 Check("an error inside TSM falls back to the scan", t.ns.AuctionPrice(10) == 49)
 t.env.TSM_API = nil
@@ -900,10 +979,22 @@ t.settings.Set("ahTsm", true)
 lines = t.Tooltip(10)
 Check("with no scan at all a TSM price still shows", #lines == 1 and lines[1].right == "555c |cff808080each, TSM|r")
 
+t = Setup(true, false, true)
+t.Priced({ [10] = 49 }, 7200)
+local noAtrRow
+for _, row in ipairs(t.card.rows) do if row.key == "ahAuctionator" then noAtrRow = row end end
+Check("Auctionator Prices is unavailable without an addon answering its API",
+    noAtrRow and noAtrRow.needs() == false)
+t.settings.Set("ahAuctionator", true)
+Check("a stored on without a provider falls back to the scan", t.ns.AuctionPrice(10) == 49)
+t.env.Auctionator = 1
+Check("a stray Auctionator global is not a provider", noAtrRow.needs() == false
+    and t.ns.AuctionPrice(10) == 49)
+t.env.Auctionator = nil
+
 t = Setup(true, false, true, nil, true)
-t.Priced({ [10] = 49, [20] = 70 }, 300)
-local atrAsked, atrLoaded, atrUpdates = {}, false, {}
-t.env.C_AddOns.IsAddOnLoaded = function(name) return name == "Auctionator" and atrLoaded end
+t.Priced({ [10] = 49, [20] = 70 }, 7200)
+local atrAsked, atrUpdates = {}, {}
 t.env.Auctionator = { API = { v1 = {
     GetAuctionPriceByItemID = function(caller, itemID)
         atrAsked[#atrAsked + 1] = caller .. " " .. itemID
@@ -916,14 +1007,11 @@ t.ns.MarketRefresh = function() marketRefreshes = marketRefreshes + 1 end
 t.ns.ProfWindowRefresh = function() profRefreshes = profRefreshes + 1 end
 local atrRow
 for _, row in ipairs(t.card.rows) do if row.key == "ahAuctionator" then atrRow = row end end
-Check("Auctionator Prices is unavailable while Auctionator is not loaded", atrRow and atrRow.needs() == false)
-t.settings.Set("ahAuctionator", true)
-Check("an Auctionator global without Auctionator loaded, such as Prices for Other Addons' own, is not asked",
-    t.ns.AuctionPrice(10) == 49 and #atrAsked == 0 and #atrUpdates == 0)
-atrLoaded = true
+Check("Auctionator Prices is free while an addon answers Auctionator's price API",
+    atrRow and atrRow.needs() == true)
 t.settings.Set("ahAuctionator", false)
-Check("with Auctionator loaded it is free, and off it asks Auctionator nothing", atrRow.needs() == true
-    and t.ns.AuctionPrice(10) == 49 and #atrAsked == 0)
+Check("off it asks the provider nothing", t.ns.AuctionPrice(10) == 49 and #atrAsked == 0
+    and #atrUpdates == 0)
 t.settings.Set("ahAuctionator", true)
 local atrPrice, atrAt = t.ns.AuctionPrice(10)
 Check("on, an item Auctionator prices is its price, with no age", atrPrice == 444 and atrAt == nil
@@ -931,9 +1019,12 @@ Check("on, an item Auctionator prices is its price, with no age", atrPrice == 44
 Check("an item Auctionator has no price for keeps the scan's", t.ns.AuctionPrice(20) == 70)
 Check("the first price asked registers once for Auctionator's database updates", #atrUpdates == 1
     and atrUpdates[1][1] == "NaowhForever")
+local mediansChanged = 0
+t.ns.MarketMediansChanged = function() mediansChanged = mediansChanged + 1 end
 marketRefreshes, profRefreshes = 0, 0
 atrUpdates[1][2]()
 Check("an Auctionator update refreshes The Market and Professions", marketRefreshes == 1 and profRefreshes == 1)
+Check("but tells it of no new medians, so Sell's holds stay", mediansChanged == 0)
 lines = t.Tooltip(10)
 Check("its tooltip line says Auctionator in place of an age", #lines == 1
     and lines[1].right == "444c |cff808080each, Auctionator|r")
@@ -955,8 +1046,143 @@ Check("with Auctionator Prices off an update refreshes nothing", marketRefreshes
 t.settings.Set("ahAuctionator", true)
 t.ns.AuctionPrice(10)
 Check("turning it back on does not register again", #atrUpdates == 1)
+local askedBefore = #atrAsked
+t.ns.PriceShareOwned = function() return true end
+t.settings.Set("ahAuctionator", false)
+Check("Prices for Other Addons' own stand-in is not an Auctionator price source",
+    atrRow.needs() == false and t.ns.AuctionPrice(10) == 49 and #atrAsked == askedBefore)
+t.settings.Set("ahAuctionator", true)
+Check("even with Auctionator Prices on it is not asked", t.ns.AuctionPrice(10) == 49
+    and #atrAsked == askedBefore)
+t.ns.PriceShareOwned = nil
 t.env.Auctionator.API.v1.GetAuctionPriceByItemID = function() error("Auctionator failed") end
 Check("an error inside Auctionator falls back to the scan", t.ns.AuctionPrice(10) == 49)
+
+t = Setup(true, false, true, nil, true)
+t.Priced({ [10] = 49, [20] = 70, [30] = 90 }, 7200)
+local atrUpdate
+t.env.Auctionator = { API = { v1 = {
+    GetAuctionPriceByItemID = function(_, itemID)
+        if itemID == 10 or itemID == 30 then return 444 end
+    end,
+    RegisterForDBUpdate = function(_, callback) atrUpdate = callback end,
+} } }
+t.env.TSM_API = { GetCustomPriceValue = function(source, item)
+    if item == "i:10" or item == "i:20" then return source == "dbminbuyout" and 555 or nil end
+    if item == "i:30" and source == "dbmarket" then return 333 end
+end }
+t.settings.Set("ahTsm", true)
+t.settings.Set("ahAuctionator", true)
+local srcRow
+for _, row in ipairs(t.card.rows) do if row.key == "ahSource" then srcRow = row end end
+Check("Prices From needs both Auctionator Prices and TSM Prices", srcRow and srcRow.needs[1] == "ahAuctionator"
+    and srcRow.needs[2] == "ahTsm" and srcRow.choice[2][1] == "auto")
+Check("TSM First, the default's value, is how it always worked", t.ns.AuctionPrice(10) == 555)
+Check("an item with only a TSM market value takes it ahead of Auctionator's", t.ns.AuctionPrice(30) == 333)
+local srcProf, srcMarket, srcChanged = 0, 0, 0
+t.ns.ProfWindowRefresh = function() srcProf = srcProf + 1 end
+t.ns.MarketRefresh = function() srcMarket = srcMarket + 1 end
+t.ns.AuctionPricesChanged = function() srcChanged = srcChanged + 1 end
+t.settings.Set("ahSource", "auctionator")
+Check("changing Prices From refreshes Professions, The Market and the price listeners", srcProf == 1
+    and srcMarket == 1 and srcChanged == 1)
+Check("Auctionator First takes Auctionator's price", t.ns.AuctionPrice(10) == 444)
+Check("and TSM's for an item Auctionator has no price for", t.ns.AuctionPrice(20) == 555)
+lines = t.Tooltip(20)
+Check("labelled TSM", lines[1].right == "555c |cff808080each, TSM|r")
+lines = t.Tooltip(10)
+Check("Auctionator's is labelled Auctionator", lines[1].right == "444c |cff808080each, Auctionator|r")
+t.settings.Set("ahSource", "auto")
+Check("Auto with no Auctionator scan seen is TSM first", t.ns.AuctionPrice(10) == 555)
+t.Fire("AUCTION_HOUSE_SHOW")
+Check("opening the auction house registers for Auctionator's updates", atrUpdate ~= nil)
+atrUpdate()
+Check("after an Auctionator scan Auto is Auctionator first", t.ns.AuctionPrice(10) == 444
+    and t.ns.AuctionPrice(20) == 555)
+t.Advance(3599)
+Check("for the rest of the hour", t.ns.AuctionPrice(10) == 444)
+t.Advance(1)
+Check("and TSM first once the scan is an hour old", t.ns.AuctionPrice(10) == 555)
+t.settings.Set("ahAuctionator", false)
+atrUpdate()
+t.settings.Set("ahAuctionator", true)
+Check("an update while Auctionator Prices is off is not counted as a scan", t.ns.AuctionPrice(10) == 555)
+
+t = Setup(true, false, true, nil, true)
+t.Priced({ [10] = 49, [20] = 70, [30] = 90 }, 7200)
+local guildRow = t.card.rows[#t.card.rows]
+Check("Guild Price Data is the card's last row and unavailable without the guild price addon",
+    guildRow.key == "ahGuild" and guildRow.needs() == false)
+t.settings.Set("ahGuild", true)
+Check("a stored on without the addon falls back to the scan", t.ns.AuctionPrice(10) == 49)
+t.env.GoonbergTerminal = { ValuePrice = function() return 1 end }
+Check("a global without its price methods is not a source", guildRow.needs() == false
+    and t.ns.AuctionPrice(10) == 49)
+local guildAsked = {}
+local guildHome, guildNeutral = { [10] = 333.6, [20] = 222 }, { [10] = 111 }
+t.env.GoonbergTerminal = {
+    Market = function(_, which) return which == "neutral" and guildNeutral or guildHome end,
+    ValuePrice = function(self, itemID, market)
+        guildAsked[#guildAsked + 1] = itemID
+        if self == t.env.GoonbergTerminal then return market[itemID] end
+    end,
+}
+t.settings.Set("ahGuild", false)
+Check("with the addon loaded it is free, and off it asks nothing", guildRow.needs() == true
+    and t.ns.AuctionPrice(10) == 49 and #guildAsked == 0)
+local guildRefreshes = 0
+t.ns.MarketRefresh = function() guildRefreshes = guildRefreshes + 1 end
+t.settings.Set("ahGuild", true)
+Check("turning it on refreshes The Market", guildRefreshes == 1)
+local guildPrice, guildAt = t.ns.AuctionPrice(10)
+Check("on, an item the guild prices is its price in whole copper, with no age", guildPrice == 333
+    and guildAt == nil)
+Check("an item the guild has no price for keeps the scan's", t.ns.AuctionPrice(30) == 90)
+lines = t.Tooltip(10)
+Check("its tooltip line says guild in place of an age", #lines == 1
+    and lines[1].right == "333c |cff808080each, guild|r")
+t.env.TSM_API = { GetCustomPriceValue = function(_, item) if item == "i:10" then return 555 end end }
+t.settings.Set("ahTsm", true)
+Check("TSM's price comes before the guild's", t.ns.AuctionPrice(10) == 555)
+Check("and the guild's before the old scan for an item TSM has no price for", t.ns.AuctionPrice(20) == 222)
+t.env.TSM_API = nil
+t.Advance(-6900)
+Check("a scan of your own under an hour old comes before the guild's", t.ns.AuctionPrice(10) == 49)
+t.Advance(6900)
+t.Npc(false)
+t.Territory("contested")
+t.Fire("AUCTION_HOUSE_SHOW")
+Check("at a neutral auction house it asks for the guild's neutral prices", t.ns.AuctionPrice(10) == 111)
+t.Fire("AUCTION_HOUSE_CLOSED")
+Check("and away from it for your faction's again", t.ns.AuctionPrice(10) == 333)
+t.env.GoonbergTerminal.ValuePrice = function() return "333" end
+Check("an answer that is not a number is no price", t.ns.AuctionPrice(10) == 49)
+t.env.GoonbergTerminal.ValuePrice = function() error("guild prices failed") end
+Check("an error inside the addon falls back to the scan", t.ns.AuctionPrice(10) == 49)
+
+t = Setup(true, false, true, nil, true)
+t.Priced({ [10] = 49, [20] = 70 }, 300)
+t.env.TSM_API = { GetCustomPriceValue = function() return 555 end }
+t.settings.Set("ahTsm", true)
+Check("a scan of your own under an hour old comes before TSM's price", t.ns.AuctionPrice(10) == 49)
+lines = t.Tooltip(10)
+Check("and the tooltip gives the scan's age", lines[1].right == "49c |cff808080each, 5m ago|r")
+t.Advance(3300)
+Check("TSM's comes first again once the scan is an hour old", t.ns.AuctionPrice(10) == 555)
+t.ns.AuctionSeen(10, 40, 3, true)
+t.ns.AuctionSeenDone()
+Check("and a price from listings you just looked at comes before it", t.ns.AuctionPrice(10) == 40
+    and t.ns.AuctionPrice(20) == 555)
+t.env.Auctionator = { API = { v1 = {
+    GetAuctionPriceByItemID = function() return 444 end,
+    RegisterForDBUpdate = function(_, callback) atrUpdate = callback end,
+} } }
+t.settings.Set("ahAuctionator", true)
+t.settings.Set("ahSource", "auctionator")
+t.Fire("AUCTION_HOUSE_SHOW")
+atrUpdate()
+Check("nor does Auctionator's, even just after its scan", t.ns.AuctionPrice(10) == 40
+    and t.ns.AuctionPrice(20) == 444)
 
 local THREAD, THREAD_AT_VENDOR, LINEN = 4291, "500c", 2589
 t = Setup(true, false, true)
@@ -997,21 +1223,27 @@ Check("a suffix the scan did not see, or a link without one, takes the item's pr
 Check("only a suffix link has a suffix price", t.ns.AuctionSuffixPrice(BELT, BEAR) == 900
     and t.ns.AuctionSuffixPrice(BELT, PLAIN) == nil and t.ns.AuctionSuffixPrice(BELT, EAGLE) == nil)
 Check("non-gear keeps no suffix table", t.House("Realm-Alliance").suffixes[10] == nil)
+local _, suffixLinks = t.ns.AuctionSuffixes(BELT)
+Check("each variant keeps its item link to be weighed", suffixLinks["Belt of the Monkey"] == "item:501::::::8::60"
+    and suffixLinks["Belt of the Bear"]:find("^item:501::::::7:") ~= nil)
 lines = t.Tooltip(BELT, BEAR)
 Check("the tooltip shows the hovered variant's price", lines[1].right:find("^900c") ~= nil)
 lines = t.Tooltip(BELT, MONKEY)
 Check("and another variant's own", lines[1].right:find("^400c") ~= nil)
-t.ns.AuctionSeenSuffix(BELT, "Belt of the Bear", 950)
+local BEAR_KEY, EAGLE_KEY = { itemID = BELT, itemSuffix = 7 }, { itemID = BELT, itemSuffix = 9 }
+t.ns.AuctionSeenSuffix(BELT, "Belt of the Bear", 950, nil, BEAR_KEY)
 t.ns.AuctionSeenDone()
 Check("a higher sighting of one variant does not raise it", t.ns.AuctionPrice(BELT, BEAR) == 900)
 t.Advance(60)
-t.ns.AuctionSeenSuffix(BELT, "Belt of the Bear", 950, true)
+t.ns.AuctionSeenSuffix(BELT, "Belt of the Bear", 950, true, BEAR_KEY)
 t.ns.AuctionSeenDone()
 Check("a sighting of the whole variant replaces it, dated on its own", t.ns.AuctionPrice(BELT, BEAR) == 950
     and select(2, t.ns.AuctionPrice(BELT, BEAR)) == t.Now() and t.ns.AuctionScanTime() == t.Now() - 60)
-t.ns.AuctionSeenSuffix(BELT, "Belt of the Eagle", 700)
+t.ns.AuctionSeenSuffix(BELT, "Belt of the Eagle", 700, nil, EAGLE_KEY)
 t.ns.AuctionSeenDone()
 Check("and a variant seen first is kept", t.ns.AuctionPrice(BELT, EAGLE) == 700)
+_, suffixLinks = t.ns.AuctionSuffixes(BELT)
+Check("with a link made from its key", suffixLinks["Belt of the Eagle"] == "item:501::::::9")
 t.Listing(4, nil, 0, 0)
 t.Listing(5, nil, 0, 0)
 t.Listing(6, nil, 0, 0)
@@ -1040,9 +1272,12 @@ t.Listing(2, 10, 3, 210)
 t.Listing(3, 10, 1, 900)
 t.Listing(4, 20, 2, 60)
 t.Listing(5, 20, 2, 80)
+local newMedians = 0
+t.ns.MarketMediansChanged = function() newMedians = newMedians + 1 end
 t.Button().click()
 t.Fire("REPLICATE_ITEM_LIST_UPDATE")
 t.Flush()
+Check("a finished fast scan tells The Market its medians are new", newMedians == 1)
 local medians, mediansAt = t.ns.AuctionMedianList()
 Check("a fast scan keeps each item's median, by quantity, past one cheap single", t.ns.AuctionPrice(10) == 20
     and medians[10] == 70 and mediansAt == t.Now())
@@ -1052,7 +1287,8 @@ t.Button().click()
 t.Page({ Row(10, 5, 1) }, true)
 t.Flush()
 Check("a page by page scan, which has only the lowest, leaves the medians", t.ns.AuctionPrice(10) == 5
-    and t.ns.AuctionMedianList()[10] == 70 and select(2, t.ns.AuctionMedianList()) == mediansAt)
+    and t.ns.AuctionMedianList()[10] == 70 and select(2, t.ns.AuctionMedianList()) == mediansAt
+    and newMedians == 1)
 
 local MEDIAN_FEED = { time = FEED_TIME, regions = { [1] = { [110] = { faction = "Alliance", prices = "a:z::1e,1:7:3" } } },
     middles = { [1] = { Alliance = "a:z::1e,1:7:3" } } }
@@ -1061,6 +1297,14 @@ medians, mediansAt = t.ns.AuctionMedianList()
 Check("the release's prices carry a median after an empty count", medians[10] == 50 and mediansAt == FEED_TIME
     and t.ns.AuctionPrice(10) == 35 and t.ns.AuctionListed(10) == nil)
 Check("and a count with no median as before", medians[11] == nil and t.ns.AuctionListed(11) == 3)
+t.ns.Market = {}
+Load({ "NaowhForever_Market/Constants.lua", "NaowhForever_Market/Groups.lua" }, t.env)
+local Groups = t.ns.Market.Groups
+Groups.Create("Herbs")
+Check("a group's Market Value is as old as the release's prices", Groups.MarketAge("Herbs", 10) == t.Now() - FEED_TIME
+    and Groups.Stale("Herbs", 10) == nil)
+t.Advance(8 * 86400)
+Check("and grows stale with them", Groups.Stale("Herbs", 10) == math.floor((t.Now() - FEED_TIME) / 86400))
 t.Priced({ [10] = 40 }, 7200)
 t.House("Realm-Alliance").medians, t.House("Realm-Alliance").medianTime = { [10] = 45 }, t.Now() - 7200
 Check("your own fast scan's medians come first, as its prices do", t.ns.AuctionMedianList()[10] == 45)

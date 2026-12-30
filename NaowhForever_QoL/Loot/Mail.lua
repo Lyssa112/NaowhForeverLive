@@ -13,7 +13,10 @@ local BUTTON_W, BUTTON_H = 64, 22
 local BUTTON_X, BUTTON_Y, BUTTON_GAP = 4, -30, 4
 local NO_SUBCLASS = -1
 local TRADE_GOODS = Enum.ItemClass.Tradegoods
+local CONSUMABLE = Enum.ItemClass.Consumable
 local GEAR = { [Enum.ItemClass.Weapon] = true, [Enum.ItemClass.Armor] = true }
+local MARKS = "mailMarks"
+local SEND_TAB = 2
 
 local TEXT_GOLD = ns.L("Gold on this realm: ")
 local TEXT_NO_ALTS = ns.L("Log in on your other characters once and they appear here.")
@@ -29,9 +32,14 @@ local TEXT_STACK, TEXT_STACKS = ns.L("stack"), ns.L("stacks")
 local TEXT_ALL_GOODS = ns.L("All trade goods")
 local TEXT_OTHER_GOODS = ns.L("Other trade goods")
 local TEXT_GEAR = ns.L("Unbound gear")
+local TEXT_CONSUMABLES = ns.L("Consumables")
 local TEXT_ATTACH_TITLE = ns.L("Attach from your bags")
-local TEXT_NOTHING = ns.L("No trade goods or unbound gear in your bags.")
+local TEXT_NOTHING = ns.L("No trade goods, consumables or unbound gear in your bags.")
 local TEXT_ATTACH_ROW = "%s (%d %s)"
+local TEXT_MARKED_ROW = ns.L("Marked for the mail")
+local TEXT_MARKED = ns.L(" marked for the mail.")
+local TEXT_CLEARED = ns.L(" is no longer marked for the mail.")
+local TEXT_BOUND = ns.L(" is soulbound, so it can't be mailed.")
 local TEXT_EXPIRED = ns.L("may have expired")
 local TEXT_UNDER_DAY = ns.L("less than a day")
 local TEXT_DAYS = "d"
@@ -43,21 +51,59 @@ local TEXT_ALTS_HELP = ns.L("Pick one of your characters on this realm and facti
     .. "one's level and gold.")
 local TEXT_ATTACH = ns.L("Attach")
 local TEXT_ATTACH_TIP = ns.L("Quick Attach")
-local TEXT_ATTACH_HELP = ns.L("Attach every trade good, one type of trade good, or your unbound gear from your bags, "
-    .. "up to the 12 attachment slots.")
+local TEXT_ATTACH_HELP = ns.L("Attach every trade good, one type of trade good, your consumables or your unbound gear "
+    .. "from your bags, up to the 12 attachment slots.")
 
 local altsButton, attachButton
 local qBag, qSlot, qItem = {}, {}, {}
 local qHead, qCount = 1, 0
 local pendingSlot, pendingItem, pendingBag, pendingBagSlot
 local clicking = false
+local onDone, queueOwner
 local counts, labels, order = {}, {}, {}
 local events = CreateFrame("Frame")
+
+local Marker = {}
+ns.MailMarker = Marker
 
 local function Tag() return ns.Color("accent", "Naowh Mail") end
 
 local function On(key)
     return S.Get("enabled") and S.Get(key)
+end
+
+function Marker.On()
+    return On("mailMarker") and not ns.GamepadStandDown()
+end
+
+function Marker.HasMark(id)
+    local marks = ns.Shared.CharacterData(MARKS)
+    return marks ~= nil and marks[id] == true
+end
+
+function Marker.IsMarked(id)
+    return Marker.On() and Marker.HasMark(id)
+end
+
+function Marker.Mark(id, link, bag, slot)
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    if info and info.isBound then
+        ns.Print(link .. TEXT_BOUND)
+        return false
+    end
+    ns.ScrapMarker.Unscrap(id)
+    if ns.BankMarker.HasMark(id) then ns.BankMarker.Clear(id) end
+    ns.Shared.CharacterData(MARKS, true)[id] = true
+    ns.Print(link .. TEXT_MARKED)
+    ns.ScrapMarker.Refresh()
+    return true
+end
+
+function Marker.Clear(id, link)
+    local marks = ns.Shared.CharacterData(MARKS)
+    if marks then marks[id] = nil end
+    if link then ns.Print(link .. TEXT_CLEARED) end
+    ns.ScrapMarker.Refresh()
 end
 
 local function Coins(copper)
@@ -122,23 +168,30 @@ local function StopAttaching()
     qHead, qCount = 1, 0
     pendingSlot, pendingItem, pendingBag, pendingBagSlot = nil, nil, nil, nil
     clicking = false
+    onDone, queueOwner = nil, nil
     events:UnregisterEvent("MAIL_SEND_INFO_UPDATE")
     events:UnregisterEvent("MAIL_SEND_SUCCESS")
 end
 
-local function Mailable(bag, slot)
+local function Mailable(bag, slot, marked)
     local itemID = C_Container.GetContainerItemID(bag, slot)
-    if not itemID then return end
+    if not itemID or (ns.ItemLocked and ns.ItemLocked(itemID)) then return end
     local _, _, subType, _, _, classID, subClassID = C_Item.GetItemInfoInstant(itemID)
-    if classID ~= TRADE_GOODS and not GEAR[classID] then return end
+    if marked then
+        if not Marker.HasMark(itemID) then return end
+    elseif classID ~= TRADE_GOODS and classID ~= CONSUMABLE and not GEAR[classID] then
+        return
+    end
     local info = C_Container.GetContainerItemInfo(bag, slot)
     if not info or info.isBound or info.isLocked or info.itemID ~= itemID then return end
-    if GEAR[classID] and (info.quality or 0) < Enum.ItemQuality.Uncommon then return end
+    if not marked and GEAR[classID] and (info.quality or 0) < Enum.ItemQuality.Uncommon then return end
     return itemID, classID, subClassID or NO_SUBCLASS, subType
 end
 
 local function Matches(key, classID, subClassID)
+    if key == "marked" then return true end
     if key == "gear" then return GEAR[classID] end
+    if key == "consumables" then return classID == CONSUMABLE end
     return classID == TRADE_GOODS and (key == "all" or key == subClassID)
 end
 
@@ -171,7 +224,8 @@ end
 
 local function AttachOne(slot, bag, bagSlot, itemID)
     local info = C_Container.GetContainerItemInfo(bag, bagSlot)
-    if not (info and info.itemID == itemID and not info.isLocked and not info.isBound) then return true end
+    if not (info and info.itemID == itemID and not info.isLocked and not info.isBound)
+        or (ns.ItemLocked and ns.ItemLocked(itemID)) then return true end
     C_Container.PickupContainerItem(bag, bagSlot)
     local held, kind = OnCursor(itemID)
     if not held then
@@ -192,11 +246,14 @@ local function AttachOne(slot, bag, bagSlot, itemID)
 end
 
 local function AttachNext()
-    if clicking then return end
+    if clicking or not queueOwner then return end
+    if not On(queueOwner) then return StopAttaching() end
     while true do
         if pendingSlot and StillPending() then return end
         if qHead > qCount or GetCursorInfo() then
+            local done = qHead > qCount and not GetCursorInfo() and onDone
             StopAttaching()
+            if done then done() end
             return
         end
         local slot = FreeSlot()
@@ -215,7 +272,7 @@ local function Attach(key)
     local n = 0
     for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
         for slot = 1, C_Container.GetContainerNumSlots(bag) do
-            local itemID, classID, subClassID = Mailable(bag, slot)
+            local itemID, classID, subClassID = Mailable(bag, slot, key == "marked")
             if itemID and Matches(key, classID, subClassID) then
                 n = n + 1
                 qBag[n], qSlot[n], qItem[n] = bag, slot, itemID
@@ -223,7 +280,16 @@ local function Attach(key)
         end
     end
     if n == 0 then return end
-    qHead, qCount = 1, n
+    qHead, qCount, queueOwner = 1, n, key == "marked" and "mailMarker" or "mailQuickAttach"
+    events:RegisterEvent("MAIL_SEND_INFO_UPDATE")
+    events:RegisterEvent("MAIL_SEND_SUCCESS")
+    AttachNext()
+end
+
+function ns.MailAttach(bags, slots, items, n, done)
+    StopAttaching()
+    for i = 1, n do qBag[i], qSlot[i], qItem[i] = bags[i], slots[i], items[i] end
+    qHead, qCount, onDone, queueOwner = 1, n, done, "mailGroups"
     events:RegisterEvent("MAIL_SEND_INFO_UPDATE")
     events:RegisterEvent("MAIL_SEND_SUCCESS")
     AttachNext()
@@ -249,10 +315,13 @@ local function Count()
                 if classID == TRADE_GOODS then
                     Tally("all", TEXT_ALL_GOODS)
                     Tally(subClassID, subType or TEXT_OTHER_GOODS)
+                elseif classID == CONSUMABLE then
+                    Tally("consumables", TEXT_CONSUMABLES)
                 else
                     Tally("gear", TEXT_GEAR)
                 end
             end
+            if Marker.On() and Mailable(bag, slot, true) then Tally("marked", TEXT_MARKED_ROW) end
         end
     end
 end
@@ -302,6 +371,11 @@ local function OnAttachClick()
     OpenAttachMenu(attachButton)
 end
 
+-- A real tab click passes the tab; Reply and reopening the mailbox on the Send tab show it without one.
+local function OnTabClick(tab, tabID)
+    if tab and tabID == SEND_TAB and Marker.On() then Attach("marked") end
+end
+
 local function Build()
     if altsButton or ns.GamepadStandDown() or not (SendMailFrame and MailFrame) then return end
     altsButton = ns.Button(SendMailFrame, TEXT_ALTS, BUTTON_W, BUTTON_H, OnAltsClick)
@@ -309,6 +383,7 @@ local function Build()
     ns.Tooltip(altsButton, TEXT_ALTS_TIP, TEXT_ALTS_HELP)
     attachButton = ns.Button(SendMailFrame, TEXT_ATTACH, BUTTON_W, BUTTON_H, OnAttachClick)
     ns.Tooltip(attachButton, TEXT_ATTACH_TIP, TEXT_ATTACH_HELP)
+    hooksecurefunc("MailFrameTab_OnClick", OnTabClick)
 end
 
 local function Place()
@@ -338,13 +413,17 @@ local function OnEvent(_, event, isLogin)
 end
 
 local function Apply()
-    if On("mailAlts") or On("mailQuickAttach") then
+    local buttons = On("mailAlts") or On("mailQuickAttach") or On("mailMarker")
+    if queueOwner and not On(queueOwner) then StopAttaching() end
+    if buttons then
         Build()
         events:RegisterEvent("MAIL_SHOW")
+    else
+        events:UnregisterEvent("MAIL_SHOW")
+    end
+    if buttons or On("mailGroups") then
         events:RegisterEvent("MAIL_CLOSED")
     else
-        StopAttaching()
-        events:UnregisterEvent("MAIL_SHOW")
         events:UnregisterEvent("MAIL_CLOSED")
     end
     Place()
@@ -355,6 +434,10 @@ local function OnLogin()
     if On("mailExpiry") then events:RegisterEvent("PLAYER_ENTERING_WORLD") end
 end
 
+local function OpenGroupRules()
+    ns.OpenMailGroupRules(UIParent)
+end
+
 local function ForgetCharacter()
     ns.OpenForgetAltMenu(UIParent)
 end
@@ -362,9 +445,13 @@ end
 events:SetScript("OnEvent", OnEvent)
 
 hooksecurefunc(S, "Set", function(key)
-    if key == "enabled" or key == "mailAlts" or key == "mailQuickAttach" then Apply() end
+    if key == "enabled" or key == "mailAlts" or key == "mailQuickAttach" or key == "mailMarker"
+        or key == "mailGroups" then Apply() end
 end)
-ns.OnApply(Apply)
+ns.OnApply(function()
+    if queueOwner then StopAttaching() end
+    Apply()
+end)
 
 local boot = CreateFrame("Frame")
 boot:RegisterEvent("PLAYER_LOGIN")
@@ -374,9 +461,9 @@ ns.Shared.Settings.Page("QoL/Loot & Items", S):Card({
     id = "mailAlts", name = "Mail & Alts", order = 40, into = "lootTrade",
     rows = {
         { key = "altCounts", label = "Alt Item Counts", toggle = true,
-          help = "Item tooltips show how many your characters on this realm and faction hold in "
-              .. "their bags, bank and mailbox. Each character is counted once you log in on it, "
-              .. "and its bank once you open it." },
+          help = "Item tooltips show how many your characters on this realm and faction hold, wear and "
+              .. "have up for auction, and what their guild banks hold. A character counts once you log in on it, "
+              .. "its bank, mail and auctions once you open them, and a guild bank once you open it with Bags on." },
         { key = "mailAlts", label = "Alts Button on Mail", toggle = true,
           needs = ns.GamepadFree, why = ns.GamepadWhy,
           help = "An Alts button beside the mailbox's Send tab lists your characters on this realm "
@@ -384,7 +471,17 @@ ns.Shared.Settings.Page("QoL/Loot & Items", S):Card({
         { key = "mailQuickAttach", label = "Quick Attach", toggle = true,
           needs = ns.GamepadFree, why = ns.GamepadWhy,
           help = "An Attach button beside the mailbox's Send tab: attach every trade good, one type "
-              .. "of trade good, or your unbound gear in one click." },
+              .. "of trade good, your consumables or your unbound gear in one click." },
+        { key = "mailMarker", label = "Mark Items for the Mail", toggle = true,
+          needs = ns.GamepadFree, why = ns.GamepadWhy,
+          help = "The Junk Marker's modifier-click on a bag item also cycles through Mail, after Junk and Bank. "
+              .. "Items marked for the mail are attached when you open the mailbox's Send tab. Marks are kept "
+              .. "for this character until you clear them." },
+        { key = "mailGroups", label = "Mail by Group", toggle = true,
+          needs = ns.GamepadFree, why = ns.GamepadWhy,
+          help = "A Send Groups button beside the mailbox's Send tab mails your Market item groups to your alts." },
+        { label = "Group Rules", button = OpenGroupRules, buttonText = "Rules", needs = "mailGroups",
+          help = "Pick which alt each item group goes to and how many of each item to keep." },
         { key = "mailExpiry", label = "Mail Expiry Warning", toggle = true,
           help = "At login, names any of your characters with mail that expires within three days. "
               .. "It knows each character's mail from the last time it opened a mailbox." },

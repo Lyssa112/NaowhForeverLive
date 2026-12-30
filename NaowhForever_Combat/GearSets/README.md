@@ -2,7 +2,7 @@
 
 A bar of your equipment sets to swap with a click, saving new ones from what you wear, and
 automatic swaps to a set while mounted, drinking, in a form or stance, in a dungeon, raid or
-battleground, or resting, that put back what you wore afterwards.
+battleground, resting, or in the open world, that put back what you wore afterwards.
 Built on the client's own equipment manager, so the sets are the ones the character sheet
 shows. Also a movable bar of your two trinket slots, or your trinkets and weapons, or all your gear. Its settings are in the QoL store
 (`gearSets`, `gearBarVisible`, `trinketBar` and the `gear*`/`trinket*` keys), on the
@@ -37,6 +37,9 @@ NaowhForever_Combat/GearSets/
   line (`ItemBar.ONE_LINE`); Right is the way they always grew.
 - Armor cannot change in combat, so a set asked for then waits for the fight to end
   (`G.EquipPending` on `PLAYER_REGEN_ENABLED`). Only the last set asked for waits.
+- The server can have you in combat before the client hears of it (a mob's aggro as you ride into a cave),
+  and then refuses a swap the client still let through. So a second (`LAND_TIME`) after a swap is sent, one
+  that is not on and finds you in combat waits for the fight to end like any other.
 - Swap Weapons in Combat (`gearCombatWeapons`) makes the Gear Set Bar's buttons secure: a plain left-click
   runs `/equipslot [combat]<slot> <name>` for the set's main hand, off hand and ranged (`G.CombatMacro`),
   the slots the game's own `INVSLOTS_EQUIPABLE_IN_COMBAT` lets change in combat. Addon code cannot
@@ -49,11 +52,39 @@ NaowhForever_Combat/GearSets/
   `PLAYER_UNGHOST`.
 - After a fight the automatic swaps are worked out before the set that waited goes on, so a set picked by
   hand in combat wins, and a form shifted in and out of during the fight does not swap twice.
-- The set an automatic swap replaced is kept per character in the account settings
-  (`gearReturn`), so logging out in town or mounted still puts it back after the next login.
+- What you wore before an automatic swap is kept per character in the account settings (`gearReturn`),
+  with the automatic sets put on since (`gearReturnFrom`), until it is back. So logging out in town or
+  mounted still puts it back after the next login.
+- Putting it back is checked every second while an item of one of those sets is still in a slot that
+  should hold something else. Nothing is sent in combat, while dead, during a cast or channel, or with
+  something on the cursor. A refused swap is asked again a second later, three times, then every 20
+  seconds (`RETRY_TIME`), and is never given up: one dropped record left the mount set on for good,
+  since every later ride found it already worn. An item to go back that is not in your bags is named once,
+  for a gear set as for the items themselves, and put back when it is. A slot the set to go back to ignores
+  is never changed by its swap, so it does not count.
+- A dismount before the mount set is on sends nothing and waits `SETTLE_TIME` (10 seconds, for a slow
+  server) for it, then takes it off. Leaving an automatic set cancels only its own refused-swap check,
+  so a set picked by hand just before keeps its own. Only automatic sets that saved something to go back
+  to are kept in `gearReturnFrom`.
+  Once those sets' items are gone, by the swap or by your hand, the record is dropped and nothing is sent
+  over what you chose. Putting a set on or taking one off by hand drops it too.
 - Riding a flight path is not mounted for Wear While Mounted (`UnitOnTaxi`).
 - A set picked by hand is kept when the automatic swap ends. Mounted beats drinking, then a form, then a
-  dungeon, raid or battleground, then resting.
+  dungeon, raid or battleground, your own profession window, gathering mode, resting, the active
+  talent group and finally the open world. Spec groups refer to your first and second talent slots.
+- Under Swap Exclusions, select the rule first. Each rule has independent dungeon, raid, battleground
+  and combat exclusions, off by default. An excluded rule lets the next matching rule run. Combat
+  skips last until that activity ends. Restoring prior equipment still waits for safe conditions.
+  The Preview button prints the selected rule's status and item changes. More > Preview Gear Changes
+  in the Gear Sets window shows a set's slot changes without equipping it.
+- Pick a Gathering Set and toggle Gathering Mode or use `/nfgear gather` to start and stop it.
+  This session-only mode pauses inside instances. One-Key Fishing keeps its existing gear handling.
+- Wear in the Open World (`gearWorld`) is the set to go to when nothing else applies outside an instance,
+  so a dismount, or a fight that held the swap back, ends in a set you chose rather than in what you wore
+  before the last swap. It is your base set, not a swap to undo: nothing is kept to go back to when it
+  goes on, since that record could be weeks old by the time you enter an instance, so it stays on in an
+  instance without a set of its own; a swap that starts from it goes back to it. It covers most of your
+  time, so a set put on by hand in the open world lasts only until the next automatic swap ends.
 - When no set is worn as an automatic swap starts, every slot's item is kept instead (its link, or false
   for an empty slot) and put back slot by slot; an item in a slot that was empty goes into the bags.
 - Free bag slots are counted once per putting back and used up as items go in, since the bags' counts
@@ -104,6 +135,12 @@ NaowhForever_Combat/GearSets/
 - The window listens only while it is open.
 - A set's helm and cloak (`gearLooks`, by set name like the swaps: Leave As It Is, Show or Hide) are
   shown or hidden on `EQUIPMENT_SWAP_FINISHED`, so a set put on from the character sheet gets them too.
+- A set's spec (`gearSpecs`, by set name like the looks; More > Spec) tells Stat Weights to weigh that
+  spec's tooltip line against the set (`G.SpecGear`), so it needs the BiS List loaded to offer the specs.
+  With Weigh by the Set's Spec (`gearSetSpec`, off) a set put on with a spec picks it as the spec Stat
+  Weights uses, on `EQUIPMENT_SWAP_FINISHED`, so a set put on from the character sheet does it too. It picks
+  nothing while gear is planned for another character, and never a spec of another class (the looks and
+  specs are kept per profile, which several classes can share).
 - Get From Bank takes out only what the set still needs: one of each item for each slot it is not worn
   in, less what is already in the bags. It needs the bank open and usable (`C_Bank.CanUseBank`), as the
   Bank Marker does, and moves each item with a use on it, the game's own right-click.
@@ -124,8 +161,9 @@ NaowhForever_Combat/GearSets/
 
 ## Checking
 
-- `lua Tools/regression/test-gear-swaps.lua`: the automatic swaps, putting back what you wore, combat
-  and death, Click Again to Take Off and `/nfgear`.
+- `lua Tools/regression/test-gear-swaps.lua`: the automatic swaps, putting back what you wore until it
+  is on, combat, death and casts, a swap the server refused, a quick dismount, Click Again to Take Off
+  and `/nfgear`, a set's spec gear and Weigh by the Set's Spec.
 - `lua Tools/regression/test-trinket-queue.lua`: the Trinket Queue, the Trinket Ready Alert and picks
   made in combat.
 - `lua Tools/regression/test-robin-final.lua`: the trinket bar (secure buttons, the picker, combat

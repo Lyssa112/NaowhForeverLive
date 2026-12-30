@@ -130,6 +130,7 @@ local function BuildFrame()
     quiz:SetSize(QUIZ_W, QUIZ_H)
     quiz:SetFrameStrata("HIGH")
     quiz:SetMovable(true)
+    if ns.Shared.Parts and ns.Shared.Parts.ZoomGrip then ns.Shared.Parts.ZoomGrip(quiz, "game:Quiz") end
     quiz:SetClampedToScreen(true)
     ns.AllowOffscreen(quiz)
     quiz:EnableMouse(true)
@@ -302,6 +303,7 @@ ns.Shared.Settings.Page("QoL/Travel", S):Card({
 })
 
 ns.RegisterMinimapFeature({
-    id = "Quiz", name = "Quiz", icon = "Interface\\Icons\\INV_Misc_QuestionMark",
+    id = "Quiz", module = "NaowhForever_QoL",
+    name = "Quiz", icon = "Interface\\Icons\\INV_Misc_QuestionMark",
     open = ns.ToggleQuiz, tooltip = "Click to open or close the Quiz.",
 })

@@ -30,6 +30,9 @@ _G.C_Item = {
     GetItemQualityByID = function() end,
 }
 _G.C_SpellBook = { IsSpellKnown = function() return true end }
+local gearSet = {}
+_G.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+_G.C_EquipmentSet = { GetEquipmentSetIDs = function() return { 0 } end, GetItemIDs = function() return gearSet end }
 _G.NUM_BAG_SLOTS = 4
 _G.BACKPACK_CONTAINER = 0
 _G.SPELL_FAILED_CANT_BE_DISENCHANTED_SKILL = SKILL_ERROR
@@ -87,6 +90,7 @@ _G.NaowhForever.Shared = {
         MarkForever = Noop,
         TitleBar = Noop,
         FooterBrand = Noop,
+        KeysLayer = Noop,
     },
     Style = {
         WINDOW_HEADER = 1, WINDOW_PAD = 1, WINDOW_FOOTER = 1, SCROLLBAR = 1, CONTENT_INSET = 1,
@@ -140,6 +144,17 @@ _G.SpellStopTargeting = function() error("protected SpellStopTargeting was calle
 _G.IsShiftKeyDown = function() return false end
 _G.HandleModifiedItemClick = Noop
 _G.hooksecurefunc = Noop
+
+local apply, change, guard, enabled = nil, nil, nil, true
+_G.NaowhForever.OnApply = function(fn) apply = fn end
+_G.NaowhForever.Professions.Settings.OnChange = function(fn) change = fn end
+_G.NaowhForever.Professions.Settings.Get = function() return enabled end
+_G.RegisterStateDriver = function(frame, state, rule)
+    assert(state == "combat" and rule == "[combat] on; off")
+    guard = frame
+end
+function methods.SetFrameRef(self, key, frame) self[key] = frame end
+function methods.GetFrameRef(self, key) return self[key] end
 
 dofile("NaowhForever_Professions/UI/Disenchant.lua")
 
@@ -257,9 +272,41 @@ boundKey = { ["CLICK NaowhForeverDisenchantAll:LeftButton"] = "F" }
 assert(TipSays("Or press F"), "the tooltip did not name the bound key")
 assert(not TipSays("Key Bindings"), "the tooltip still asked for a key that is set")
 
+_G.NaowhForever.ItemLocked = function() return true end
+secureButton.scripts.PreClick(secureButton, "LeftButton", false)
+assert(secureButton:GetAttribute("type") == nil and secureButton:GetAttribute("target-slot") == nil,
+    "a click disenchanted an item protected since the window last drew")
+secureButton.scripts.PostClick(secureButton, "LeftButton", false)
+_G.NaowhForever.ItemLocked = nil
+gearSet[1] = ITEM
+Fire("EQUIPMENT_SETS_CHANGED")
+assert(secureButton:GetAttribute("type") == nil, "an item just added to a gear set was still armed")
+gearSet[1] = nil
+Fire("EQUIPMENT_SETS_CHANGED")
+
 assert(secureButton:GetAttribute("type") == "macro", "the button was not armed before the window closed")
 _G.NaowhForever.ToggleDisenchant()
 assert(secureButton:GetAttribute("type") == nil and secureButton:GetAttribute("target-slot") == nil,
     "the key binding could still disenchant a stale bag slot with the window closed")
+
+_G.NaowhForever.OpenDisenchant()
+enabled = false
+secureButton.scripts.PreClick(secureButton, "LeftButton", false)
+assert(not secureButton:GetAttribute("type"), "disable before the next click must disarm")
+change("disenchant")
+assert(not guard.window:IsShown())
+enabled = true
+_G.NaowhForever.OpenDisenchant()
+enabled = false
+apply()
+assert(not guard.window:IsShown() and not secureButton:GetAttribute("type"))
+enabled = true
+_G.NaowhForever.OpenDisenchant()
+assert(secureButton:GetAttribute("type") == "macro")
+_G.InCombatLockdown = function() return true end
+local snippet = assert(loadstring(guard:GetAttribute("_onstate-combat")))
+setfenv(snippet, { self = guard, newstate = "on" })()
+assert(not guard.window:IsShown() and not secureButton:GetAttribute("type")
+    and not secureButton:GetAttribute("target-slot") and not secureButton:GetAttribute("macrotext"))
 
 print("Profession disenchant all regression test: PASS")

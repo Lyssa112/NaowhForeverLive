@@ -6,6 +6,7 @@ local C = TB.C
 local St = TB.Style
 local Look = TB.Look
 local Tooltips = TB.Tooltips
+local Social = TB.Social
 
 local HEARTHSTONE, BADGE_SIZE, LDB_PREFIX = C.HEARTHSTONE, C.BADGE_SIZE, C.LDB_PREFIX
 local BADGE_RISE = 1
@@ -25,6 +26,7 @@ local function Leave(self)
     self.icon:SetVertexColor(Look.IconColor())
     self:SetScript("OnUpdate", nil)
     GameTooltip:Hide()
+    Social.Leave(self)
     self.onHover()
 end
 
@@ -38,8 +40,11 @@ end
 local function SecureEnter(self)
     self.onHover()
     self.icon:SetVertexColor(Look.HoverColor())
+    if self.key ~= "hearth" then
+        Social.Show(self)
+        return
+    end
     Tooltips.Button(self)
-    if self.key ~= "hearth" then return end
     self.tipTime = 0
     self:SetScript("OnUpdate", HearthTick)
 end
@@ -117,6 +122,21 @@ function Buttons.Broker(name, parent, onHover)
     b:SetScript("OnEnter", BrokerEnter)
     b:HookScript("OnLeave", BrokerLeave)
     return b
+end
+
+function Buttons.SetText(b, text)
+    if not text or text == "" then
+        if not b.value then return false end
+        b.value:Hide()
+        return b.valueW ~= 0
+    end
+    if not b.value then
+        b.value = b:CreateFontString(nil, "OVERLAY")
+        Look.TextFont(b.value)
+    end
+    b.value:SetText(text)
+    b.value:Show()
+    return math.ceil(b.value:GetStringWidth()) ~= b.valueW
 end
 
 function Buttons.SetBadge(b, n)

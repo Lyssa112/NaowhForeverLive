@@ -55,12 +55,14 @@ local TEXT_RECIPE = ns.L("Recipe ")
 local TEXT_SEPARATOR = " | "
 local SOURCES = { "trainer", "vendor", "drop", "quest", "unknown" }
 local TEXT_REQUIRED = ns.L("Required skill: %d  (%s)")
+local TEXT_REQUIRED_SPEC = ns.L("Requires %s")
 local TEXT_BAGS = ns.L("In bags")
 local TEXT_BANK = ns.L("In Bank")
 local TEXT_SHOPPING = ns.L("Shopping List")
 local TEXT_QUEUE = ns.L("Crafting Queue")
 local TEXT_AUCTIONS = ns.L("On Auction House")
 local TEXT_PERCENT = "%d%%"
+local TEXT_LIST_ROI = "%s  %s%.0f%%|r"
 local TEXT_TIP_CHANCE = ns.L("Skill-up chance: %s")
 local TEXT_TIP_COST = ns.L("Per skill-up: %s, after selling what it makes to a vendor")
 
@@ -90,7 +92,13 @@ end
 local function ListProfit(recipeID, output, made)
     local profit = not W.linked and S.Get("craftProfitList") and Prices.RecipeProfit(recipeID, output, made)
     if not profit then return "", T.fg end
-    return Text.Money(profit, true), profit >= 0 and Style.PROFIT_RGB or Style.RED_RGB
+    local text = Text.Money(profit, true)
+    local roi = S.Get("craftROI") and Prices.RecipeROI(recipeID, output, made)
+    local color = roi and P.Lines.ROIColor(roi)
+    if color then
+        text = TEXT_LIST_ROI:format(text, Text.Hex(color), roi)
+    end
+    return text, profit >= 0 and Style.PROFIT_RGB or Style.RED_RGB
 end
 
 local function FormatCraftCount(info)
@@ -127,8 +135,9 @@ local function Scroll(_, delta)
 end
 
 local function OnScrollValue(self, value)
-    if self.syncing then return end
-    W.offset = math.floor(value + ROUND)
+    local offset = math.floor(value + ROUND)
+    if self.syncing or offset == W.offset then return end
+    W.offset = offset
     List.Render()
 end
 
@@ -139,7 +148,7 @@ local function RedrawAll()
 end
 
 local function SelectRecipe(info)
-    W.selectedID, W.selectedUnlearned, W.planOpen = info.recipeID, nil, nil
+    W.selectedID, W.selectedUnlearned, W.planOpen, W.trainersOpen = info.recipeID, nil, nil, nil
     List.Render()
     P.Detail.Render()
 end
@@ -158,12 +167,14 @@ local function OnRowClick(self, button)
         Entries.Build()
         List.Render()
     elseif e.unlearned then
-        W.selectedUnlearned, W.planOpen = e.unlearned, nil
+        W.selectedUnlearned, W.planOpen, W.trainersOpen = e.unlearned, nil, nil
         List.Render()
         P.Detail.Render()
     elseif IsModifiedClick("CHATLINK") then
         local id = e.recipe.recipeID
-        P.AH.ShiftClick((R.OutputItem(id)), C_TradeSkillUI.GetRecipeLink(id))
+        P.AH.ModifiedClick((R.OutputItem(id)), C_TradeSkillUI.GetRecipeLink(id))
+    elseif IsModifiedClick("DRESSUP") and R.OutputItem(e.recipe.recipeID) then
+        DressUpLink((select(2, C_Item.GetItemInfo(R.OutputItem(e.recipe.recipeID)))))
     else
         SelectRecipe(e.recipe)
     end
@@ -179,10 +190,11 @@ end
 local function PlaceTip(row)
     GameTooltip:Show()
     GameTooltip:ClearAllPoints()
-    if win:GetLeft() * win:GetEffectiveScale() >= GameTooltip:GetWidth() * GameTooltip:GetEffectiveScale() then
-        GameTooltip:SetPoint("BOTTOMRIGHT", row, "TOPLEFT", win:GetLeft() - row:GetLeft(), 0)
+    local scale = win:GetEffectiveScale() / GameTooltip:GetEffectiveScale()
+    if win:GetLeft() * scale >= GameTooltip:GetWidth() then
+        GameTooltip:SetPoint("BOTTOMRIGHT", row, "TOPLEFT", (win:GetLeft() - row:GetLeft()) * scale, 0)
     else
-        GameTooltip:SetPoint("BOTTOMLEFT", row, "TOPRIGHT", win:GetRight() - row:GetRight(), 0)
+        GameTooltip:SetPoint("BOTTOMLEFT", row, "TOPRIGHT", (win:GetRight() - row:GetRight()) * scale, 0)
     end
 end
 
@@ -192,6 +204,10 @@ local function OnRowEnter(self)
         GameTooltip:SetOwner(self, "ANCHOR_NONE")
         GameTooltip:SetSpellByID(r.spell)
         GameTooltip:AddLine(" ")
+        if ns.RecipeFinder.NeedsSpec(r) then
+            local red = Style.RED_RGB
+            GameTooltip:AddLine(TEXT_REQUIRED_SPEC:format(ns.RecipeFinder.SpecName(r)), red.r, red.g, red.b)
+        end
         GameTooltip:AddLine(TEXT_REQUIRED:format(ns.RecipeFinder.Skill(r), ns.RecipeFinder.Tag(r)), 1, 1, 1)
         AddChanceLines(r.spell, self.chanceValue)
         PlaceTip(self)
@@ -557,9 +573,10 @@ function List.Build(frame, below)
     bar.thumb:SetSize(SCROLL_W, THUMB_H)
     bar:SetThumbTexture(bar.thumb)
     bar:SetScript("OnValueChanged", OnScrollValue)
-    bar:EnableMouseWheel(true)
-    bar:SetScript("OnMouseWheel", Scroll)
     if ns.foreverSkin then Parts.ForeverScrollArrows(bar, list, -(SCROLL_W + SCROLL_INSET), bar.thumb) end
+    local hold = ns.UI.ScrollGrip(bar, bar.thumb, nil, grip)
+    hold:EnableMouseWheel(true)
+    hold:SetScript("OnMouseWheel", Scroll)
     win.scroll = bar
 end
 

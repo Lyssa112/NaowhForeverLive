@@ -28,11 +28,12 @@ local ROUND = 0.5
 local DERIVED_PLACES = 100
 local ANY_LENGTH = 0
 local NO_TAB_W = 1
+local PROFILE_MAX = 30
 local FILTER = "TRILINEAR"
 local BOX_FONT = "GameFontHighlightSmall"
 
 local PAGE = "BiS List/Settings"
-local DOT = "  \194\183  "
+local DOT = "  -  "
 local WEIGHT = "%g"
 local SPEC_SHORT = "^(.-)%s+%S+$"
 local TEXT_WORTH = ns.L("1 %s is worth %g to %s.")
@@ -40,7 +41,7 @@ local TEXT_DEFAULT = ns.L("Default %g. Type a new number, or 0 to leave it out."
 local TEXT_DERIVED = ns.L("Worked out from your own mana by Healer Mana, from your Mana every 5 sec weight.")
 local TEXT_RESET_STAT = ns.L("Back to the default")
 local TEXT_IMPORT_FOR = ns.L("Import weights for %s\n%s")
-local TEXT_IMPORT_HELP = ns.L("A Naowh weights line, a WoWSims EP export, or a Healer Stat Weights Pawn string")
+local TEXT_IMPORT_HELP = ns.L("A Naowh weights line, a WoWSims EP export, or a Pawn string")
 local TEXT_YOUR_WEIGHTS = ns.L("Your %s weights")
 local TEXT_RESET_ASK = ns.L("Put every %s weight back to the defaults?")
 local TEXT_ADD_TITLE = ns.L("Add a stat")
@@ -50,6 +51,8 @@ local TEXT_TURN_ON_BIS = ns.L("Turn on the BiS List and pick your BiS to see you
 local TEXT_SHOWN_OF = ns.L("%d of %d")
 local TEXT_SPEC_TIP = ns.L("The weights for %s.")
 local TEXT_SAMPLE = ns.L("On gear that is an upgrade:  ")
+local TEXT_TOOLTIPS_USE = ns.L("Tooltips use %s") .. DOT
+local TEXT_USE_SPEC = ns.L("Use %s")
 local TEXT_CHANGED = ns.L("Your weights") .. DOT .. ns.L("%d changed")
 local TEXT_DEFAULTS = ns.L("Default weights") .. DOT
 local TEXT_TITLE, TEXT_ABOUT = ns.L("Stat Weights"), ns.L("What a point of each stat is worth to your spec.")
@@ -57,6 +60,13 @@ local TEXT_RESET, TEXT_RESET_TIP = ns.L("Reset to Default"), ns.L("Puts every we
 local TEXT_EXPORT, TEXT_EXPORT_TIP = ns.L("Export these weights"), ns.L("A line to share them with.")
 local TEXT_IMPORT, TEXT_IMPORT_TIP = ns.L("Import weights"), ns.L("A Naowh weights line, a simulator's export, or a healer's measured weights.")
 local TEXT_WEIGHTS_CARD, TEXT_UPGRADES_CARD = ns.L("Weights"), ns.L("Best Upgrades")
+local TEXT_PROFILE, TEXT_DEFAULT_PROFILE = ns.L("Profile: %s"), ns.L("Default")
+local TEXT_PROFILES, TEXT_NEW_PROFILE = ns.L("Weight Profiles"), ns.L("New Profile")
+local TEXT_NAME_PROFILE = ns.L("Name the new %s profile: it starts from the weights shown.")
+local TEXT_PROFILE_TAKEN = ns.L("A profile of that name is already there.")
+local TEXT_DELETE_PROFILE, TEXT_DELETE_ASK = ns.L("Delete This Profile"), ns.L("Delete the %s profile?")
+local TEXT_EXPORT_PAWN, TEXT_PAWN_LINE = ns.L("Export as a Pawn Scale"), ns.L("Your %s weights as a Pawn scale")
+local TEXT_FROM_PAWN = ns.L("Use a Pawn Scale")
 local BIG = { hit = true, shit = true, crit = true, haste = true, scrit = true, dodge = true, block = true,
     threat = true, dps = true, dmg = true, exp = true }
 local GROUP_TITLES = { ns.L("PER POINT"), ns.L("PER 1% OR WEAPON DPS") }
@@ -71,6 +81,7 @@ local adding = {}
 local focus
 local queued = false
 local points, big, rest = {}, {}, {}
+local names = {}
 local upgrades, gainOf, slotOf = {}, {}, {}
 local Draw, QueueDraw
 
@@ -169,6 +180,57 @@ local function Reset()
     local key = editing
     ns.Confirm(TEXT_RESET_ASK:format(SW.Spec(key).name), function()
         SW.Reset(key)
+    end)
+end
+
+local function IsProfile(name)
+    return (SW.Profile(editing) or false) == name
+end
+
+local function UseProfile(name)
+    SW.UseProfile(editing, name or nil)
+end
+
+local function NewProfile()
+    local key = editing
+    ns.PromptText(TEXT_NAME_PROFILE:format(SW.Spec(key).name), "", PROFILE_MAX, function(text)
+        local name = ns.PlainText(strtrim(text or ""), PROFILE_MAX)
+        if name == "" then return end
+        if not SW.NewProfile(key, name) then ns.Print(TEXT_PROFILE_TAKEN) end
+    end)
+end
+
+local function DeleteProfile()
+    local key, name = editing, SW.Profile(editing)
+    if not name then return end
+    ns.Confirm(TEXT_DELETE_ASK:format(name), function() SW.DeleteProfile(key, name) end)
+end
+
+local function ExportPawn()
+    ns.ShowCopyLine(TEXT_PAWN_LINE:format(SW.Spec(editing).name), SW.ExportPawn(editing))
+end
+
+local function UsePawn(scale)
+    local _, message = SW.UsePawnScale(scale, editing)
+    ns.Print(message)
+end
+
+local function ProfileMenu(owner)
+    ns.ContextMenu(owner, function(_, root)
+        root:CreateTitle(TEXT_PROFILES)
+        root:CreateRadio(TEXT_DEFAULT_PROFILE, IsProfile, UseProfile, false)
+        for _, name in ipairs(SW.Profiles(editing, names)) do root:CreateRadio(name, IsProfile, UseProfile, name) end
+        root:CreateDivider()
+        root:CreateButton(TEXT_NEW_PROFILE, NewProfile)
+        root:CreateButton(TEXT_DELETE_PROFILE, DeleteProfile):SetEnabled(SW.Profile(editing) ~= nil)
+        root:CreateDivider()
+        root:CreateButton(TEXT_EXPORT_PAWN, ExportPawn)
+        local scales = SW.PawnScales()
+        if not (scales and #scales > 0) then return end
+        local from = root:CreateButton(TEXT_FROM_PAWN)
+        for _, scale in ipairs(scales) do
+            from:CreateButton(ns.PlainText(scale.LocalizedName or scale.Name, PROFILE_MAX), UsePawn, scale)
+        end
     end)
 end
 
@@ -394,11 +456,17 @@ local function FillUpgrades(card, weights)
     return shown > 0 and shown * UP_ROW_H or UP_ROW_H
 end
 
+-- A tab drops the name's last word to fit, unless two specs would then read the same ("Feral DPS", "Feral Tank").
 local function SpecTabs()
-    local items = {}
+    local items, seen = {}, {}
     for _, spec in ipairs(SW.ClassSpecs()) do
-        items[#items + 1] = { key = spec.key, label = spec.name:match(SPEC_SHORT) or spec.name,
-            tip = TEXT_SPEC_TIP:format(spec.name) }
+        local short = spec.name:match(SPEC_SHORT) or spec.name
+        seen[short] = (seen[short] or 0) + 1
+        items[#items + 1] = { key = spec.key, label = short, name = spec.name, tip = TEXT_SPEC_TIP:format(spec.name) }
+    end
+    for _, item in ipairs(items) do
+        if seen[item.label] > 1 then item.label = item.name end
+        item.name = nil
     end
     return items
 end
@@ -421,6 +489,22 @@ local function PaintNote(changed)
     window.note:SetWidth(math.max(1, math.ceil(window.note.text:GetStringWidth())))
 end
 
+-- Tooltips weigh gear by your active spec, not the tab shown: on another spec's tab the line says which one they
+-- use, with a link to make this one yours.
+local function PaintSample(Parts, spec, gain)
+    local active = SW.ActiveSpec()
+    local other = active ~= editing and SW.Spec(active)
+    window.use:SetShown(other and true or false)
+    if other then
+        Parts.SetLink(window.use, TEXT_USE_SPEC:format(spec.name))
+        window.sample:SetPoint("RIGHT", window.use, "LEFT", 0, 0)
+        window.sample:SetText(TEXT_TOOLTIPS_USE:format(other.name))
+    else
+        window.sample:SetPoint("RIGHT", window.use, "RIGHT", 0, 0)
+        window.sample:SetText(TEXT_SAMPLE .. Parts.UpgradeLine(gain, spec.name))
+    end
+end
+
 function Draw()
     local Parts = ns.Shared.Parts
     local spec = SW.Spec(editing)
@@ -432,8 +516,9 @@ function Draw()
     local listH = FillWeights(window.weights, weights)
     local upH = FillUpgrades(window.upgrades, weights)
     local id = upgrades[1]
-    window.sample:SetText(TEXT_SAMPLE .. Parts.UpgradeLine(id and gainOf[id] or SAMPLE_GAIN, spec.name))
+    PaintSample(Parts, spec, id and gainOf[id] or SAMPLE_GAIN)
     PaintNote(changed)
+    Parts.SetLink(window.weights.profile, TEXT_PROFILE:format(SW.Profile(editing) or TEXT_DEFAULT_PROFILE))
     window.weights.child:SetHeight(listH)
     window.upgrades.child:SetHeight(upH)
     local h = window.cardsTop + CARD_TITLE_H + math.max(listH, upH) + CARD_BOTTOM + window.footerH
@@ -488,16 +573,32 @@ local function TitleBar(Parts, St)
     export:SetPoint("RIGHT", window.reset, "LEFT", -St.BAR_GAP, 0)
     local import = Parts.BarButton(window, St.IMPORT, TEXT_IMPORT, TEXT_IMPORT_TIP, Import)
     import:SetPoint("RIGHT", export, "LEFT", -St.BAR_GAP, 0)
+    SW.PlanButton(window):SetPoint("RIGHT", import, "LEFT", -St.BAR_GAP, 0)
 end
 
-local function Specs(Parts, top, pad)
+local function Planned()
+    local Parts = ns.Shared.Parts
+    local specs = SpecTabs()
+    Parts.SetTabs(window.specs, specs)
+    Parts.FitTabs(window.specs, specs, CARD_INSET)
+    editing = SW.ActiveSpec()
+    QueueDraw()
+end
+
+local function UseEditing()
+    SW.PickSpec(editing)
+end
+
+local function Specs(Parts, St, top, pad)
     local specs = SpecTabs()
     window.specs = Parts.Tabs(window, NO_TAB_W, specs, PickSpec)
     Parts.FitTabs(window.specs, specs, CARD_INSET)
     window.specs:SetPoint("TOPLEFT", CARD + pad, -top)
     window.sample = ns.Font(window, SMALL_SIZE, nil, T.muted)
     window.sample:SetPoint("LEFT", window.specs, "RIGHT", NOTE_GAP, 0)
-    window.sample:SetPoint("RIGHT", -(CARD + pad), 0)
+    window.use = Parts.Link(window, UseEditing)
+    window.use:SetPoint("RIGHT", window, "TOPRIGHT", -(CARD + pad), -(top + St.TAB_H / 2))
+    window.sample:SetPoint("RIGHT", window.use, "RIGHT", 0, 0)
     window.sample:SetJustifyH("RIGHT")
     window.sample:SetWordWrap(false)
 end
@@ -511,22 +612,25 @@ local function Build()
     Parts.FooterBrand(window, PAGE)
     window.note = Parts.FooterNote(window, "")
     local top = HEADER + PAD
-    Specs(Parts, top, PAD)
+    Specs(Parts, St, top, PAD)
     window.cardsTop = top + St.TAB_H + PAD
     window.footerH = FOOTER + CARD
     local half = math.floor((WIDTH - CARD * 2 - CARD_GAP) / 2)
     window.weights = Card(CARD, WIDTH - CARD - half, window.cardsTop, window.footerH, TEXT_WEIGHTS_CARD)
     window.weights.add = Parts.Link(window.weights.child, AddMenu)
+    window.weights.profile = Parts.Link(window, ProfileMenu, true)
+    window.weights.profile:SetPoint("TOPRIGHT", window.weights.count, "TOPRIGHT", 0, COUNT_DROP)
     Parts.SetLink(window.weights.add, TEXT_ADD_LINK)
     window.upgrades = Card(CARD + half + CARD_GAP, CARD, window.cardsTop, window.footerH, TEXT_UPGRADES_CARD)
     SW.OnChange(QueueDraw)
+    SW.OnPlan(Planned)
     if ns.BiS and ns.BiS.OnListChange then ns.BiS.OnListChange(QueueDraw) end
 end
 
 function ns.OpenStatWeightsWindow()
     if not window then Build() end
     editing = editing or SW.ActiveSpec()
-    window:SetScale(ns.UIScale())
+    window:SetScale(ns.UIScale(window))
     window:Show()
     Paint()
     Draw()

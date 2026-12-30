@@ -5,6 +5,7 @@
     <Script file="Data\Forever.lua"/>
     <Script file="Data\ItemFacts.lua"/>
     <Script file="Data\FactionItems.lua"/>
+    <Script file="Data\ClassLocks.lua"/>
     <Script file="Data\SameMaps.lua"/>
     <Script file="Data\Replaced.lua"/>
     <Script file="Decode.lua"/>
@@ -12,6 +13,8 @@
     <Script file="Game\Items.lua"/>
     <Script file="Game\Gear.lua"/>
     <Script file="Game\Bags.lua"/>
+    <Script file="Game\Inventory.lua"/>
+    <Script file="Game\Search.lua"/>
     <Script file="Game\Consumables.lua"/>
     <Script file="Game\ActionKeys.lua"/>
     <Script file="Game\Roster.lua"/>
@@ -20,6 +23,9 @@
     <Script file="Game\Towns.lua"/>
     <Script file="Game\Played.lua"/>
     <Script file="Game\AuctionHouse.lua"/>
+    <Script file="Game\Sounds.lua"/>
+    <Script file="Game\Tracking.lua"/>
+    <Script file="Game\MacroRanks.lua"/>
     <Script file="UI\Parts.lua"/>
     <Script file="UI\Menus.lua"/>
     <Script file="UI\GamepadNav.lua"/>
@@ -46,6 +52,7 @@
     <Script file="UI\OpenMap.lua"/>
     <Script file="View\View.lua"/>
     <Script file="View\Kinds.lua"/>
+    <Script file="View\Report.lua"/>
     <Script file="Settings\Settings.lua"/>
     <Script file="Settings\Ellesmere.lua"/>
     <Script file="Settings\Style.lua"/>

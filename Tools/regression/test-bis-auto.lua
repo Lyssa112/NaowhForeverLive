@@ -1,7 +1,8 @@
 -- BiS Auto list: each slot gets the items worth most to the spec's weights, from what you wear and
 -- the pool, that need no more than Levels Ahead (default 5) levels over yours; a one-hander counts
 -- the best off hand beside it; Ring 2 skips Ring 1's pick; an item not loaded yet is asked for and
--- waited on; a kept slot is never refilled; a gear change ranks against the pool already scored.
+-- waited on; a kept slot is never refilled; a gear change ranks against the pool already scored;
+-- learning or dropping a profession scores the pool again while Hide Gear Needing Other Professions is on.
 local Load = dofile("Tools/regression/load_files.lua")
 local FILES = { "NaowhForever_BiS/BiS/BiS.lua", "NaowhForever_BiS/BiS/Constants.lua", "NaowhForever_BiS/BiS/Auto.lua" }
 
@@ -14,10 +15,10 @@ local EQUIP = {
 local SLOTS = { head = { 1 }, ring = { 11, 12 }, one = { 16, 17 }, two = { 16 }, off = { 17 }, trinket = { 13, 14 } }
 
 local function Fixture(o)
-    local requested, timers, frame = {}, {}, { events = {} }
+    local requested, timers, frame, frames = {}, {}, { events = {} }, {}
     local list = o.list or { auto = true, slots = {}, extra = {} }
     local spec = { key = "arms-warrior", slots = o.ranked or {}, trinkets = o.trinkets }
-    local ns = { QoLSettings = {
+    local ns = { LoadOnFirstUse = function() end, QoLSettings = {
         Get = function(key) if key == "bisAutoAhead" then return o.ahead or 5 end return true end,
         OnChange = function(fn) o.onSetting = fn end },
         BiSLeveling = { levels = { 30 } }, Apply = function() end }
@@ -27,21 +28,26 @@ local function Fixture(o)
         SlotsFor = function(id) return SLOTS[EQUIP[id]] end,
         IsTwoHand = function(id) return EQUIP[id] == "two" end,
         PAIR = { [11] = 12, [12] = 11, [13] = 14, [14] = 13 },
+        WornID = function(slot) return (o.worn or {})[slot] end,
+        WornLink = function(slot) return (o.worn or {})[slot] and "worn:" .. o.worn[slot] end,
     } }
     ns.UI = {}
     local env = setmetatable({
         _G = { NaowhForever = ns },
         wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
         UnitLevel = function() return o.level or 20 end,
+        CanDualWield = function() return o.dualWield == true end,
         GetInventoryItemID = function(_, slot) return (o.worn or {})[slot] end,
         GetInventoryItemLink = function(_, slot) return (o.worn or {})[slot] and "worn:" .. o.worn[slot] end,
         C_Item = { RequestLoadItemDataByID = function(id) requested[id] = true end },
         C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end },
         CreateFrame = function()
-            function frame.SetScript(_, _, fn) frame.script = fn end
-            function frame.RegisterEvent(_, event) frame.events[event] = true end
-            function frame.UnregisterEvent(_, event) frame.events[event] = nil end
-            return frame
+            local f = frames[1] and { events = {} } or frame
+            frames[#frames + 1] = f
+            function f.SetScript(_, _, fn) f.script = fn end
+            function f.RegisterEvent(_, event) f.events[event] = true end
+            function f.UnregisterEvent(_, event) f.events[event] = nil end
+            return f
         end,
         hooksecurefunc = function() end,
         GetTime = function() return o.now or 0 end,
@@ -55,9 +61,12 @@ local function Fixture(o)
         LevelPicks = function() return o.levelPicks end,
         Wieldable = function() return true end,
         ReqLevel = function(id) return (o.req or {})[id] or 1 end,
-        OtherSideQuest = function(id) return (o.otherSide or {})[id] == true end,
-        OtherClassQuest = function(id) return (o.otherClass or {})[id] == true end,
+        OtherSide = function(id) return (o.otherSide or {})[id] == true end,
+        OtherClass = function(id) return (o.otherClass or {})[id] == true end,
         Hidden = function(id) return (o.hidden or {})[id] == true end,
+        ReadProfessions = function() o.reads = (o.reads or 0) + 1 return o.professionsChanged == true end,
+        PreRaid = function() if o.preRaid then return o.preRaid, o.preExtra or {} end end,
+        RaidDrops = function(slot) local ids = {} for i, id in ipairs((o.raidDrops or {})[slot] or {}) do ids[i] = id end return ids end,
     }
     B.Lists = { CurrentSpec = function() return spec end, List = function() return o.list or list end,
         Changed = function() end }
@@ -73,9 +82,12 @@ local function Fixture(o)
         Worth = function(stats, weights) return stats.str * weights.str + stats.agi * (weights.agi or 0) end,
         DpsShare = function() return 1 end,
         OnChange = function(fn) o.onWeights = fn end,
+        OnPlan = function(fn) o.onPlan = fn end,
     }
+    dofile("Tools/regression/plan_stub.lua")(env, ns.StatWeights)
     Load({ FILES[3] }, env)
-    return { Auto = B.Auto, list = list, spec = spec, requested = requested, B = B, timers = timers, frame = frame }
+    return { Auto = B.Auto, list = list, spec = spec, requested = requested, B = B, timers = timers, frame = frame,
+        frames = frames }
 end
 
 local count = 0
@@ -128,6 +140,15 @@ Case("the pool is the ranking, the dungeon drops and the leveling lists", functi
     assert(Join(m.Auto.Build(m.spec)[1]) == "2,1")
 end)
 
+Case("planning for another character gathers the pool again", function()
+    local o = { levelPicks = { [1] = 2 }, ranked = { [1] = { 1 } }, worth = { [1] = 1, [2] = 9 } }
+    local m = Fixture(o)
+    assert(Join(m.Auto.Build(m.spec)[1]) == "2,1")
+    o.otherClass = { [2] = true }
+    o.onPlan()
+    assert(Join(m.Auto.Build(m.spec)[1]) == "1", "its class's pool, not yours")
+end)
+
 Case("a leveling pick from a quest your class cannot take stays out of the pool", function()
     local m = Fixture({ levelPicks = { [1] = 2 }, otherClass = { [2] = true }, ranked = { [1] = { 1 } },
         worth = { [1] = 1, [2] = 9 } })
@@ -144,6 +165,27 @@ Case("PvP gear hidden by PvP Gear stays out of the pool, and turning it back on 
     o.onSetting("bisPvP")
     picks = m.Auto.Build(m.spec)
     assert(Join(picks[1]) == "2,1" and picks[13][1] == 32, Join(picks[1]) .. " / " .. Join(picks[13]))
+end)
+
+Case("gear needing a profession you lack stays out, and learning it scores the pool again", function()
+    local o = { levelPicks = { [1] = 2 }, ranked = { [1] = { 1 } }, worth = { [1] = 1, [2] = 9 }, hidden = { [2] = true } }
+    o.list = { id = 1, auto = true, slots = {}, extra = {} }
+    local m = Fixture(o)
+    m.B.ListChanged()
+    m.timers[1]()
+    assert(o.list.slots[1] == 1 and not o.list.extra[1], "the next best moves up")
+    o.onSetting("bisOtherProfessions")
+    local skills = m.frames[2]
+    assert(skills and skills.events.SKILL_LINES_CHANGED and o.reads == 1, "listens while it is on")
+    m.timers[2]()
+    local queued = #m.timers
+    skills.script(skills, "SKILL_LINES_CHANGED")
+    assert(#m.timers == queued, "a skill-up that changes no profession refills nothing")
+    o.hidden, o.professionsChanged = {}, true
+    skills.script(skills, "SKILL_LINES_CHANGED")
+    assert(#m.timers == queued + 1, "a new profession queues a refill")
+    m.timers[#m.timers]()
+    assert(o.list.slots[1] == 2 and o.list.extra[1][1] == 1, "the profession's gear is back on top")
 end)
 
 Case("Ring 2 skips Ring 1's pick, and a worn ring counts for either", function()
@@ -234,6 +276,10 @@ Case("a gear change ranks what you wear against the pool already scored; a level
     o.level = 21
     m.Auto.Build(m.spec)
     assert(o.gathers > gathers, "a level up gathers again")
+    gathers = o.gathers
+    o.dualWield = true
+    m.Auto.Build(m.spec)
+    assert(o.gathers > gathers, "learning to dual wield gathers again")
 end)
 
 Case("switching to another Auto list refills it", function()
@@ -241,7 +287,7 @@ Case("switching to another Auto list refills it", function()
     o.list = { id = 1, auto = true, slots = {}, extra = {} }
     local m = Fixture(o)
     m.B.ListChanged()
-    assert(#m.timers == 1 and m.frame.events.PLAYER_LEVEL_UP)
+    assert(#m.timers == 1 and m.frame.events.PLAYER_LEVEL_UP and m.frame.events.LEARNED_SPELL_IN_SKILL_LINE)
     m.timers[1]()
     o.list = { id = 2, auto = true, slots = {}, extra = {} }
     m.B.ListChanged()
@@ -251,6 +297,21 @@ Case("switching to another Auto list refills it", function()
     o.list = { id = 3, slots = {}, extra = {} }
     m.B.ListChanged()
     assert(not m.frame.events.PLAYER_LEVEL_UP, "an own list stops the listening")
+end)
+
+Case("with no raid list out, the raid drops and pre-raid picks are ranked by the weights, level aside", function()
+    local m = Fixture({ level = 20, req = { [4] = 60 }, preRaid = { [1] = 1, [11] = 10, [16] = 20, [17] = 22 },
+        preExtra = { [1] = { 2 } }, raidDrops = { [1] = { 4, 3 }, [12] = { 11 }, [16] = { 21 } },
+        worth = { [1] = 2, [2] = 1, [3] = 3, [4] = 9, [10] = 1, [11] = 5, [20] = 3, [21] = 7, [22] = 3 } })
+    local slots, extra, loading = m.Auto.Raid("holy-paladin")
+    assert(slots[1] == 4 and Join(extra[1]) == "3,1" and #loading == 0, Join(extra[1]))
+    assert(slots[11] == 10 and slots[12] == 11, "Ring 2 has the raid ring, Ring 1 the pre-raid one")
+    assert(slots[16] == 21 and slots[17] == nil, "a two-hander that beats both hands leaves the off hand empty")
+    m = Fixture({ preRaid = { [1] = 1 }, raidDrops = { [1] = { 4 } }, worth = { [1] = 2, [4] = 9 }, loading = { [4] = true } })
+    local _
+    slots, _, loading = m.Auto.Raid("holy-paladin")
+    assert(slots[1] == 1 and loading[1] == 4 and m.requested[4], "an item not loaded yet is asked for, the rest shown")
+    assert(Fixture({ worth = {} }).Auto.Raid("holy-paladin") == nil, "no pre-raid list, no raid list")
 end)
 
 print(("bis auto: %d cases passed"):format(count))

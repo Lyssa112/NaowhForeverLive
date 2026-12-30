@@ -124,7 +124,7 @@ end
 local function DragStop(frame)
     if Locked(frame) then return end
     frame:StopMovingOrSizing()
-    SaveWhere(frame)
+    if not frame:Pin() then SaveWhere(frame) end
 end
 
 local function TitleDragStart(button)
@@ -238,6 +238,37 @@ function Tracker:Place()
         point, relativePoint, x, y = place[1], place[2], place[3], place[4]
     end
     self:SetPoint(point, UIParent, relativePoint, x, y)
+    self:Pin()
+end
+
+-- Re-anchors on the edge that should stay put as the panel's height changes, keeping where it is on screen.
+function Tracker:Pin()
+    local grow = self.opts.grow and self.opts.grow()
+    local edge = grow == "DOWN" and "TOP" or grow == "UP" and "BOTTOM"
+    self.pinPending = nil
+    if not edge then return end
+    local point = self:GetPoint(1)
+    local left, top = self:GetLeft(), self:GetTop()
+    if not point or self:GetHeight() == 0 or not (left and top) then
+        self.pinPending = true
+        return true
+    end
+    local side = point:match("LEFT") or point:match("RIGHT") or ""
+    local ratio = UIParent:GetEffectiveScale() / self:GetEffectiveScale()
+    local width, height = UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio
+    local x
+    if side == "LEFT" then
+        x = left
+    elseif side == "RIGHT" then
+        x = self:GetRight() - width
+    else
+        x = (left + self:GetRight() - width) / 2
+    end
+    local y = edge == "TOP" and top - height or self:GetBottom()
+    self:ClearAllPoints()
+    self:SetPoint(edge .. side, UIParent, edge .. side, x, y)
+    SaveWhere(self)
+    return true
 end
 
 function Tracker:ScrollGap()
@@ -245,7 +276,7 @@ function Tracker:ScrollGap()
 end
 
 function Tracker:Top()
-    local top = PANEL_HEADER + HEAD_GAP
+    local top = PANEL_HEADER + HEAD_GAP + (self.headerExtra or 0)
     if self.bar and self.bar:IsShown() then top = top + SLOT_H + SLOT_GAP end
     if self.picker and self.picker:IsShown() then top = top + SLOT_H + SLOT_GAP end
     return top
@@ -266,6 +297,7 @@ function Tracker:Fit(height)
     local full = top + height + self.footer + PANEL_PAD
     local maxHeight = self.opts.maxHeight and self.opts.maxHeight()
     self:SetHeight(maxHeight and math.min(maxHeight, full) or full)
+    if self.pinPending then self:Pin() end
     local scrolls = maxHeight ~= nil and full > maxHeight
     if scrolls == self.scrolling then return false end
     self.scrolling = scrolls
@@ -320,7 +352,7 @@ end
 function Parts.RowBands(row, dividerLeft)
     row.stripe = ns.Solid(row, "BACKGROUND", T.fg, St.STRIPE)
     row.stripe:SetAllPoints()
-    row.hover = ns.Solid(row, "BACKGROUND", T.fg, St.ROW_HOVER)
+    row.hover = ns.Solid(row, "BACKGROUND", ns.foreverSkin and T.fg or T.accentSoft, St.ROW_HOVER)
     row.hover:SetAllPoints()
     row.hover:Hide()
     row.divider = ns.Solid(row, "BORDER", T.line, St.ROW_DIVIDER)

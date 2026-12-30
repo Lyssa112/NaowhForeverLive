@@ -41,7 +41,8 @@ Core/
   Options/Categories.lua the window's categories, their pages and the cards each page shows, each
                                     module's own card, and where an old page key or card lands
   Options/Window.lua   the options window, a module's own window, ns.OpenOptionsWindow
-  Options/HomePage.lua the Home page: a button for every module window, then this class's cards
+  Options/HomePage.lua Home favorites, module windows, searchable tools and the active class's cards
+  Options/PaletteSection.lua the EllesmereUI Palette fold of the Settings page
   Options/SettingsPage.lua the Settings page: modules, minimap icons, scale, fonts, colors, RestedXP
   Commands.lua         /nf and the module commands, binding names, the compartment entry
   Options/Launchers.lua the broker launchers and minimap icons; a feature with its own window adds a button with ns.RegisterMinimapFeature
@@ -51,6 +52,11 @@ Core/
   Profiles.xml                      the profile strings, their dialogs and the Profiles page, in order
   Profiles/ProfileShare.lua a whole profile as one string (ns.Profiles): parts, export, decode, import,
                                     and the installer's entry point (NaowhForever_API)
+  Profiles/ProfileUpdates.lua remembers unchecked modules on the account. Installer updates keep
+  the destination's settings. Fresh imports copy unchecked settings from the active profile.
+  Shared QoL fields are grouped by module so switches and positions stay with their owners.
+  A protected module keeps its active dependencies enabled. Otherwise reconciliation could
+  turn it off after import. The dependencies can still receive their other settings.
   Profiles/ProfileDialogs.lua the Profiles page's Export and Import dialogs
   Options/ProfilesPage.lua the Profiles page
 
@@ -58,7 +64,8 @@ Core/
   Settings.lua         the QoL settings store (ns.QoLSettings) and its defaults: the QoL features',
                                     and the keys the core, the setup and other modules read
   Profiles/Setups.lua  Naowh's setups applied and compared (ns.ApplyPreset, ns.UsePreset,
-                                    ns.PresetChanges); a preset's module list goes through Setup.PresetSwitches
+                                    ns.PresetChanges); a preset's module list goes through Setup.PresetSwitches.
+                                    Reset empties a profile down to what a setup keeps (ns.EmptyProfile)
   AlertStack.lua       the Alerts group: alerts stacked under one Unlock Mode mover (ns.AlertStack)
 
   Pages.xml                         the pages that load after the Badges
@@ -75,12 +82,15 @@ Core/
   Onboarding/Media/    the onboarding's art: its glyphs (Setup/: the profiles, the summary, the welcome's
                                     promises, Back and Next), the glow dot and the infinity track
 
+  Media/Scenes/        header and Quick access textures (see [sources](Media/Scenes/README.md))
   Media/               what every area uses: the icons Tools/media/make_media.py draws, the logos, the fonts
                                     (Fonts/), the link icons (Links/), the navigation glyphs (Navigation/)
                                     and the voice clips (Voice/, with its own README)
   Locales/             the locale tables, with their own README
   Integrations/RestedXP/ the Naowh themes in RestedXP Guides, with their own README
-  Integrations/Polestar/ the Waypoint Pin's feed from Polestar's guide target, with its own README
+  Integrations/Polestar/ the Waypoint Pin's feed from Polestar's guide target and the Naowh skin for Polestar's windows, with its own README
+  Integrations/Zygor/ the Waypoint Pin's feed from Zygor Forever's active arrow
+  Integrations/EllesmereUI/ the EllesmereUI Palette: EllesmereUI's colors from a Naowh theme, with its own README
   Badges/              the supporter badges, with their own README
 ```
 
@@ -103,6 +113,20 @@ tier, no settings card and no words about support (Credits and Patch Notes leave
 At 1, `Badges.lua` adds Naowh's Patreon to the link icons (`ns.LINKS`), after the others.
 
 ## Why
+
+Data that loads on first read
+- `ns.LoadOnFirstUse(t, key, addon, fallback)` keeps a module's big data in its own load-on-demand addon
+  (`NaowhForever_ProfessionsData`, `NaowhForever_BiSData`, `NaowhForever_MarketData`,
+  `NaowhForever_DungeonJournalText`) until the first read
+  of `t[key]`. That read loads the addon and every other field the same addon registered.
+- The hook is an `__index` on the owning table (`ns`, `P`, `Market`), not a stand-in table: the modules
+  walk their data with `pairs`, and Lua 5.1 has no `__pairs`, so a stand-in would walk empty. The hook comes off once nothing on that table is left to load.
+- A data addon turned off in the AddOns list is turned on for this character and loaded: nothing else
+  in NF turns it back on, and without its data the BiS List has no spec tabs and Generate does nothing.
+- When the addon still does not load, a chat line says why and each of its fields gets its fallback, so
+  the feature shows nothing instead of erroring.
+- A module whose files read its data while loading gains nothing: the Dungeon Journal's
+  `QuestChains.lua` stays in the Journal, because `Quests.lua` patches its tables at load.
 
 Apply listeners
 - A module adds its Apply with `ns.OnApply`, and `ns.Apply` calls each in the order they were added.
@@ -135,6 +159,13 @@ Namespace and builds
 - `ns.MEDIA` is the core's art folder, written once in `Core.lua`; the core's files and the
   modules read it. `ns.BADGES_LIVE` (1) is the value `ns.FEATURE_BADGES` takes once supporter
   badges launch, read by every file that checks the flag.
+- `ns.CHINA` is true on the China region's realms (`CHINA_REGION` in `Features.lua`: 5, the CN row of
+  the client's Cfg_Regions, which live Forever realms in China report; only the beta was renumbered).
+  NetEase's raid rules there, enforced from 2026-12-03, ban addons that send, keep or rank other
+  players' data without their permission, and screening players on anything but the game's own data. So
+  there no one else's Gear Score is read, kept, sent or shown, Group Finder cards carry no Gear Score or
+  BiS progress and no minimum score, the Inspect Panel's BiS stars are neither asked nor answered, and
+  Group Inspect's sharing starts off. Your own Gear Score still shows on your own panels.
 - `UI.PROFILES_PAGE` is the Profiles page's key, set where the system pages are listed
   (`Options/Modules.lua`) and read by the window's sidebar and the Profiles page itself. That
   page's head, group rows and two-column width come from `Shared.Settings.Style`, so it lines
@@ -208,7 +239,9 @@ Modals and windows
   back past 150 so the panel stays under 200, the hardcoded dropdown level.
 - Escape is our own keyboard handler, not UISpecialFrames: a named addon frame in that table taints
   CloseAllWindows. `SetPropagateKeyboardInput` is protected, so in combat the keyboard is not taken
-  at all (taking it without propagation swallows every keybind); the close button still works.
+  at all (taking it without propagation swallows every keybind); the close button still works. Setting
+  `OnKeyDown` turns the keyboard on, so a dialog first shown in combat turns it off
+  (`ns.KeysAfterCombat`) and takes it back when the fight ends, so Escape closes it again.
 - The full-screen dimmer keeps the mouse off so what is underneath stays clickable.
 - The game menu button goes in through `MainMenuFrameMixin.AddButton`, not the menu's own
   `AddButton`, which also lists it in `GameMenuFrame.buttons`. In gamepad mode the menu's OnHide
@@ -233,9 +266,20 @@ Modals and windows
   builds (previews, lazy journal reads) never run off-screen. A profile import can change any tab, so
   every cached tab is invalidated, not only the one on show.
 - Window scale is set from a dropdown, not a slider: the control sits inside the frame it resizes.
-- Every module with a command and every window added with `ns.RegisterMinimapFeature` gets its broker
-  launcher at login, so it can go on the Top Bar with its minimap icon off. A launcher is only a
-  table; the minimap icon is a frame, so a feature's is registered only once its switch is on.
+- `ns.AllowOffscreen` lets a window that is clamped to the screen go `OFFSCREEN` (90%) past the left,
+  right and bottom edges, never the top, where its title bar is. Keep Windows on Screen leaves that out,
+  so the plain clamp holds the whole window. It is read as a window is made and asks for a reload:
+  `SetClampRectInsets` is protected, so a window with secure buttons could not follow the switch in combat.
+- Keep Windows on Screen is for the addon's own windows. Blizzard's, moved by Game Windows, the Map
+  Window or the character panel, are not held by it.
+- A module with a command, and a window added with `ns.RegisterMinimapFeature`, gets its broker
+  launcher only while it is on: at login, or when it is turned on. A feature names its `module`
+  addon, and its `switch` when it has one. LibDataBroker cannot remove an object, so one turned off
+  stays in broker displays until a reload. `ns.LaunchersOff` names those, so Minimap Buttons leaves them out.
+- A launcher can go on the Top Bar with its minimap icon off. A launcher is only a table; the
+  minimap icon is a frame, so a feature's is registered only once its minimap switch is on.
+  A feature's optional `lines(tooltip)` adds its own lines to the launcher's tooltip (the Top Bar's
+  Professions).
 - Sidebar rows are 28 high (`NAV_ROW`) so every category fits the default 852-high window
   (test-navigation.lua).
 - The options window and a module's window size through `Parts.Resizable`; letting go of the grip
@@ -243,7 +287,7 @@ Modals and windows
 
 Categories
 - The window is laid out by what the player is doing, not by module: Home, then 12 categories in
-  three bands, each with an Overview and two to six pages. Players looked for a setting under the
+  three bands, each with an Overview and two to seven pages. Players looked for a setting under the
   game system it belongs to and could not find it inside a module (2026-11 feedback).
 - Modules still declare their cards on their own pages (`Module/Tab`), which their own windows
   show. A category page lists what it shows by card uid, or takes a whole module page: every card
@@ -285,6 +329,17 @@ Settings and profiles
 - An account-wide import turns auto switching off (keeping the map): otherwise every alt went
   straight back to its old profile.
 - A deleted "Default" is replaced as the account default, or a later first login starts empty.
+- Reset empties the profile and applies it as a switch does: with nothing saved, every setting reads
+  its default. Only a module whose own addon is off in the AddOns list stays off: `ReconcileModules`
+  follows the list when no switch is saved. What a setup keeps stays (`KEEP` in `Profiles/Setups.lua`,
+  and `ns.PROFILE_OWN`): the prompt only says settings, and a player can't get saved picks, lists and
+  layouts back. Text typed into a setting's box is a setting and goes. Without the took-over flags,
+  turning our character panel, inspect panel or Roll Bars off later would leave EllesmereUI's off too.
+  Class macros go; the account's lists, builds and raid reminders stay.
+- Reset also keeps `MARKS`: the Unlock Mode moves already made to the saved layouts, which would be made
+  a second time, and which macros exist only for the Consumable Bar, so they are deleted with it.
+- Reset ends in the same reload prompt as a setup: Bags and other modules' open windows don't follow
+  `ns.OnApply`.
 - Reapplies are coalesced: two switches in one frame apply once.
 - The TTS voice list is cached because `GetTtsVoices` builds a table per call. Blizzard's TTS panel
   raises no event, so closing it or Settings drops the cache (not combat start, which stalled
@@ -347,6 +402,18 @@ HUD Editor
   through `UI.SetMoverFollows` while it does, and counts as following it like an anchored one: a
   drag of that element does not snap to it, and a selection of both moves it once.
 - Size and position changes are queued and handled once a frame.
+- The eye beside each lock in Elements fades that element until the editor closes. Its row stays
+  available to show it again. Session choices follow the label across view changes and rebinds,
+  and never enter a profile or a layout. A press on a faded plate uses the top visible mover
+  underneath for the whole drag, keeping clicks away from the module's own buttons. A press
+  that starts in empty space stays empty. Alerts added to a hidden stack fade on registration.
+- Reminders Only (`placement.view`) fades every other element's frame to alpha 0
+  (`H.Fade`). Its plate stays shown and keeps the mouse, so it still covers its element and no click
+  reaches the module's own frame, maybe a secure one; the editor ignores hover, clicks and drags on it.
+  Mouse switches are left alone because a plate anchored to a protected frame cannot change them in combat.
+  A `SetAlpha` hook on the frame holds the fade and keeps the alpha the module last asked for, which
+  goes back on leaving, so a module that hid its frame by alpha meanwhile stays hidden. A mover bound
+  while it is on is faded at once, and one bound again under its label hands the fade over.
 - Before each change by hand the editor keeps every element's spot and anchor (50 steps); a run of
   arrow nudges to one selection is one step. Loading a layout is a change like any other.
 - A module's resize grip sizes from its own corner, so the anchor leaves the frame alone until
@@ -434,6 +501,23 @@ Profile strings
 Waypoints
 - Guide waypoints carry optional quest/objective context through the same map-open hold as other placements. `GuideWaypointIsCurrent` checks coordinates before a guide clears anything, so a manual replacement is preserved.
 - `ns.ClearGuideWaypoint(details)` clears only the guide destination placed with that `details` table (what the feed gave `ns.SetGuideWaypoint`), so one guide feed turned on or off never clears another's; with no `details` it clears any guide destination, as before.
+- Zygor's internal `Pointer.ShowArrow`, `HideArrow` and `SetupArrow` hooks queue one read of the settled arrow.
+  The feed reads `Pointer.ArrowFrame.waypoint` and converts its normalized coordinates to map percentages.
+  Check those fields and the arrow title getter when Zygor Forever updates.
+- `ns.RestGuideWaypoint(details)` takes a guide destination down for a while (you died, or picked a quest
+  close by) and leaves the corpse or quest the game tracks alone, where `ns.ClearWaypoint` untracks everything.
+  The feed that placed it puts it back. A pin that a journey of yours is about to replace is left: clearing it
+  would read as you ending that journey.
+- `ns.GuideWaypointTaken(details)` says whether something of yours has the way in place of that guide destination: a
+  journey, a pin, a quest that is not the guide's own (`details.ownsQuest`) or another tracked map icon. Nothing up
+  at all, or your corpse, is not.
+- `ns.KeepTracked(quest)` gives the game's arrow back to what had it, that quest or else the waypoint that is up, after
+  a guide tracked a quest of its own or you let go of one.
+- `ns.ClearWaypoint(true)` takes the waypoint down and leaves what the game tracks: a quest picked before the world map
+  closes would go with it.
+- `ns.NoWaypoint` is what a feed asks before it puts its pin back. A journey waiting to resume after a death
+  counts as a waypoint, so a guide does not take the place of the quest you were on. Its argument leaves out
+  what the game tracks, for a feed that knows the tracked quest is its own.
 - `ns.DismissGuideWaypoint(details)` is the player letting go of a guide destination by hand (the Waypoint Pin's Navigator Bar clear): it clears the waypoint, and the feed that placed `details` hooks it to tell its guide.
 - With Journeys on, a guide destination becomes a journey whose steps all carry that context; clearing the guide waypoint ends the journey too. On a journey the pin names the step's own title, not the guide's.
 - The game redraws the world map's waypoint pin inside every change to its waypoint, so while that
@@ -463,10 +547,26 @@ Waypoints
   ends it at once, so the navigator's clear works during the hold too.
 - `ns.WaypointRouteSkip` places the next stop now, for a stop you cannot reach or do not want, and
   cuts short a hold under way; with Journeys on it moves the journey on to its next stop instead.
+  The Skip to Next Stop key binding (`NaowhForever_SkipRouteStop`) calls it. A number goes that many stops
+  on at once (farm mode); anything else, such as the button a click passes, is one.
+- `ns.PlaceWaypointRoute`'s `again` (Farm's loop) makes a route go round: after its last stop, by
+  arrival or skip, it places its first again, and it ends only when cleared or replaced. Journeys
+  takes it too (`Guide.Start`).
+- `ns.OnWaypointRouteChange` calls back with the route's title, stop and number of stops when a route
+  starts, moves to another stop or ends (then with nothing). With Journeys on it follows the journey, by its
+  stops rather than its steps (`ns.WaypointRoute` counts steps), so planning again on the way says nothing.
+- `ns.WaypointRouteStops` is the route's own list, in the order it runs now: resuming a paused route
+  starts it at the stop it was on. Read it, never write to it.
 - `ns.PlaceWaypoint`'s last argument, for a dungeon's entrance, clears the waypoint as you go from
   outside a dungeon or raid to inside one, so it is done wherever you walked in. Every game
   waypoint placed since, a Journeys step included, drops it, and a waypoint set since by hand is
   left alone. A Journeys route or TomTom's arrow does not carry it.
+- `/nf way` takes a zone's name (any case, from `Places.Zone`, which knows the zones of the world you
+  are in) or a `#mapID` before the coordinates, or `here` for where you stand. Several `/way` lines in
+  one message become one route, and one bad line places none of them.
+- `/way` is ours only when no other addon has it at `PLAYER_LOGIN`, once every addon that loads at login
+  has registered its commands. The check reads both `SlashCmdList` and `hash_SlashCmdList`: the chat box
+  moves each command into the hash the first time anything is typed, and empties the list it came from.
 
 Senders
 - Forever names are a first name and a surname and are not unique, so a message's sender is
@@ -587,10 +687,16 @@ Onboarding
   the saved lists: addons cannot see the account's character list.
 - A character's key (`ns.CharKey`) is its whole name with the surname, then the realm: `UnitName`
   gives only the first name on Forever, and two characters sharing one switched each other's
-  profile. An entry saved under the first name is copied to the whole name on first login and
-  removed when its `charGuid` is this character's, so a second character with that first name keeps
-  the profile too. `ns.CharKey(store)` moves a module's first-name entry instead, so a cleared entry
-  does not come back.
+  profile. A matching GUID moves the legacy profile to the whole name. A different GUID leaves the
+  old profile and module data for their owner. Without a recorded GUID, a realm-qualified first-name
+  profile can still be copied. `legacyOwners` retains the original GUID after the profile moves.
+  A character without a surname gets a numbered key if another GUID owns the same name. While the
+  game hides a required GUID, the profile stays provisional and the old assignment stays in place.
+  A module that loads later can check ownership before `ns.CharKey(store)` moves its data.
+- Deleting an active profile applies the fallback module switches. Deletion clears all specialization
+  assignments to that name so another profile can safely reuse it.
+- Also Import covers automatic summons, resurrections, battleground releases and marked bank moves.
+  Without consent, marked items use Ask First and the three other actions stay off.
 - Since Forever build 71037 `GetRealmName()` returns "" to addons. `ns.RealmName()` is the realm every
   saved key and per-realm store uses instead: the game's while it gives one, else the realm saved in
   `charGuid` for a character on the same server (the number in `Player-<server>-<id>`), else that

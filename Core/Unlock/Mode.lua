@@ -6,6 +6,8 @@ local ROUND = 0.5
 local HELD_EDGE = { RIGHT = { -1, 0 }, LEFT = { 1, 0 }, UP = { 0, -1 }, DOWN = { 0, 1 },
     TOPLEFT = { -1, 1 }, TOPRIGHT = { 1, 1 }, BOTTOMLEFT = { -1, -1 }, BOTTOMRIGHT = { 1, -1 } }
 local NO_EDGE = { 0, 0 }
+local OTHER_GROUP = "Other"
+local HUD_VIEW, REMINDERS_VIEW = "hud", "reminders"
 
 local H = {}
 ns.HudEditor = H
@@ -28,9 +30,23 @@ H.C = {
 }
 
 local placement = { active = false, items = {}, byLabel = {}, unsaved = {}, group = {}, groupKey = {} }
+placement.sessionHidden = {}
 local queued, batchQueued = {}, false
 
 local function Grouped() return #placement.group > 1 end
+
+local function GroupOf(item)
+    return item.page and item.page:match("^[^/]+") or OTHER_GROUP
+end
+
+local function InView(item)
+    local view = placement.view
+    return not view or (item.reminder == true) == (view == REMINDERS_VIEW)
+end
+
+local function Filtered(item)
+    return placement.sessionHidden[item.label] == true or not InView(item)
+end
 
 local function Pixel() return PixelUtil.GetPixelToUIUnitFactor() / UIParent:GetEffectiveScale() end
 
@@ -272,6 +288,8 @@ end
 
 H.placement = placement
 H.Grouped, H.Pixel, H.Bounds, H.Box = Grouped, Pixel, Bounds, Box
+H.GroupOf, H.Filtered, H.InView = GroupOf, Filtered, InView
+H.HUD_VIEW, H.REMINDERS_VIEW = HUD_VIEW, REMINDERS_VIEW
 H.Place, H.AtCenter, H.MoveTo, H.Position = Place, AtCenter, MoveTo, Position
 H.CopyAnchor, H.Anchors, H.AnchorOf, H.Marks = CopyAnchor, Anchors, AnchorOf, Marks
 H.IsLocked, H.SideOf, H.Gap, H.SetGap = IsLocked, SideOf, Gap, SetGap

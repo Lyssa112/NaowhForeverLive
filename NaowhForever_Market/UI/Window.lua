@@ -1,4 +1,4 @@
--- Window.lua: The Market's own window: its title bar with the scan line, the Farm, Reagents, Price Graph and Ledger pages free or docked beside the auction house, and every page in place of the auction house (ns.Market.Window).
+-- Window.lua: The Market's own window: its title bar with the scan line, the Farm, Reagents, Price Graph and Ledger pages, and Writs with Crates & Writs on, free or docked beside the auction house, and every page in place of the auction house (ns.Market.Window).
 local ns = _G.NaowhForever
 
 local Market = ns.Market
@@ -35,8 +35,11 @@ local TEXT_OFF = ns.L("Turn on The Market in its settings to open it.")
 local PAGES = {
     { key = "farm", label = "Farm", tip = "Where your skills gather the most, priced from your last scan, and a loop through it." },
     { key = "reagents", label = "Reagents", tip = "What the reagents in your bags make, and whether to craft or sell them." },
-    { key = "prices", label = "Price Graph", tip = "Any item's lowest price each day over the past two weeks." },
+    { key = "prices", label = "Price Graph", tip = "Daily scan prices and listed quantities." },
     { key = "ledger", label = "Ledger", tip = "What you earned and spent, and your gold over time." },
+    { key = "writs", label = "Writs", tip = "The zones with Craftsman's Writs, priced from your last scan, picked into a plan.",
+      orders = true },
+    { key = "groups", label = "Groups", tip = "Your groups of items, each posted and cancelled by its own rules." },
 }
 local AUCTION_PAGES = {
     { key = "buy", label = "Buy", tip = "Search the auction house, or pick from your watch list, and buy it." },
@@ -44,20 +47,41 @@ local AUCTION_PAGES = {
     { key = "mine", label = "My Auctions", tip = "Your auctions, and the ones someone is selling for less." },
     { key = "shop", label = "Shopping List", tip = "What your Shopping List and your alts' still need.", shopping = true },
 }
-local FULL_AFTER = { "farm", "prices", "reagents", "ledger" }
+local FULL_AFTER = { "farm", "prices", "reagents", "ledger", "writs", "groups" }
 
-local window, body, tabs, fullTabs, ticker, freeStop
+local window, body, tabs, fullTabs, fullPages, ticker, freeStop
 local dockedTo, dockGap, dockPicked, dockClosed
 local covering, coverAside
 local shown, fullShown = "farm", "buy"
 local holders = {}
 
 Market.Pages = {}
-local Window = { PAGES = PAGES }
+local Window = { PAGES = PAGES, AUCTION_PAGES = AUCTION_PAGES }
 Market.Window = Window
+
+function Window.Listed(page)
+    if S.Get("hiddenTabs")[page.key] then return false end
+    return not page.orders or Market.Orders.On()
+end
+
+local function TabsWidth(count)
+    return TAB_W * count
+end
+
+local function FullTabsWidth(count)
+    return math.min(TAB_W * count, W - PAD * 2)
+end
 
 local function ScanLine()
     if not window then return end
+    if ns.AuctionScanProgress then
+        local percent, label, detail = ns.AuctionScanProgress(window.scan)
+        if percent then
+            window.dot:Hide()
+            window.status:SetText(label .. "   " .. detail)
+            return
+        end
+    end
     local summary = ns.AuctionScanSummary and ns.AuctionScanSummary()
     local at = ns.AuctionScanTime and ns.AuctionScanTime()
     local dot = at and GetServerTime() - at < FRESH and St.HAVE_RGB or St.WARN_RGB
@@ -65,6 +89,10 @@ local function ScanLine()
     window.dot:SetShown(summary ~= nil)
     window.status:SetText(summary or "")
     Parts.LabelBar(window.scan, TEXT_SCAN)
+end
+
+function ns.MarketScanProgress()
+    if Window.Shown() then ScanLine() end
 end
 
 function Window.ShowPageIn(parent, key)
@@ -232,7 +260,7 @@ local function Build()
     window.dot:SetSize(DOT, DOT)
     window.dot:SetPoint("RIGHT", window.status, "LEFT", -DOT_GAP, 0)
     window.subtitle:SetPoint("RIGHT", window.dot, "LEFT", -BAR_GAP, 0)
-    tabs = Market.Tabs.Build(window, TAB_W * #PAGES, PAGES, ShowPage)
+    tabs = Market.Tabs.Build(window, TabsWidth, PAGES, ShowPage, true)
     tabs:SetPoint("BOTTOMLEFT", PAD, TABS_BOTTOM)
     body = CreateFrame("Frame", nil, window)
     body:SetPoint("TOPLEFT", PAD, -(HEADER + PAD))
@@ -241,26 +269,37 @@ local function Build()
 end
 
 local function BuildFullTabs()
-    local pages = {}
+    fullPages = {}
     for _, page in ipairs(AUCTION_PAGES) do
-        if not page.shopping or (ns.Professions and ns.Professions.Shopping) then pages[#pages + 1] = page end
+        if not page.shopping or (ns.Professions and ns.Professions.Shopping) then fullPages[#fullPages + 1] = page end
     end
     for _, key in ipairs(FULL_AFTER) do
         for _, page in ipairs(PAGES) do
-            if page.key == key then pages[#pages + 1] = page end
+            if page.key == key then fullPages[#fullPages + 1] = page end
         end
     end
-    fullTabs = Market.Tabs.Build(window, math.min(TAB_W * #pages, W - PAD * 2), pages, ShowPage)
+    fullTabs = Market.Tabs.Build(window, FullTabsWidth, fullPages, ShowPage, true)
     fullTabs:SetPoint("BOTTOMLEFT", PAD, TABS_BOTTOM)
 end
 
+local function Fallback(key)
+    local first
+    for _, entry in ipairs(covering and fullPages or PAGES) do
+        if Window.Listed(entry) then
+            if entry.key == key then return key end
+            first = first or entry.key
+        end
+    end
+    return first or key
+end
+
 local function Present(page)
-    window:SetScale(ns.UIScale())
+    window:SetScale(ns.UIScale(window))
     window.backdrop:Paint(1)
     window:Show()
     ScanLine()
     if not ticker then ticker = C_Timer.NewTicker(SCAN_TICK, ScanLine) end
-    ShowPage(page or shown)
+    ShowPage(Fallback(page or shown))
 end
 
 function Window.Open(page)
@@ -271,12 +310,13 @@ function Window.Open(page)
         closed()
     end
     Present(page)
+    window:Raise()
 end
 
 function Window.DockTo(ah, page, gap, onPick, onClose)
     if not window then Build() end
     dockedTo, dockGap, dockPicked, dockClosed = ah, gap, onPick, onClose
-    window:SetScale(ns.UIScale())
+    window:SetScale(ns.UIScale(window))
     window:SetFrameStrata(ah:GetFrameStrata())
     window:Raise()
     local top, side = Chrome()
@@ -318,7 +358,7 @@ function Window.Cover(ah, onAside)
     if not fullTabs then BuildFullTabs() end
     if window:IsShown() then Window.HidePage(shown) end
     covering, coverAside = ah, onAside
-    window:SetScale(ns.UIScale())
+    window:SetScale(ns.UIScale(window))
     window:SetFrameStrata(Above(ah:GetFrameStrata()))
     local scale = ah:GetEffectiveScale() / window:GetEffectiveScale()
     window:SetSize(math.max(W, ah:GetWidth() * scale), math.max(H, ah:GetHeight() * scale + BLIZZARD_TABS))
@@ -358,6 +398,10 @@ function Window.Shown()
     return window ~= nil and window:IsShown()
 end
 
+S.OnChange(function(key)
+    if (key == "cratesWrits" or key == "hiddenTabs") and Window.Shown() then ShowPage(Fallback(shown)) end
+end)
+
 function Window.Refresh()
     if not Window.Shown() then return end
     ScanLine()
@@ -378,9 +422,20 @@ function ns.MarketRefresh()
     if not covering then Market.Dock.Refresh() end
 end
 
-function ns.MarketPricesSeen()
+function ns.MarketMediansChanged()
+    if Market.On() then Market.Sell.PricesChanged() end
+end
+
+function ns.MarketPricesSeen(ids, count)
     if not Market.On() then return end
     Market.BagWorth.Changed()
     Market.Crafts.Changed()
     Market.Farm.Changed()
+    for i = 1, count do
+        if Market.Watch.Target(ids[i]) then
+            Window.Refresh()
+            if not covering then Market.Dock.Refresh() end
+            return
+        end
+    end
 end

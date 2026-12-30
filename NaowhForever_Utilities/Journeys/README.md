@@ -1,7 +1,103 @@
 # Journeys
 
 The fastest way to any waypoint Naowh Forever places: walking, the flights you know, your faction's
-boats and zeppelins, the Deeprun Tram, the Darnassus portal, your Hearthstone and class teleports.
+boats and zeppelins, the Deeprun Tram, the Darnassus portal, the lifts, your Hearthstone and class teleports.
+
+## Planning quests
+
+Enable Journeys and open **Plan My Quests** from Discovery's Quest List or from Journeys settings.
+The command is `/nf plan`. Select tracked quests, your current quest, current-zone targets,
+ready hand-ins or a custom selection from your log. The preview shows the order, travel estimates,
+source locations and relevant chain steps. **Other spots** changes a source, **Move** changes
+the order and **Skip** excludes a stop for this trip. Restore individual tasks or reset the route.
+**Start journey** applies the preview. The Journey card's Route link opens the remaining stops.
+
+**Follow Quest Progress** is off by default. With it on, tracking a quest also follows its
+objective changes through to hand-in. A trip started manually keeps its own selection. Neither
+mode accepts, abandons or hands in quests. An area marker can represent several objectives.
+A missing or ambiguous location stays in the preview for the player to check.
+
+## Waypoint Manager and navigator
+
+Open **Waypoint Manager** with `/nf way list`. Paste one line per stop, for example
+`/way #1429 42.1 65.9 Inn`. **Map** previews the numbered stops. **Replace current list**
+loads the reviewed draft. **Start route** begins navigation. Editing the list leaves a running
+route alone. Use **Current list** to reverse the order or repeat a farming circuit.
+
+The list holds 60 stops. **Closest waypoint** uses straight-line distance on the same continent.
+**Fastest waypoint** uses Journeys travel estimates. **Optimize route** repeatedly chooses
+the fastest estimated next stop, so it can miss a shorter overall order. Skipped stops keep their
+positions in the editor and stay out of saved, shared and active routes.
+
+**Library** switches between character and account favorites and saved routes. Recent visits
+and copied locations belong to the character. To receive an offer, enable **Receive party routes
+this session**. The sender chooses **Current list** then **Send current list to party**.
+The offer contains waypoint names and coordinates. Review it before replacing your list.
+
+Choose **QoL** > **Interface** > **Waypoint Pin** for arrow style, bar layout and optional
+coordinates. Click the navigator icon for route controls. Detailed mode shows the next leg.
+At a quest stop, the quest log determines completion. Death pauses Journeys and a new waypoint
+takes priority over automatic recovery.
+
+Other addons can call `NaowhForever.WaypointAPI.AddWaypoint(mapID, x, y, options)` with coordinates
+from 0 to 1. Set `options.title` for a label or `options.queue = true` to add without navigating.
+`NaowhForever.WaypointAPI.PreviewRoute(text)` opens a draft for review. Both return a success flag.
+
+## Goals and session planning
+
+Open **Goals** in `/nf plan`. **Recommended Next** starts with one suggestion from your zone
+and current log. It weighs approximate travel and work, quest XP, ready hand-ins, ongoing
+quests, chains and known gear opportunities. Group-tagged quests are excluded from this mode.
+Use **Preview** on any other row to compare a different choice. Discovery supplies the quest list, faction, race, class, profession,
+level and prerequisite rules. The list marks suggested quests with a plus. Use **Add** or
+**Remove** to adjust it, **Preview selection** to see the route and **Start journey** to follow it.
+A prerequisite replaces a locked quest in the preview. After each hand-in the planner checks
+what has opened. It leaves accepting and handing in quests to you.
+
+- **Fastest leveling** ranks local quests by estimated quest XP per hour. It leaves out kill XP.
+  **Zone completion** favors local chains, **Casual** suggests up to three short trips and
+  **Solo** omits dungeons, recorded elite and raid quests and quests more than one level above you.
+  Some group quests have no warning. **Exploration** also lists books and unrecorded rare spawns.
+- **Gear upgrades**, **Weapon upgrades**, **Fixed rewards** and **My BiS list** search known
+  reward IDs across zones. A percentage uses your active Stat Weights profile and its percentage
+  setting. A BiS match alone has no percentage. Refresh after item information loads.
+  **Reputation** uses the faction you choose and the recorded gain for each quest.
+- **Dungeon** uses Dungeon Journal quests, prerequisites, keys, boss loot and entrances.
+  Already accepted, unfinished dungeon quests stay available to add individually. The Journal
+  link opens the dungeon details. After a run, use **Ready turn-ins** in the planner.
+- For **Party journey**, enable Discovery's **Share Quest Progress** on each client. The planner
+  compares only members reporting their logs. It can hold a shared objective until their counts
+  catch up. Use **Skip** to leave early. **Share** uses the game's share button behavior.
+- **Play time** offers 15, 30, 60 or 120 minutes and five-minute adjustments. Estimates sum
+  approximate travel and current work, with four minutes as the baseline for an unknown objective.
+  Later steps, fights and respawn times can change the result. **Finish at an inn** adds a friendly
+  inn near the starting position. The route preview measures the selected stops with the travel planner.
+- A change of zone, gear, level, group, flights or Hearthstone readiness can prompt a review on
+  the Journey card. Opening it recalculates the order for review. Starting applies the new order.
+
+**Journey History and Learning** starts off. When enabled, each login or reload starts a local
+session. It retains the last 30 sessions with up to 100 timeline entries each, plus character
+estimates of travel speed, time per objective count and sampled quest loot. Loot samples only
+include observed corpses with loot while following a relevant stop. Up to 100 item and source pairs are retained. Travel savings compare an
+arrived leg's initial estimate with running straight across the same continent. **History** lets
+you inspect the timeline or copy a summary. It does not post to chat.
+
+### Reporting a bad location
+
+The preview labels the origin of each location, including game waypoints, recorded spawns,
+approximate areas and entrances. A recorded spawn can move. At the bottom choose
+**Report Incorrect Location** and select a quest to copy its IDs, faction, current zone
+and suggested map coordinates. The report excludes character and party names. Nothing is sent.
+
+### Regression and performance checks
+
+Run the Journey guide and data tests from the addon root. The guide harness exercises combat
+deferral, saved routes, party waits, optional modules and interrupted searches. An offline Lua 5.1
+stress case with 25 simultaneous objectives, eight locations each and 17 resulting stops took
+50-51 ms before reusing matching locations within one build and 5-7 ms after the changes.
+Temporary Lua memory grew by about 350 KiB in the final run. This measures grouping with
+synthetic positions and no path search. Check actual frame costs and memory in the Forever
+client with a full log, during party progress updates and when opening a cold gear search.
 
 ## Layout
 
@@ -13,11 +109,17 @@ NaowhForever_Utilities/Journeys/
   Data/Network.lua            flight points, flights, ships and links, generated by Tools/build/journeys.py
   Data/Teleports.lua          the class teleports and where each lands until one is seen
   Planner.lua                 the fastest plan from one spot to another, as legs
-  World.lua                   the player's spot, map and world positions, learned flight points and landings
+  World.lua                   the player's spot, map and world positions, learned flight points and landings (ns.JourneyKnownFlights)
   Walk.lua                    walking costs and paths over the baked walking maps, loaded when first needed, let go after a minute unused
   Guide.lua                   the journey being followed, one step at a time on the game's waypoint
   Lifts.lua                   learns the lifts you ride, for /nf lifts
-  Quests.lua                  a far quest you track becomes a journey, handed back to the game on arrival
+  Goals.lua                   recommendations, prerequisite resolution, party and gear comparison
+  History.lua                 session summaries and per-character estimates
+  UI/Goals.lua                goal, dungeon, play time and history window
+  QuestPlan.lua               quest log matching, source selection, grouping and ranking
+  Quests.lua                  game markers, entrances and journeys to tracked quests
+  QuestRun.lua                cancellable route preview, progress changes, skip and resume
+  UI/QuestPlanner.lua         the quest selection and route preview window
   Media/                      the mode icons (walk, ship, fly, tram, portal, hearth, teleport, lift, goal), drawn by Tools/media/make_media.py
   UI/Card.lua                 the Journey card
   UI/MapRoute.lua, .xml       the journey drawn on the world map
@@ -26,6 +128,22 @@ NaowhForever_Utilities/Journeys/
 ```
 
 ## Why
+
+- Shared outdoor stops cover objectives within 90 world yards on one map. Turn-ins share a stop
+  only at the same coordinates. Escorts keep their own start. Following the NPC after arrival
+  must not cause the route to redirect the player back to the start.
+- For each leg, the preview compares up to four distinct candidates using the travel planner,
+  with a 45-second preference for each additional objective at the same camp. The preference
+  does not change the displayed ETA. This is a greedy route estimate. Future legs exclude
+  jumps so one ready Hearthstone cannot be counted several times. Unknown times stay unknown.
+- Only a preview searches alternative routes. It runs under the walking time budget and yields
+  between searches. Closing the window or changing the selection drops pending work. A running
+  trip remembers its choices and order. A partial kill or loot updates the card without a search.
+- Arrival gives the player local quest guidance. Only a quest log transition advances the task.
+  Saved trips keep IDs and plain choices. The current quest log is read again on resume.
+  Completed quests do not reuse camps. Previous steps and alternatives are informational
+  and never add a quest to the player's selection.
+
 
 - Every module's waypoint goes through `Core/Waypoint.lua`. With Journeys on, `ns.PlaceWaypoint`,
   `ns.PlaceWaypointRoute` and the guide feed's `ns.SetGuideWaypoint` hand the destination to
@@ -40,11 +158,16 @@ NaowhForever_Utilities/Journeys/
   shows "step N of M" and the next step. `Guide.Skip` (`ns.JourneySkip`, from the navigator's skip)
   moves a journey of several stops on to the next: the stop itself goes on the waypoint at once, so
   a plan that cannot be made yet (on a boat, off the continents) never leaves the skipped stop up,
-  and the plan from where you stand replaces it.
+  and the plan from where you stand replaces it. A journey started with `again` (Farm's loop) goes
+  round: reaching or skipping its last stop goes back to its first, and reaching stops in one plan
+  passes each at most once, so a loop you stand in the middle of does not spin.
 - The game clears a user waypoint itself when you reach it, from its arrival event, so a waypoint
   cleared in the same frame as `NAVIGATION_DESTINATION_REACHED` means arrived (or off the continents,
   where the journey holds). Any other clear is you removing the pin, and ends the journey; so does a
   waypoint set anywhere else, as clearing it from the navigator does.
+- A plain waypoint's stop also counts as reached at the Waypoint Pin's Arrival Distance once you have
+  been farther than that plus `LEAVE_MARGIN` yards, as the pin itself waits before it clears; without
+  the margin a stop placed just past the distance ended after a single step.
 - A waypoint a RestedXP `.ingamewaypoint` step puts down itself (`ns.RestedXPPin`) is the guide's to
   place and clear, not yours, so Journeys to Map Pins leaves it alone. A journey to it outlived the
   step, as RestedXP only clears its waypoint where it put it; Follow RestedXP routes the guide's arrow.
@@ -98,7 +221,10 @@ NaowhForever_Utilities/Journeys/
   code, placed from your position with `C_Minimap.GetViewRadius` and turned by
   `GetPlayerFacing` when `rotateMinimap` is on. It redraws every `UPDATE_EVERY` seconds, only while a
   journey is on, so a moving player keeps it in place; with none it has no update at all.
-- Lifts are spawned by the server: neither the client's tables nor Wowhead have where they stand. With Learn
+- Lifts are spawned by the server: neither the client's tables nor Wowhead have where they stand. The seven on
+  the continents (the Great Lift, Freewind Post, two in Thunder Bluff, three in Undercity) were found in the
+  walking maps: ground a car's rise apart, side by side (`LIFTS` in `Tools/build/journeys.py`). A lift's
+  seconds are the wait for a car and the ride, so it takes no transfer on top. With Learn
   Lifts as You Ride on, standing still while your height changes by `LIFT_RISE` yards, without drifting more
   than `LIFT_DRIFT` yards sideways and not falling, flying, swimming or on a taxi, is a lift ride (a boat or a
   zeppelin drifts, so it never counts). Its two ends and its seconds are kept account-wide, the same lift
@@ -117,12 +243,29 @@ NaowhForever_Utilities/Journeys/
   place with no ground baked near it (the Stormwind Harbor dock). `Walk.From` is nil where the map
   has no walking data under a spot and false where the spot is off it; `Walk.Path` is the corners
   `{ x1, y1, x2, y2, ... }`, both ends included, or nil with no walk.
+- `Walk.From`'s optional `limit` stops its search that many walking yards out, and drops what it had
+  reached but not settled, so a walk to anything farther is no walk (false) rather than a wrong long way
+  round. Only a caller that walks within an area sets it:
+  Farm's loops search three zone diagonals, which cut Mount Hyjal's 78 veins from 1.3 s to under half
+  a second offline.
 - Tracking a quest (`SUPER_TRACKING_CHANGED`) starts a journey to the quest itself when that is over
   `QUEST_NEAR` yards away or on another continent. Close by, the game's quest arrow and area are better.
   On arrival the quest is tracked again, so the game shows its area.
+- Over a guide's journey, only a quest that is not the guide's own (`details.ownsQuest`) does: guides track
+  their steps' quests themselves. One close by rests the guide's pin instead, or its next step would take the
+  game's arrow back. Clearing or untracking the quest brings the guide back. A guide whose details have no
+  `ownsQuest` (Zygor) keeps its route, as nothing tells its tracking from yours.
+- A quest RestedXP itself tracks (`ns.RestedXPTracked`) changes nothing you are on, and starts nothing while you are
+  dead: the game's arrow goes back to what had it. With nothing up it gets a journey, for guide steps without a place
+  of their own, and the guide's next quest replaces that one (`followed`).
+- Unselecting the quest ends its journey. The quest is only tracked until the journey's own waypoint goes up, which
+  with the world map open is when it closes: nothing at all tracked right after the quest was means you let it
+  go. Reaching the game's destination untracks it too, so `NAVIGATION_DESTINATION_REACHED` rules that out, as does
+  standing at a planned stop, where handing the quest in untracks it.
+- Death leaves a guide's journey to its feed (`ns.RestGuideWaypoint`): the feed knows the steps to do as a ghost.
 - The quest's own place comes first: its marker on your map, then on any zone's map. A quest the game
-  marks nowhere uses the quest spots, from Wowhead: the turn-in once it is complete (or when it has
-  no objective camps), else its nearest camp. They are over a megabyte, so they ship in
+  marks nowhere uses the quest spots, from Wowhead: a completed quest uses its turn-in, an unfinished one
+  uses a matching source, known approach or identified delivery. They are over a megabyte, so they ship in
   `NaowhForever_JourneysData` with the walking maps and load with them the first time a quest needs
   them; such a quest becomes a journey, which loads them anyway. The game's next point (`C_QuestLog.GetNextWaypoint`) is the
   last resort: for a quest in another zone it is the zone crossing on your map, so a journey to it only
@@ -133,6 +276,22 @@ NaowhForever_Utilities/Journeys/
   footer take a third of the height a three-step journey needs, and it is shared by other modules. A line
   a step (icon, name, time), the total time, the cog and the close button in one header, and one thin
   segment a step in place of a bar. The close button clears the waypoint, which ends the journey.
+- A journey that ends before its last stop (the pin removed, another waypoint set) is kept, and the card
+  stays as its header with a resume button, which follows it again from the stop it was on. The close
+  button then forgets it, as does a new journey. It is saved per character, and a journey still on at a
+  logout or reload (`PLAYER_LOGOUT`) is saved marked running and followed again at the next
+  `PLAYER_ENTERING_WORLD` with a position (a login inside an instance waits for the next one): players
+  reload often, and coming back stopped left them without the arrow and boat times until they pressed
+  resume. Its step's spot is saved with it, so the waypoint the game keeps over the reload is not taken
+  for a map pin of yours. A guide's journey is the guide's to place again, so it is not kept.
+- The card stays hidden while the steps left are all walking, on a loop or on the way to a journey's last
+  stop. A Farm loop is a walk to each stop, so the card showed only a title and 0:00 beside the waypoint
+  tracker, which already has the stop, distance and skip. After a flight or boat it hides for the last walk.
+  A route with stops still to come after this one (Crates & Writs) keeps its card through a walk: the
+  journey is planned only to the next stop, so a walk there says nothing of the flights after it. A
+  guide's journey (Follow RestedXP) keeps its card through a walk too: most guide steps are a short walk,
+  and players following one read the card for each step (Mirakle). A stopped journey still shows its
+  header.
 - The HUD Editor saves the card's centre, so it grew both ways as steps came and went. Growth Direction
   Down or Up holds the top or bottom edge where it was at the height saved with the position; a position
   saved before that height was kept counts the header alone.
@@ -142,9 +301,22 @@ NaowhForever_Utilities/Journeys/
 - The route on the world map is one pin the size of the canvas with dots in it, so the dots move and
   zoom with the map; it ignores the global pin scale and keeps its dots the same size on screen as the map
   zooms in. On both maps the dots are spaced from the first corner ahead, so they hold still as you walk.
-- `FLIGHT_SPEED` is the flight timer's own figure (`NaowhForever_QoL/Travel/Flight.lua`).
+- `FLIGHT_SPEED`, `HYJAL_SPEED` with `HYJAL_FLIGHTS` and `TIMED_FLIGHTS` are the flight timer's own figures
+  (`NaowhForever_QoL/Travel/Flight.lua`). The timer flies a whole flight at Hyjal's speed when its first hop is
+  one of Hyjal's; the planner times each hop on its own, so a hop past Hyjal is at the usual speed here.
+- A flight the Flight Timer has learned (`ns.FlightLearnedTimes`, with Frequent Flier) beats those figures: for
+  each hop, and for a whole flight of several hops, whose stops still come from the hops. It is asked by the
+  flight points' numbers and, for times learned before they were saved that way, by their names, which are the
+  English client's. The planner keeps its flight times until a flight point or a flight time is learned (the
+  version that comes with them). With QoL not loaded, the figures alone.
 - `SHIP_SPEED` and the tram's 150 seconds are estimates until they are timed in game. A ship's
   expected wait is half its period until its departures are known.
+- A ship's departures are the Boat and Zeppelin Timers' (`ns.TransportTimer`, in QoL), read at the time
+  you reach its dock: a ship timed there (a ride, a shared timing or the shipped schedule) waits until it
+  leaves, plus its stay at the dock when it is still at sea. Each Journeys dock is the timer's stop named
+  for the next dock (`1413:Boat to Booty Bay`). With the timers off or QoL not loaded, or a ship not
+  timed, the wait is half its period. The card shows a timed ship's departure as a clock time, which
+  stays right while the card is not redrawn.
 - Flight points come from the flight master's map (`TAXIMAP_OPENED`): `C_TaxiMap.GetAllTaxiNodes` only
   answers there. They are kept per character in the account store, like the Action Bars' last set, and
   a new one plans the journey you follow again, so it can take that flight.
@@ -165,7 +337,9 @@ NaowhForever_Utilities/Journeys/
   you stand searches into tables the journey keeps (`Walk.Scratch`), each path segment into one set in
   `Walk.lua` dropped with the decoded tiles, and the planner keeps its flight point, dock and link nodes per faction and flight point
   version, the key its flight times already use. The reused tables hold one search at a time, which is
-  safe because only the guide's one planning coroutine walks; a second walker needs its own scratch. A
+  safe because only the guide walks into them. Farm's loop planner is a second walker, in its own coroutine,
+  so it searches into fresh tables and traces its paths into its own scratch (`Walk.Path`'s third
+  argument): a path segment paused partway in the shared set would otherwise be wiped by the other. A
   leg is only built once it is the best way to its node. Measured on Kalimdor data, a replan went from
   about 530 KB of garbage to about 33 KB.
 - A tracked dungeon quest the game marks nowhere and the quest spots have no place for goes to its

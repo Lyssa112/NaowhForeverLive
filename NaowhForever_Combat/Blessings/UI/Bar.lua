@@ -22,6 +22,7 @@ local DOCK_GAP = 18
 local RESCAN_DELAY = 1
 local LANDING_WINDOW = 1
 local TICK = 3
+local COMBAT_DRIVER = "[combat] hide; show"
 local NOBODY = B.NOBODY
 local HiddenAuras, NoteCast = B.HiddenAuras, B.NoteCast
 local CARD = B.PAGE .. ":bar"
@@ -69,9 +70,10 @@ local AUTO_STEP = [[
     self:SetAttribute("step" .. kind, i + 1)
 ]]
 
+local placed = {}
 local bar, cells, auraButtons, auraButton, furyButton, sealButton, autoButton, secureHandler
-local dirty, ticker, unlocked, buildAfterCombat, placeDue
-local refreshQueued, landing, landingQueued, sentSymbols
+local dirty, ticker, unlocked, buildAfterCombat, placeDue, driven
+local refreshQueued, landing, landingQueued, sentSymbols, nextChange, held, wasDead
 local events = CreateFrame("Frame")
 local Refresh, Apply
 
@@ -122,7 +124,7 @@ local function PaintCell(cell, s, key)
     cell.cast:SetAttribute("queueStep", 1)
     cell.cast:SetAttribute("singleStep", 1)
     B.SetNames(cell.header, queue[1] and queue[1].names or NOBODY)
-    cell.target, cell.queued = s.target, #queue
+    cell.target, cell.queued, cell.reachable = s.target, #queue, s.reachable
     local color = s.classMissing > 0 and RED or s.classDue > 0 and YELLOW
         or s.missingNear + s.expiringNear > 0 and BLUE or nil
     Look.Class(cell, color, s.reachable, s.missing, s.shortest)
@@ -131,6 +133,18 @@ end
 
 local function PrepareCell(cell)
     PaintCell(cell, Survey(cell.members), Store().classes[cell.class])
+end
+
+local function CombatPaint()
+    if not (bar and bar:IsShown()) then return end
+    for _, cell in pairs(cells) do
+        if cell:IsShown() then
+            local s = B.CombatSurvey(cell.members)
+            local color = s.classMissing > 0 and RED or s.classDue > 0 and YELLOW or s.near > 0 and BLUE or nil
+            Look.Class(cell, color, cell.reachable, s.missing, s.shortest)
+            Glow(cell, s.classMissing > 0 and Look.Tint(RED))
+        end
+    end
 end
 
 local function CellTip(cell)
@@ -347,12 +361,21 @@ end
 
 local function PlaceCells(byClass, x)
     local size, count = Look.size, 0
+    local hideBlessed, hold = S.Get("blessHideBlessed") and not unlocked, bar:IsMouseOver()
+    held = hideBlessed and hold
+    wipe(placed)
     for _, class in ipairs(CLASSES) do
-        if byClass[class] then count = count + 1 end
+        local members, cell = byClass[class], cells[class]
+        if members and hideBlessed
+            and (hold and cell and not cell:IsShown() or not hold and Survey(members).blessed) then
+            members = nil
+        end
+        placed[class] = members
+        if members then count = count + 1 end
     end
     local done, i = Look.Grid(x, count), 0
     for _, class in ipairs(CLASSES) do
-        local members = byClass[class]
+        local members = placed[class]
         local cell = cells[class]
         if members then
             cell = cell or NewCell(class)
@@ -411,6 +434,20 @@ local function Dock()
     ns.UI.SetAnchor(bar.mover, DockAnchor())
 end
 
+-- Every show or hide goes through here: under the driver a plain Hide is undone when the next fight ends.
+local function ShowBar(shown)
+    local drive = shown and S.Get("blessHideCombat") and not unlocked
+    if drive ~= driven then
+        driven = drive
+        if drive then
+            RegisterStateDriver(bar, "visibility", COMBAT_DRIVER)
+        else
+            UnregisterStateDriver(bar, "visibility")
+        end
+    end
+    if not drive then bar:SetShown(shown) end
+end
+
 local function Wanted()
     if IsInRaid() then return true end
     if IsInGroup() then return S.Get("blessInParty") end
@@ -425,12 +462,15 @@ function Refresh()
     end
     dirty = false
     if not (On() and IsPaladin() and Wanted()) then
-        bar:Hide()
+        ShowBar(false)
         Keys.Clear()
         return
     end
-    bar:Show()
-    if not bar:IsVisible() then return end
+    ShowBar(true)
+    if not bar:IsVisible() then
+        nextChange = nil
+        return
+    end
     B.BeginAuraMemo()
     Look.Read()
     if placeDue then
@@ -449,11 +489,11 @@ function Refresh()
     PlayerList.Arrange(roster)
     Keys.Fill(byClass)
     PaintAuto()
-    B.EndAuraMemo()
+    nextChange = B.EndAuraMemo()
     Look.Fit(bar, x)
     Look.Backdrop(bar)
     Settle()
-    bar:SetShown(x > 0 or bar.mover:IsShown())
+    ShowBar(x > 0 or bar.mover:IsShown())
 end
 
 local function SavePosition(pos)
@@ -539,6 +579,10 @@ local function OnCombatEnded()
     if unlocked and bar then bar.mover:Show() end
 end
 
+local function GroupUnit(unit)
+    return not Secret(unit) and (unit == "player" or unit:find("party", 1, true) == 1 or unit:find("raid", 1, true) == 1)
+end
+
 local function OnUnitAura(unit)
     local fresh = landing and GetTime() - landing < LANDING_WINDOW
     if refreshQueued and not fresh then return end
@@ -546,7 +590,7 @@ local function OnUnitAura(unit)
         dirty = true
         return
     end
-    if unit == "player" or unit:find("party", 1, true) == 1 or unit:find("raid", 1, true) == 1 then
+    if GroupUnit(unit) then
         if fresh then RefreshLanded() else RefreshSoon() end
     end
 end
@@ -577,31 +621,42 @@ local function OnEvent(_, event, ...)
         B.BroadcastSoon()
         RefreshSoon()
     elseif event == "UNIT_SPELLCAST_SENT" then
-        local _, _, castGUID, spellID = ...
-        if Secret(castGUID) or Secret(spellID) or not FAMILY[spellID] then return end
-        B.CastSent(castGUID, spellID)
+        local _, target, _, spellID = ...
+        if Secret(spellID) then B.CastSent() else B.CastSent(spellID, not Secret(target) and target or nil) end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-        local _, castGUID, spellID = ...
-        if Secret(spellID) then return end
-        if B.IsStatusSpell(spellID) then B.BroadcastSoon() end
-        if Secret(castGUID) or not FAMILY[spellID] then return end
-        B.CastDone(castGUID)
-        if not InCombatLockdown() then landing = GetTime() end
+        local _, _, spellID = ...
+        if Secret(spellID) then
+            if not B.CastDone() then return end
+        else
+            if B.IsStatusSpell(spellID) then B.BroadcastSoon() end
+            if not FAMILY[spellID] then return end
+            B.CastDone(spellID)
+        end
+        if InCombatLockdown() then CombatPaint() else landing = GetTime() end
     elseif event == "UNIT_HEALTH" then
-        B.ForgetIfDead(...)
+        local unit = ...
+        if GroupUnit(unit) then B.ForgetIfDead(unit) end
     elseif event == "UNIT_AURA" then
         OnUnitAura(...)
     end
 end
 
 local function OnTick()
-    if not (bar:IsShown() and not InCombatLockdown()) then return end
+    if InCombatLockdown() then return CombatPaint() end
+    if not bar:IsShown() then return end
     local symbols = C_Item.GetItemCount(B.SYMBOL_OF_KINGS)
-    if symbols ~= sentSymbols then
+    local changed = symbols ~= sentSymbols
+    if changed then
         sentSymbols = symbols
         B.BroadcastSoon()
     end
-    RefreshSoon()
+    local dead = UnitIsDeadOrGhost("player")
+    dead = Secret(dead) or dead
+    if changed or dirty or held or dead or wasDead or IsInGroup()
+        or not nextChange or GetTime() >= nextChange then
+        RefreshSoon()
+    end
+    wasDead = dead
 end
 
 local function Stop()
@@ -609,7 +664,7 @@ local function Stop()
         dirty = true
         events:RegisterEvent("PLAYER_REGEN_ENABLED")
     elseif bar then
-        bar:Hide()
+        ShowBar(false)
         Keys.Clear()
     end
 end
@@ -658,13 +713,15 @@ end
 
 local function OnSet(key)
     if key:find("^bless") and key ~= "blessPos" and key ~= "blessWindowScale" then Apply() end
+    if key == "blessPallyPower" and On() then B.SyncSoon() end
 end
 
 local function OnUnlock()
     unlocked = true
     if bar and On() and not InCombatLockdown() then
         bar.mover:Show()
-        bar:Show()
+        ShowBar(true)
+        Refresh()
     end
 end
 

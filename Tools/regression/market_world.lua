@@ -6,16 +6,34 @@
 local Load = dofile("Tools/regression/load_files.lua")
 
 local COMMODITY, ITEM, UNKNOWN = 2, 1, 0
-local FILES = { "NaowhForever_Market/Market.lua", "NaowhForever_Market/Constants.lua", "NaowhForever_Market/Houses.lua",
+local FILES = { "Shared/Game/Inventory.lua", "NaowhForever_Market/Market.lua", "NaowhForever_Market/Constants.lua", "NaowhForever_Market/Houses.lua",
     "NaowhForever_Market/Bags.lua",
     "NaowhForever_Market/Listings.lua", "NaowhForever_Market/Post.lua", "NaowhForever_Market/Purchase.lua",
-    "NaowhForever_Market/Sell.lua",
+    "NaowhForever_Market/Groups.lua", "NaowhForever_Market/Sell.lua",
     "NaowhForever_Market/Sales.lua", "NaowhForever_Market/Auctions.lua", "NaowhForever_Market/History.lua",
     "NaowhForever_Market/Watch.lua", "NaowhForever_Market/Worth.lua", "NaowhForever_Market/Bank.lua",
     "NaowhForever_Market/Crafts.lua",
-    "NaowhForever_Market/Runs.lua", "NaowhForever_Market/Farm.lua" }
+    "NaowhForever_Market/Runs.lua", "NaowhForever_Market/Respawn.lua", "NaowhForever_Market/Farm.lua" }
 
 local function Noop() end
+
+local function FavouriteKey(key)
+    return key.itemID .. ":" .. key.itemLevel .. ":" .. key.itemSuffix
+end
+
+local function SellFrame(t, held, ...)
+    local frame = { events = {}, shown = true, quantity = 20 }
+    for _, event in ipairs({ ... }) do frame.events[event] = true end
+    frame.QuantityInput = { SetQuantity = function(_, quantity) frame.quantity = quantity end }
+    frame.PostButton = { GetFrameLevel = function() return 350 end }
+    function frame.GetItem() return t[held] end
+    function frame.SetItem(_, location) t[held] = location end
+    function frame.HookScript(_, name, fn) frame[name] = fn end
+    function frame.IsShown() return frame.shown end
+    function frame.RegisterEvent(_, event) frame.events[event] = true end
+    function frame.UnregisterEvent(_, event) frame.events[event] = nil end
+    return frame
+end
 
 local function Setup(opts)
     opts = opts or {}
@@ -24,7 +42,7 @@ local function Setup(opts)
         owned = opts.owned or {}, keyInfo = opts.keyInfo or {}, queries = 0, cancels = {}, locked = {},
         browses = {}, browse = {}, more = 0, full = true, purchases = {}, bids = {}, money = opts.money or 1000000,
         account = {}, char = {}, scanAt = opts.scanAt, counts = opts.counts or {}, info = opts.info or {},
-        quality = opts.quality or {} }
+        quality = opts.quality or {}, favourites = {} }
     local registry = {}
     local copper = opts.copper ~= false
     t.ready = true
@@ -67,7 +85,7 @@ local function Setup(opts)
     local dialog = { OnAccept = Noop, OnHide = Noop }
     t.dialog = dialog
     local values = {}
-    local ns = {
+    local ns = { LoadOnFirstUse = function() end,
         RealmName = function() return "Realm" end,
         FEATURES = { market = { enabled = false } },
         UI = { ModuleSettings = function(_, defaults)
@@ -115,7 +133,7 @@ local function Setup(opts)
         C_Item = {
             GetItemInfo = function(link)
                 local id = tonumber(tostring(link):match("(%d+)"))
-                if not id then return end
+                if not id or (t.unloaded and t.unloaded[id]) then return end
                 local info = t.info[id] or {}
                 return "Item " .. id, link, info.quality or 1, info.level or 1, 1, "", "", 1, info.equip or "", 0,
                     t.vendor[id] or 0, info.class
@@ -137,6 +155,8 @@ local function Setup(opts)
             GetItemIconByID = function(id) return id end,
         },
         C_AuctionHouse = {
+            SearchForFavorites = Noop,
+            SearchForItemKeys = Noop,
             IsSellItemValid = function(loc) local s = Slot(loc) return s ~= nil and not s.invalid end,
             GetItemCommodityStatus = function(loc) local s = Slot(loc) return s and (t.status[s.itemID] or ITEM) end,
             IsThrottledMessageSystemReady = function() return t.ready end,
@@ -191,11 +211,18 @@ local function Setup(opts)
             end,
             CancelCommoditiesPurchase = function() t.purchases[#t.purchases + 1] = { step = "cancel" } end,
             PlaceBid = function(id, amount) t.bids[#t.bids + 1] = { auctionID = id, amount = amount } end,
+            FavoritesAreAvailable = function() return t.noFavourites ~= true end,
+            HasMaxFavorites = function() return t.favouritesFull == true end,
+            IsFavoriteItem = function(key) return t.favourites[FavouriteKey(key)] == true end,
+            SetFavoriteItem = function(key, on) t.favourites[FavouriteKey(key)] = on or nil end,
         },
         C_Timer = { After = function(_, fn) t.timers[#t.timers + 1] = fn end },
         GetMoney = function() return t.money end,
         GetNumLootItems = function() return #(t.loot or {}) end,
-        GetLootSourceInfo = function(slot) return t.loot[slot].source end,
+        GetLootSourceInfo = function(slot)
+            if t.loot[slot].sources then return unpack(t.loot[slot].sources) end
+            return t.loot[slot].source
+        end,
         GetLootSlotLink = function(slot) return "item:" .. t.loot[slot].item end,
         GetLootSlotInfo = function(slot) return nil, nil, t.loot[slot].qty end,
         IsFishingLoot = function() return t.fishing end,
@@ -211,14 +238,15 @@ local function Setup(opts)
             GetPlayerMapPosition = function() return t.playerAt end,
         },
         UnitName = function() return "Me" end,
+        GetUnitName = function() return "Me" end,
         UnitFullName = function() return "Me", "Taps" end,
         UnitClass = function() return "Mage", "MAGE" end,
         CreateFrame = function() return setmetatable({}, { __index = frameMethods }) end,
         StaticPopupDialogs = { AUCTION_HOUSE_POST_WARNING = dialog },
         AuctionHouseFrame = {
-            CommoditiesSellFrame = { GetItem = function() return t.heldCommodity end },
-            ItemSellFrame = { GetItem = function() return t.heldItem end },
-            ClearPostItem = function() t.heldCommodity, t.heldItem = nil, nil end,
+            CommoditiesSellFrame = SellFrame(t, "heldCommodity", "COMMODITY_SEARCH_RESULTS_UPDATED"),
+            ItemSellFrame = SellFrame(t, "heldItem", "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED"),
+            SetPostItem = Noop,
         },
         hooksecurefunc = function(target, name, fn)
             local original = target[name]
@@ -226,6 +254,10 @@ local function Setup(opts)
             t.hooks[#t.hooks + 1] = name
         end,
         wipe = function(tbl) for k in pairs(tbl) do tbl[k] = nil end return tbl end,
+        tContains = function(list, value)
+            for _, each in ipairs(list) do if each == value then return true end end
+            return false
+        end,
     }, { __index = _G })
     env._G = env
     env.NaowhForever = ns
@@ -233,6 +265,7 @@ local function Setup(opts)
     t.env = env
     t.M = ns.Market
     t.M.FISH_CATCHES, t.M.FISH_POOLS = {}, {}
+    t.M.Plan = { Wanted = Noop }
     return t
 end
 

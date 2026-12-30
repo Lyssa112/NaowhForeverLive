@@ -315,8 +315,8 @@ local function OnSearch(text)
     if view then view:Redraw() end
 end
 
-local function DropClick()
-    if GetCursorInfo() then Drop() end
+local function DropClick(_, button)
+    if button ~= Parts.BACK_BUTTON and GetCursorInfo() then Drop() end
 end
 
 local function OnScrapChange()
@@ -369,7 +369,7 @@ end
 
 function ns.OpenScrapList()
     if not window then Build() end
-    window:SetScale(ns.UIScale())
+    window:SetScale(ns.UIScale(window))
     window:Show()
     window.backdrop:Paint(1)
     lastCount = nil
@@ -393,6 +393,7 @@ Shared.Settings.Page(PAGE, ns.QoLSettings):Window({
 })
 
 ns.RegisterMinimapFeature({
-    id = "ScrapList", name = "Junk List", icon = "Interface\\Icons\\INV_Misc_Bag_08",
+    id = "ScrapList", module = "NaowhForever_QoL",
+    name = "Junk List", icon = "Interface\\Icons\\INV_Misc_Bag_08",
     open = ns.ToggleScrapList, tooltip = "Click to open or close the Junk List.",
 })

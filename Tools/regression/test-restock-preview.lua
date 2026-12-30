@@ -14,7 +14,7 @@ local function check(label, value) assert(value, label); checks = checks + 1 end
 local NAMES = { [17020] = "Arcane Powder", [2512] = "Rough Arrow", [17034] = "Maple Seed",
     [17021] = "Wild Berries" }
 local PAGE, CARD = "QoL/Loot & Items", "restock"
-local CLASS_HEX = { ROGUE = "fff468", WARRIOR = "c69b6d", HUNTER = "aad372" }
+local CLASS_HEX = { ROGUE = "fff468", WARRIOR = "c69b6d", HUNTER = "aad372", WARLOCK = "8788ee" }
 
 local function Fixture(class, saved)
     local state = { frames = {}, named = {} }
@@ -108,6 +108,7 @@ local function Fixture(class, saved)
         Button = function(parent) return Frame(parent) end,
         UIFontPath = function() return "font" end,
         AccountSettings = function() return {} end,
+        CharKey = function() return "Me-Realm" end,
         Print = NOTHING,
         TTSVoiceChoices = function() return {}, {} end,
         Apply = NOTHING, ShowUnlockMode = NOTHING, HideUnlockMode = NOTHING,
@@ -119,6 +120,7 @@ local function Fixture(class, saved)
             end,
             AttachMover = function(frame) return Frame(frame) end,
             SetMoverChoices = NOTHING,
+            SetMoverExtras = NOTHING,
             ModuleSettings = function(_, given)
                 for key, value in pairs(given) do defaults[key] = value end
                 return S
@@ -144,13 +146,14 @@ local function Fixture(class, saved)
         C_ClassColor = { GetClassColor = function(token)
             return { WrapTextInColorCode = function(_, name) return "|cff" .. CLASS_HEX[token] .. name .. "|r" end }
         end },
-        LOCALIZED_CLASS_NAMES_MALE = { ROGUE = "Rogue", WARRIOR = "Warrior", HUNTER = "Hunter" },
-        C_Item = { RequestLoadItemDataByID = NOTHING, GetItemNameByID = function(id) return NAMES[id] end,
+        LOCALIZED_CLASS_NAMES_MALE = { ROGUE = "Rogue", WARRIOR = "Warrior", HUNTER = "Hunter", WARLOCK = "Warlock" },
+        C_Item = { RequestLoadItemDataByID = NOTHING, IsItemDataCachedByID = function() return true end,
+            GetItemNameByID = function(id) return NAMES[id] end,
             GetItemCount = Forbidden, GetItemInfo = Forbidden },
         C_Container = setmetatable({}, { __index = Forbidden }),
         ItemLocation = { CreateEmpty = function() return {} end },
         GetInventoryItemID = Forbidden,
-        C_SpellBook = { IsSpellKnown = function() return false end },
+        C_SpellBook = { IsSpellKnown = function(id) return state.known ~= nil and state.known[id] == true end },
         Enum = { LuaCurveType = { Step = 1 } },
         Menu = { GetManager = function() return { IsAnyMenuOpen = function() return false end } end },
         GameTooltip = Frame(),
@@ -337,5 +340,11 @@ s.paint("stocked")
 s.S.Set("restockReagents", false)
 s.paint("low")
 check("a small list is drawn at full size", view.scale == 1)
+
+s.known = { [21169] = true, [20484] = true }
+check("a class reagent answers with the spell you know that takes it, for Item Uses",
+    s.ns.Restock.ReagentFor(17030) == 21169 and s.ns.Restock.ReagentFor(17034) == 20484)
+check("not one for a spell you lack, or an item no spell takes", s.ns.Restock.ReagentFor(17020) == nil
+    and s.ns.Restock.ReagentFor(2589) == nil)
 
 print(checks .. " restock preview checks passed")

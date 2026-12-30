@@ -31,12 +31,14 @@ local ROUTE_CAP = (WIDTH - TIME_ROOM - CHEVRON_SIZE - 2 * TEXT_GAP) / 2
 local FLIGHT_SPEED, HYJAL_SPEED = 30.4, 50
 local HYJAL_ROUTES = { [5593242] = true, [32420559] = true, [523242] = true, [32420052] = true,
     [533242] = true, [32420053] = true }
+local TIMED_ROUTES = { [100013] = 74, [130010] = 74 }
 local ADVENTURE_LEGACY_TREE, FREQUENT_FLIER_NODE = 1188, 110300
 local FREQUENT_FLIER_SPEED = 1.2
 local ROUTE_KEY = 10000
 local SECONDS_PER_MINUTE = ns.QoLConstants.SECONDS_PER_MINUTE
 local ROUND = ns.QoLConstants.ROUND
 local MIN_LEARNED, MIN_LEARNED_SHARE = 10, 0.5
+local FALLBACK_SOUND = "file:squirehorn"
 local BOARD_WAIT = 10
 local POLL_EVERY = 0.5
 local DEFAULT_TOP = -140
@@ -57,11 +59,12 @@ local LIST_JOIN = ", "
 local TIP_LAND_TITLE, TIP_LAND = ns.L("Land Early"), ns.L("Come down at the next stop on the way.")
 local AIM_OFF = ns.L("Turn on the Aim Trainer in Map & Travel > Flight Games")
 local WORD_OFF = ns.L("Turn on the Daily Word in Map & Travel > Flight Games")
+local BLOCKS_OFF = ns.L("Turn on Block Drop in Map & Travel > Flight Games")
 local GAME_BUTTONS = {
     { id = "quiz", title = ns.L("Quiz"), tip = ns.L("WoW questions until you land.") },
     { id = "gridshot", aim = true, title = ns.L("Aim Trainer: Gridshot"), tip = ns.L("Three targets at once.") },
-    { id = "hexakill", aim = true, title = ns.L("Aim Trainer: Hexakill"), tip = ns.L("Six targets at once.") },
     { id = "reflex", aim = true, title = ns.L("Aim Trainer: Reflex"), tip = ns.L("One target at a time that shrinks away.") },
+    { id = "blocks", blocks = true, title = ns.L("Block Drop"), tip = ns.L("Stack falling blocks to clear lines.") },
     { id = "word", word = true, title = ns.L("Daily Word"), tip = ns.L("Guess the day's five-letter word.") },
 }
 local NEXT_CAP = WIDTH - (#GAME_BUTTONS + 1) * BTN_H - (#GAME_BUTTONS - 1) * ICON_GAP - BTN_GAP - NEXT_ROOM
@@ -87,6 +90,7 @@ local mapHooked = false
 local settingsHooked, settingsOpen = false, false
 local pending
 local flight
+local learnedVersion = 0
 
 local function On()
     return S.Get("enabled") and S.Get("flightTimer")
@@ -108,6 +112,17 @@ local function RouteKey(from, to)
     if from and to then return from .. KEY_JOIN .. to end
 end
 
+local function Flying()
+    local account = ns.AccountSettings()
+    account.flightNow = account.flightNow or {}
+    return account.flightNow
+end
+
+local function Forget()
+    local all = ns.AccountSettings().flightNow
+    if all then all[ns.CharKey(all)] = nil end
+end
+
 local function CurrentNodeName()
     for i = 1, NumTaxiNodes() do
         if TaxiNodeGetType(i) == "CURRENT" then return TaxiNodeName(i) end
@@ -120,9 +135,9 @@ local function SpeedMultiplier()
     return node and node.activeRank > 0 and FREQUENT_FLIER_SPEED or 1
 end
 
-local function Learned(from, to, estimate)
-    local key = RouteKey(from, to)
-    local seconds = key and Times()[key]
+local function Learned(from, to, estimate, route)
+    local times = Times()
+    local seconds = route and times[route] or times[RouteKey(from, to)]
     seconds = seconds and seconds / SpeedMultiplier()
     if seconds and not (estimate and seconds < estimate * MIN_LEARNED_SHARE) then return seconds end
 end
@@ -140,18 +155,20 @@ local function Route(slot)
     for hop = 1, GetNumRoutes(slot) do
         local stopSlot = TaxiGetNodeSlot(slot, hop, false)
         local leg = nodeAt[TaxiGetNodeSlot(slot, hop, true)]
-        leg = leg and nodeAt[stopSlot] and ns.FLIGHT_ROUTES[leg * ROUTE_KEY + nodeAt[stopSlot]]
-        seconds = seconds and leg and seconds + leg / speed or nil
+        leg = leg and nodeAt[stopSlot] and leg * ROUTE_KEY + nodeAt[stopSlot]
+        local timed, length = leg and TIMED_ROUTES[leg], leg and ns.FLIGHT_ROUTES[leg]
+        local legSeconds = timed and timed / SpeedMultiplier() or length and length / speed
+        seconds = seconds and legSeconds and seconds + legSeconds or nil
         stops[hop + 1] = { name = TaxiNodeName(stopSlot), at = seconds }
     end
     local total = stops[#stops].at
-    return stops, total and total > 0 and total or nil
+    return stops, total and total > 0 and total or nil, from and nodeAt[slot] and from * ROUTE_KEY + nodeAt[slot]
 end
 
 local function AddMapTime(slot)
     if not (On() and S.Get("flightTimerMapTime")) or TaxiNodeGetType(slot) ~= "REACHABLE" then return end
-    local _, estimate = Route(slot)
-    local seconds = Learned(CurrentNodeName(), TaxiNodeName(slot), estimate) or estimate
+    local _, estimate, route = Route(slot)
+    local seconds = Learned(CurrentNodeName(), TaxiNodeName(slot), estimate, route) or estimate
     if not seconds then return end
     GameTooltip:AddDoubleLine(TEXT_FLIGHT_TIME, Clock(seconds), TIP_GOLD.r, TIP_GOLD.g, TIP_GOLD.b,
         WHITE_RGB.r, WHITE_RGB.g, WHITE_RGB.b)
@@ -575,10 +592,13 @@ local function Play(game)
     if game.id ~= "quiz" and ns.QuizDismiss then ns.QuizDismiss() end
     if not game.aim and ns.AimDismiss then ns.AimDismiss() end
     if not game.word and ns.DailyWordDismiss then ns.DailyWordDismiss() end
+    if not game.blocks and ns.BlockDropDismiss then ns.BlockDropDismiss() end
     if game.aim then
         if ns.AimPlay then ns.AimPlay(game.id, "flight") end
     elseif game.word then
         if ns.DailyWordPlay then ns.DailyWordPlay("flight") end
+    elseif game.blocks then
+        if ns.BlockDropPlay then ns.BlockDropPlay("flight") end
     elseif ns.QuizPlay then
         ns.QuizPlay("flight")
     end
@@ -587,6 +607,7 @@ end
 local function GameOn(game)
     if game.aim then return ns.AimTrainerOn and ns.AimTrainerOn() end
     if game.word then return ns.DailyWordOn and ns.DailyWordOn() end
+    if game.blocks then return ns.BlockDropOn and ns.BlockDropOn() end
     return true
 end
 
@@ -595,7 +616,7 @@ local function PaintGames(f)
         local b, on = f.games[i], GameOn(game) and true or false
         b:SetEnabled(on)
         b.icon:SetAlpha(on and 1 or GAME_OFF_ALPHA)
-        ns.Tooltip(b, game.title, on and game.tip or game.aim and AIM_OFF or WORD_OFF)
+        ns.Tooltip(b, game.title, on and game.tip or game.aim and AIM_OFF or game.blocks and BLOCKS_OFF or WORD_OFF)
     end
 end
 
@@ -628,17 +649,23 @@ local function Land()
     local elapsed = GetTime() - flight.start
     local key = RouteKey(flight.from, flight.to)
     local short = flight.estimate and elapsed < flight.estimate * MIN_LEARNED_SHARE
-    if key and elapsed > MIN_LEARNED and not flight.early and not short then
-        Times()[key] = math.floor(elapsed * SpeedMultiplier() + ROUND)
+    if key and elapsed > MIN_LEARNED and not flight.early and not flight.restored and not short then
+        local times = Times()
+        times[key] = math.floor(elapsed * SpeedMultiplier() + ROUND)
+        if flight.route then times[flight.route] = times[key] end
+        learnedVersion = learnedVersion + 1
     end
+    Forget()
     flight = nil
     StopPoll()
     bar:Hide()
+    if On() and S.Get("flightLandSound") then ns.Shared.Sounds.Play(S.Get("flightLandSoundKey"), FALLBACK_SOUND) end
     FadeBlizzardStop()
     if unlocked then Apply() end
     if ns.QuizDismiss then ns.QuizDismiss("flight") end
     if ns.AimDismiss then ns.AimDismiss("flight") end
     if ns.DailyWordDismiss then ns.DailyWordDismiss("flight") end
+    if ns.BlockDropDismiss then ns.BlockDropDismiss("flight") end
 end
 
 local FLIGHT_GAMES = { off = true, none = true, quiz = true, aim = true, word = true }
@@ -687,6 +714,7 @@ local function StopOffering()
     if ns.QuizDismiss then ns.QuizDismiss("flight") end
     if ns.AimDismiss then ns.AimDismiss("flight") end
     if ns.DailyWordDismiss then ns.DailyWordDismiss("flight") end
+    if ns.BlockDropDismiss then ns.BlockDropDismiss("flight") end
     ns.Print(TEXT_STOPPED)
 end
 
@@ -710,9 +738,15 @@ function ns.FlightWordClosed()
 end
 
 local function Board(route)
-    flight = { from = route and route.from, to = route and route.to, start = GetTime(),
-        points = route and route.points, known = route and route.known, estimate = route and route.estimate }
+    flight = { from = route and route.from, to = route and route.to, start = route and route.start or GetTime(),
+        points = route and route.points, known = route and route.known, estimate = route and route.estimate,
+        route = route and route.route, restored = route and route.restored, early = route and route.early }
     pending = nil
+    if route and not route.restored then
+        local all = Flying()
+        all[ns.CharKey(all)] = { from = flight.from, to = flight.to, points = flight.points, known = flight.known,
+            estimate = flight.estimate, route = flight.route, at = GetServerTime() }
+    end
     if On() then Show() end
     FadeBlizzardStop()
     OfferGame()
@@ -729,6 +763,9 @@ local function Retarget()
             break
         end
     end
+    local all = ns.AccountSettings().flightNow
+    local saved = all and all[ns.CharKey(all)]
+    if saved then saved.points, saved.known, saved.early = flight.points, flight.known, true end
     if bar and bar:IsShown() then Show() end
 end
 
@@ -788,15 +825,25 @@ local function Place()
 end
 
 local function OnTakeTaxi(index)
-    local points, estimate = Route(index)
+    local points, estimate, route = Route(index)
     local from, to = CurrentNodeName(), TaxiNodeName(index)
-    local learned = Learned(from, to, estimate)
+    local learned = Learned(from, to, estimate, route)
     if learned and estimate then
         for _, stop in ipairs(points) do stop.at = stop.at * learned / estimate end
     end
     pending = { from = from, to = to, points = points, known = learned or estimate, estimate = estimate,
-        at = GetTime() }
+        route = route, at = GetTime() }
     StartPoll()
+end
+
+local function Resumed()
+    local all = ns.AccountSettings().flightNow
+    local saved = all and all[ns.CharKey(all)]
+    if not saved then return nil end
+    local elapsed = GetServerTime() - saved.at
+    if elapsed < 0 or saved.known and elapsed >= saved.known then return nil end
+    return { from = saved.from, to = saved.to, points = saved.points, known = saved.known, estimate = saved.estimate,
+        route = saved.route, start = GetTime() - elapsed, restored = true, early = saved.early }
 end
 
 local function OnEvent(self, event)
@@ -804,9 +851,15 @@ local function OnEvent(self, event)
         self:UnregisterEvent(event)
         FadeBlizzardStop()
     elseif UnitOnTaxi("player") and not flight then
-        Board(nil)
+        Board(Resumed())
         StartPoll()
+    elseif not UnitOnTaxi("player") then
+        Forget()
     end
+end
+
+function ns.FlightLearnedTimes()
+    return Learned, learnedVersion
 end
 
 hooksecurefunc("TakeTaxiNode", OnTakeTaxi)
@@ -874,7 +927,8 @@ end
 
 local function OnSettingChanged(key)
     if key == "enabled" or key == "flightEarlyLanding" or key == "flightGame"
-        or (key:find("^flightTimer") and key ~= "flightTimerPos") or key == "aimTrainer" or key == "dailyWord" then
+        or (key:find("^flightTimer") and key ~= "flightTimerPos") or key == "aimTrainer" or key == "dailyWord"
+        or key == "blockDrop" then
         Apply()
     end
 end
@@ -955,6 +1009,17 @@ Settings.Page("QoL/Travel", S):Card({
           help = "Adds a Land button to come down at the next stop on the way." },
         { key = "flightTimerMapTime", label = "Flight Time on Map", toggle = true,
           help = "The flight time to each destination when you hover it on the flight master's map." },
+        { key = "flightLandSound", label = "Play a Sound", toggle = true,
+          help = "Plays a sound when you land. To hear it while the game is in the background, turn on "
+            .. "Sound in Background in the game's Sound settings." },
+        { key = "flightLandSoundKey", label = "Sound", choice = ns.Shared.Sounds.Choices,
+          needs = function() return S.Get("flightLandSound") == true end, why = "Needs Play a Sound",
+          help = "The game's own alert sounds first, then the addon's. Each plays as you pick it.",
+          get = function() return S.Get("flightLandSoundKey") end,
+          set = function(key)
+              S.Set("flightLandSoundKey", key)
+              ns.Shared.Sounds.Play(key)
+          end },
         Settings.Group("Size"),
         { key = "flightTimerScale", label = "Scale", slider = SCALE_RANGE, unit = "%", scale = PERCENT_SCALE },
         Settings.Look("flightTimer", { text = true, bar = "Flat", background = "alpha",

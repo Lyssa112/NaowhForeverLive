@@ -106,7 +106,9 @@ table (the frame, `Show` and `Redraw`) when it builds them.
 - Every slot ends as it was saved: a slot the set keeps empty is cleared, and so is one whose
   action cannot come back. A slot left out of the set, or holding something no set can import (a
   mount, a pet, a flyout), is left as it is. Keys the set leaves free keep what they do.
-- Fill In As You Learn: the spellbook takes a new spell on the `SPELLS_CHANGED` after
+- Automatic startup imports and filling newly learned spells wait for the cursor to clear. The
+  temporary `CURSOR_CHANGED` listener lets a player finish dragging an item first.
+- Fill In As You Learn picks up a new spell on the `SPELLS_CHANGED` after
   `LEARNED_SPELL_IN_SKILL_LINE`, and in combat the placing waits for `PLAYER_REGEN_ENABLED`. A slot
   the player filled meanwhile is theirs. The game may put a spell on the bars when it is learned;
   a copy in a slot the set keeps empty is taken off.
@@ -196,6 +198,19 @@ table (the frame, `Show` and `Redraw`) when it builds them.
   on the bars, in any letter case, counts as on the bars, and so does the spell a macro shows, which still
   counts when the macro cannot be found by its name. Class spells come from the Training Planner's data,
   so without it loaded the check lists ranks only.
+- Spells on No Bar (`barCheckNotice`, off) prints the bar check's "on no bar" list in one chat line, once a
+  login, and then stops listening. Until it has something to say it waits on PLAYER_ENTERING_WORLD,
+  SPELLS_CHANGED and ACTIONBAR_SLOT_CHANGED. Each event restarts a `NOTICE_DELAY` (2 s) timer, so the check
+  runs once, 2 s after the last event of a burst: slots and stance forms fill in over the first seconds after
+  login, and a list read before they settle would be wrong for the whole session. Login itself starts no
+  timer; PLAYER_ENTERING_WORLD does. It waits for combat to end. Hide These and the Training
+  Planner's class spells decide what it names, as on the card.
+- Spells on the stance bar (forms, stances, Stealth) and in a flyout on the bars count
+  as on the bars: the game puts them there itself.
+- A macro on the bars that names a spell at a lower rank, `Heal(Rank 1)`, is listed by its name
+  (`Shared.MacroRanks` reads only cast lines, by the game's own localized /cast, /use, /castsequence and /castrandom words, and matches names in any letter case; a plain `Heal` anywhere in it counts as the best rank, so a macro that casts it is never listed). Upgrade All never touches it:
+  placing the spell would replace the macro, so the player edits it. Leave as Is keeps it by the macro's
+  name in `barSetRankKeep`, beside the spell IDs. A macro that names no rank casts the best one already.
 - Load on Its Own keeps its rules per class (`autoLoad`) and makes and registers its events only while a rule names
   a set that exists. The instance it is in, the set it loaded and that set's backup are kept per character
   (`barSetAutoLoad`), so a reload inside changes nothing and logging in outside puts the bars back. In

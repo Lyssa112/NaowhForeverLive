@@ -38,15 +38,19 @@ local FINDER_TAB = { key = FINDER, label = "Loot Finder" }
 local CRAFTING = "crafting"
 local CRAFTING_TAB = { key = CRAFTING, label = "Crafting" }
 local CRAFTING_TAB_W = 70
-local PANE_COLUMNS = 2
+local SETS = "sets"
+local SETS_TAB = { key = SETS, label = "Item Sets" }
+local SETS_TAB_W = 76
+local PANE_COLUMNS = 1
 local PANE_RIGHT = 10
 local SCREEN_MARGIN = 32
-local DUNGEONS = "dungeons"
+local DUNGEONS, RAIDS = "dungeons", "raids"
 local REPUTATION, PVP = "reputation", "pvp"
 local RUNS = "runs"
 local RUNS_TAB = { key = RUNS, label = "Runs" }
 local TABS = {
-    { key = DUNGEONS, label = "Dungeons & Raids" },
+    { key = DUNGEONS, label = "Dungeons" },
+    { key = RAIDS, label = "Raids" },
     { key = "reputation", label = "Reputation" },
     { key = "pvp", label = "PvP" },
 }
@@ -62,14 +66,17 @@ local TEXT_DATA_HELP = ns.L("Faction rewards, their standings and prices, and th
     .. "are read from it. A daily check moves them on to each new build.")
 local TEXT_DATA_NOTE = ns.L("Game data: build ")
 local TEXT_BACK = ns.L("Back")
-local TEXT_HOME = { dungeons = "All Dungeons", reputation = "All Factions", pvp = "PvP Rank" }
+local TEXT_HOME = { dungeons = "All Dungeons", raids = "All Raids", reputation = "All Factions", pvp = "PvP Rank" }
 local TEXT_FINDER = ns.L("Loot Finder")
 local TEXT_FINDER_HINT = ns.L("Find loot from every dungeon by its slot, armor type and stats.")
 local TEXT_CRAFTING = ns.L("Crafting")
 local TEXT_CRAFTING_HINT = ns.L("Browse every profession's recipes: gear, consumables and enchants.")
+local TEXT_SETS = ns.L("Item Sets")
+local TEXT_SETS_HINT = ns.L("Browse every item set: its pieces, where they drop and its bonuses.")
+local TEXT_SETS_OFF = ns.L("Item Sets is off. Turn it on in /nf > Dungeons & Groups > Dungeon Journal > Dungeon Pages.")
 
 local window, view, scroll, search, listFrame, factionFrame
-local listCard, contentCard, finderButton, craftingButton
+local listCard, contentCard, finderButton, craftingButton, setsButton
 local selected
 local awayForMap = false
 local onClose
@@ -93,12 +100,16 @@ local function DataDate(text)
 end
 
 local function TabOf(page)
-    return page.tab or DUNGEONS
+    return page.tab or page.raid and RAIDS or DUNGEONS
 end
 
 local function SavedTab()
     local tab = ns.AccountSettings().journalTab
-    return (tab == "reputation" or tab == "pvp") and tab or DUNGEONS
+    return (tab == RAIDS or tab == "reputation" or tab == "pvp") and tab or DUNGEONS
+end
+
+local function Listing(tab)
+    return tab == DUNGEONS or tab == RAIDS
 end
 
 local function Wide()
@@ -120,7 +131,7 @@ local function ShowLists()
     if not shownTab then return end
     local wide = Wide()
     local hidden = S.Get("listHidden") and not wide
-    local dungeons = shownTab == DUNGEONS or shownTab == RUNS
+    local dungeons = Listing(shownTab) or shownTab == RUNS
     local sides = shownTab ~= "reputation"
     listFrame:SetShown(dungeons and not hidden and not wide)
     factionFrame:SetShown(not dungeons and not hidden and not wide)
@@ -132,13 +143,39 @@ end
 local function ShowTab(tab)
     shownTab = tab
     ns.AccountSettings().journalTab = tab
-    view.watchFactions = tab ~= DUNGEONS
+    view.watchFactions = not Listing(tab)
+    local raids
+    if Listing(tab) then raids = tab == RAIDS end
+    if (Listing(tab) or tab == RUNS) and List.raids ~= raids then
+        List.raids = raids
+        List.Layout()
+        if homeFrame then Home.Layout() end
+    end
     if S.Get("newLayout") then Arrange() else ShowLists() end
     Parts.PaintTabs(window.tabBar, tab)
 end
 
 local function FirstPage(tab)
-    if tab == DUNGEONS then return J.Suggested() end
+    if tab == DUNGEONS then
+        local page = J.Suggested()
+        if not page.raid then return page end
+        local level, first = UnitLevel("player"), nil
+        for _, dungeon in ipairs(J.Dungeons()) do
+            if not dungeon.raid then
+                local levels = J.Levels(dungeon)
+                if levels and level >= levels[1] and level <= levels[2] then return dungeon end
+                first = first or dungeon
+            end
+        end
+        return first
+    end
+    if tab == RAIDS then
+        local page = J.Suggested()
+        if page.raid then return page end
+        for _, dungeon in ipairs(J.Dungeons()) do
+            if dungeon.raid then return dungeon end
+        end
+    end
     if tab == "pvp" then return J.RANK end
     return Factions.First(tab) or J.Suggested()
 end
@@ -165,6 +202,7 @@ end
 local function PaintFinder()
     if finderButton then Parts.LightBarIcon(finderButton, finding == FINDER) end
     if craftingButton then Parts.LightBarIcon(craftingButton, finding == CRAFTING) end
+    if setsButton then Parts.LightBarIcon(setsButton, finding == SETS) end
 end
 
 local function StopFinding()
@@ -212,7 +250,7 @@ end
 
 local function TabPicked(tab)
     if tab == RUNS then return ShowRuns() end
-    if tab == FINDER or tab == CRAFTING then
+    if tab == FINDER or tab == CRAFTING or tab == SETS then
         if finding ~= tab then Find(tab) end
         return
     end
@@ -251,10 +289,16 @@ end
 local function GoToItem(itemID, boss)
     wantedBoss = boss
     local row = itemID and view:Find("item", IsItem, itemID)
+    if not row and view.folded and view.folded[itemID] then
+        if boss and J.DungeonPane.shown then return J.DungeonPane.PickItem(boss, itemID) end
+        if not S.Get("sharedLootOpen") then S.Set("sharedLootOpen", true) end
+        wantedBoss = nil
+        row = view:Find("item", IsItem, itemID)
+    end
     if not row then return end
     view:ScrollToRow(scroll, row)
     if not row.boss then return end
-    if J.DungeonPane.shown then return J.DungeonPane.Pick(row.boss) end
+    if J.DungeonPane.shown then return J.DungeonPane.PickItem(row.boss, itemID) end
     if view.pinned ~= row.boss then view:Pin(row.boss) end
 end
 
@@ -268,7 +312,13 @@ function Find(mode)
     if finding then
         ClearSearch()
         ApplyMode()
-        if finding == CRAFTING then view:DrawCrafting() else view:DrawFinder(OpenFound) end
+        if finding == CRAFTING then
+            view:DrawCrafting()
+        elseif finding == SETS then
+            view:DrawSets()
+        else
+            view:DrawFinder(OpenFound)
+        end
         if S.Get("newLayout") then Parts.PaintTabs(window.tabBar, finding) end
     else
         DrawSelected()
@@ -286,9 +336,34 @@ local function CraftingClicked()
     Find(CRAFTING)
 end
 
+local function SetsClicked()
+    Find(SETS)
+end
+
 local function FinderLeave(button)
     PaintFinder()
     GameTooltip:Hide()
+end
+
+local function PlaceSets()
+    local on = S.Get("itemSets")
+    if on and not setsButton then
+        setsButton = Parts.BarButton(window, St.HANGER, TEXT_SETS, TEXT_SETS_HINT, SetsClicked)
+        setsButton:SetScript("OnLeave", FinderLeave)
+    end
+    if setsButton then
+        local left = craftingButton and craftingButton:IsShown() and craftingButton
+            or finderButton and finderButton:IsShown() and finderButton
+            or window.favourites and window.favourites:IsShown() and window.favourites or window.recent
+        setsButton:ClearAllPoints()
+        setsButton:SetPoint("RIGHT", left, "LEFT", -BAR_GAP, 0)
+        setsButton:SetShown(on and not S.Get("newLayout"))
+    end
+    if finding == SETS and not on then
+        StopFinding()
+        DrawSelected()
+        ShowHome()
+    end
 end
 
 local function PlaceCrafting()
@@ -310,6 +385,7 @@ local function PlaceCrafting()
         DrawSelected()
         ShowHome()
     end
+    PlaceSets()
 end
 
 local function PlaceFinder()
@@ -340,7 +416,7 @@ end
 local function Step(key)
     if atHome and Wide() or shownTab == RUNS then return end
     local by = key == "UP" and -1 or 1
-    Select(shownTab == DUNGEONS and List.Next(selected, by) or Factions.Next(selected, by))
+    Select(Listing(shownTab) and List.Next(selected, by) or Factions.Next(selected, by))
 end
 
 local function FocusSearch()
@@ -383,7 +459,8 @@ local function PlaceContent(hidden)
     if wide then
         local scale = ns.UIScale()
         grownW, grownH = J.DungeonPane.Grown(UIParent:GetWidth() / scale - WIDTH - SCREEN_MARGIN,
-            UIParent:GetHeight() / scale - HEIGHT - SCREEN_MARGIN)
+            UIParent:GetHeight() / scale - HEIGHT - SCREEN_MARGIN,
+            WIDTH - CARD_EDGE - CONTENT_INSET - SCROLL_RIGHT - PAD - PANE_RIGHT)
     end
     local width = WIDTH + grownW
     window:SetSize(width, HEIGHT + grownH)
@@ -424,7 +501,7 @@ local function PlaceContent(hidden)
 end
 
 local function Paned()
-    return Wide() and shownTab == DUNGEONS and not atHome and shownQuery == "" and not finding
+    return Wide() and Listing(shownTab) and not atHome and shownQuery == "" and not finding
 end
 
 function ApplyMode()
@@ -438,7 +515,6 @@ function ApplyMode()
     view.factionAside = Wide()
     view.searchTable = Wide()
     view.openBoss = paned and pane.Pick or J.View.OpenBossLoot
-    view.openHistory = paned and pane.History or nil
     if not paned then view.marked = nil end
     if pane.Built() then pane.SetShown(paned) end
     PlaceContent(S.Get("listHidden") and not Wide())
@@ -475,16 +551,18 @@ local function PlaceBar(new)
     end
     wipe(barTabs)
     for i, tab in ipairs(TABS) do barTabs[i] = tab end
-    if S.Get("runPanel") then barTabs[#barTabs + 1] = RUNS_TAB end
+    if S.Get("runPanel") and S.Get("runsTab") then barTabs[#barTabs + 1] = RUNS_TAB end
     if new and S.Get("lootFinder") then barTabs[#barTabs + 1] = FINDER_TAB end
     local crafting = new and S.Get("crafting")
     if crafting then barTabs[#barTabs + 1] = CRAFTING_TAB end
+    local sets = new and S.Get("itemSets")
+    if sets then barTabs[#barTabs + 1] = SETS_TAB end
     tabs:ClearAllPoints()
     search:ClearAllPoints()
     listFrame:ClearAllPoints()
     if new then
         local back = window.back:IsShown() and window.back or window.backLink:IsShown() and window.backLink
-        tabs:SetWidth(BAR_TABS_W + (crafting and CRAFTING_TAB_W or 0))
+        tabs:SetWidth(BAR_TABS_W + (crafting and CRAFTING_TAB_W or 0) + (sets and SETS_TAB_W or 0))
         tabs:SetPoint("LEFT", back or title, "RIGHT", BAR_TAB_GAP, back and BACK_DROP or 0)
         listFrame:SetPoint("TOPLEFT", PAD, -(HEADER + PAD + LIST_TOP))
     else
@@ -504,7 +582,7 @@ end
 
 function ShowHome()
     local home = HomeShown()
-    local dungeons, factions = home and shownTab == DUNGEONS, home and shownTab == REPUTATION
+    local dungeons, factions = home and Listing(shownTab), home and shownTab == REPUTATION
     local runs = shownTab == RUNS and shownQuery == "" and not finding
     if runs and not runsFrame then
         runsFrame = J.RunsPage.Build(window)
@@ -578,7 +656,7 @@ local function BackClicked()
 end
 
 local function Drawn()
-    if shownTab == DUNGEONS or shownTab == RUNS then List.Paint(selected) else Factions.Paint(selected) end
+    if Listing(shownTab) or shownTab == RUNS then List.Paint(selected) else Factions.Paint(selected) end
 end
 
 local function ShowFavourite(page, itemID)
@@ -612,9 +690,11 @@ local function BuildTitleBar()
     window.back = Parts.Link(window, BackClicked, true)
     window.back:SetPoint("LEFT", window.title, "RIGHT", BACK_GAP, -BACK_DROP)
     window.back:Hide()
+    Parts.MouseBack(window.back)
     window.home = Parts.Link(window, HomeClicked, true)
     window.home:SetPoint("LEFT", window, "TOPLEFT", CARD_EDGE + CONTENT_INSET, -(HEADER + PAD + HOME_ROW / 2))
     window.home:Hide()
+    Parts.MouseBack(window.home)
 end
 
 local function BuildFooter()
@@ -677,7 +757,7 @@ local function ApplyProfile()
 end
 
 local function RedrawFactions()
-    if shownTab == DUNGEONS or shownTab == RUNS then return end
+    if Listing(shownTab) or shownTab == RUNS then return end
     Factions.Layout(shownTab)
     Factions.Paint(selected)
 end
@@ -699,10 +779,10 @@ local function SettingChanged(key)
     elseif key == "openUnreleased" then
         RedrawFactions()
         RefreshHome()
-    elseif key == "runPanel" then
-        if shownTab == RUNS and not S.Get("runPanel") then TabPicked(DUNGEONS) end
+    elseif key == "runPanel" or key == "runsTab" then
+        if shownTab == RUNS and not (S.Get("runPanel") and S.Get("runsTab")) then TabPicked(DUNGEONS) end
         Arrange()
-    elseif key == "lootFinder" or key == "crafting" then
+    elseif key == "lootFinder" or key == "crafting" or key == "itemSets" then
         PlaceFinder()
         if S.Get("newLayout") then Arrange() end
     elseif key == "mapSize" then
@@ -719,7 +799,10 @@ local function SettingChanged(key)
     else
         if key == "listHidden" then Arrange() end
         if key == "favourites" then PlaceFavourites() end
-        if key == "hideCompleted" then List.Layout() end
+        if key == "hideCompleted" or key == "hideUnconfirmed" or key == "hideUnavailable" or key == "hiddenQuests"
+                or key == "showHiddenQuests" then
+            List.Layout()
+        end
         Filters.Paint()
         Filters.Repaint()
         view:Redraw()
@@ -743,16 +826,20 @@ function ns.RedrawJournalWindow()
     J.View.BossPanel.Refresh()
 end
 
-function ns.OpenJournalWindow(dungeon, back, backText, itemID)
+local function ShowWindow(back, backText)
     awayForMap = false
     J.TurnOn()
     if not window then Build() end
     onClose = back
     window.back:SetShown(back ~= nil)
     if back then Parts.SetLink(window.back, backText or TEXT_BACK) end
-    window:SetScale(ns.UIScale())
+    window:SetScale(ns.UIScale(window))
     window:Show()
     ApplyProfile()
+end
+
+function ns.OpenJournalWindow(dungeon, back, backText, itemID)
+    ShowWindow(back, backText)
     local here = J.Current()
     local page = dungeon or here and here[1]
     if not page and S.Get("newLayout") then
@@ -762,6 +849,16 @@ function ns.OpenJournalWindow(dungeon, back, backText, itemID)
         Select(page or selected or FirstPage(SavedTab()))
     end
     GoToItem(itemID)
+end
+
+function ns.OpenItemSets()
+    if not S.Get("itemSets") then return ns.Print(TEXT_SETS_OFF) end
+    ShowWindow()
+    local tab = shownTab or SavedTab()
+    selected = selected or FirstPage(tab)
+    if shownTab ~= tab then ShowTab(tab) end
+    finding = false
+    Find(SETS)
 end
 
 function J.OpenRun(run)
@@ -776,6 +873,19 @@ function J.OpenBossPage(dungeon, boss)
     else
         J.View.OpenBossLoot(boss, dungeon)
     end
+end
+
+function ns.JournalCommand(text)
+    local query = text:lower()
+    local dungeons = J.Dungeons()
+    for _, dungeon in ipairs(dungeons) do
+        if J.IsAlias(dungeon, query) then return ns.OpenJournalWindow(dungeon) end
+    end
+    for _, dungeon in ipairs(dungeons) do
+        if #query >= MIN_QUERY and J.NameMatches(dungeon, query) then return ns.OpenJournalWindow(dungeon) end
+    end
+    ns.OpenJournalWindow()
+    search:SetText(text)
 end
 
 function ns.ToggleJournalWindow()

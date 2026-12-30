@@ -111,9 +111,10 @@ function ViewMixin:RecipeKnown(itemID)
 end
 
 function ViewMixin:ListCount(items, query)
-    local shown = 0
+    local shown, folded = 0, self.folded
     for i = 1, #items do
-        if self:Listed(items[i], query) then shown = shown + 1 end
+        local id = items[i]
+        if not (folded and folded[id]) and self:Listed(id, query) then shown = shown + 1 end
     end
     return shown
 end
@@ -130,7 +131,9 @@ end
 
 function ViewMixin:DrawCard(entry, number, shown, query, x, w)
     if entry.standing then return self:DrawTier(entry, shown, query, x, w) end
+    if entry.reals then return self:DrawRealsCard(entry, shown, x, w) end
     if entry.rewards then return self:DrawRankCard(entry, x, w) end
+    if entry.premier then return self:DrawPremierCard(entry, x, w) end
     if entry.trash and self.trashColumns then return self:DrawTrash(entry, shown, query, x, w) end
     return self:DrawBoss(entry, number, shown, query, x, w)
 end
@@ -181,7 +184,7 @@ function ViewMixin:Begin(dungeon, boss, query, page)
     end
     if dungeon and dungeon ~= self.dungeon then J.FollowDungeonMap(self, dungeon) end
     self.dungeon, self.boss, self.query, self.page = dungeon, boss, query, page
-    self.finding, self.crafting = false, false
+    self.finding, self.crafting, self.sets = false, false, false
     self:Clear()
     self.questsDrawn = false
     self.compact = self.width < COMPACT_W
@@ -190,14 +193,15 @@ function ViewMixin:Begin(dungeon, boss, query, page)
     self.showChance, self.showTips, self.showKills = true, true, true
     self.bare, self.striped, self.tight, self.column = false, false, false, nil
     self.dense, self.tightTitles = false, false
-    self.factionLinks, self.watchMoney, self.watchLockouts = false, false, false
+    self.factionLinks, self.watchMoney, self.watchLockouts, self.watchReals = false, false, false, false
     self.watchQuestLog = false
     self.inside, self.nextBoss = false, nil
+    self.folded = nil
     wipe(self.shownCache)
     wipe(self.rankCache)
     wipe(self.upgradeCache)
     wipe(self.knownCache)
-    if self.keepHidden then
+    if self.keepHidden or self.tracker then
         self.dirty, self.questsDirty, self.partyDirty, self.bagsDirty = false, false, false, false
         self.drawnAt = GetTime()
         self.grouped = IsInGroup()
@@ -220,7 +224,7 @@ end
 
 function ViewMixin:Finish()
     Loot.RecordCounts(nil)
-    if self.keepHidden then self:CountRows() end
+    if self.keepHidden or self.tracker then self:CountRows() end
     self:Fit(STATE_EVENTS)
     if self.questsDrawn then
         RegisterAll(self, QUEST_EVENTS)
@@ -234,6 +238,8 @@ function ViewMixin:Finish()
     if self.watchLockouts then self:RegisterEvent("UPDATE_INSTANCE_INFO") end
     if page and page.rank then
         for i = 1, #RANK_EVENTS do self:RegisterEvent(RANK_EVENTS[i]) end
+    elseif self.watchReals then
+        self:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
     end
     self:ApplyPin()
     if self.onResize then self.onResize(self.cursor) end
@@ -255,6 +261,8 @@ function ViewMixin:Redraw()
         if self.dungeon then self[self.part](self, self.dungeon) end
     elseif self.crafting then
         self:DrawCrafting()
+    elseif self.sets then
+        self:DrawSets()
     elseif self.finding then
         self:DrawFinder(self.onFound)
     elseif self.query then
@@ -320,6 +328,10 @@ function ViewMixin:Flush()
         end
         return
     end
+    if self.tracker then
+        if not self:Unchanged() then self:Redraw() end
+        return
+    end
     local questsOnly = self.questsDirty and not self.dirty
     self.dirty, self.questsDirty = false, false
     if questsOnly and self:QuestsUnchanged() then return end
@@ -366,6 +378,12 @@ function ViewMixin:OnEvent(event, arg, success, _, _, outcome)
         return self:QueueFlush()
     elseif event == "UNIT_QUEST_LOG_CHANGED" and arg == "player" then
         return
+    elseif self.tracker and GROUP_EVENTS[event] then
+        self.partyDirty = true
+        return self:QueueFlush()
+    elseif self.tracker and event == "BAG_UPDATE_DELAYED" then
+        self.bagsDirty = true
+        return self:QueueFlush()
     end
     self:QueueRedraw()
 end
@@ -388,9 +406,12 @@ function View.New(parent)
     view.repLogData = { quests = {} }
     view.repLogList, view.repLogPool = {}, {}
     view.repList, view.repPool = {}, {}
+    view.fieldList, view.fieldPool = {}, {}
+    view.arenaList, view.arenaPool = {}, {}
     view.trackCounts = {}
     view.openRecipes = {}
     view.questList, view.questPool = {}, {}
+    view.crumbList, view.crumbPool = {}, {}
     view.skipped, view.skippedBoss = {}, {}
     view.trash = {}
     view.found = {}

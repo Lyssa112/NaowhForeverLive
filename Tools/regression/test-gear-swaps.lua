@@ -1,5 +1,5 @@
 -- Offline checks for the Gear & Trinkets rules (NaowhForever_Combat/GearSets/GearSets.lua): which set the
--- automatic swaps want, what goes back afterwards, and what waits for combat to end.
+-- automatic swaps want, what goes back afterwards, and what waits for combat or a cast to end.
 -- Run from the repo root: lua Tools/regression/test-gear-swaps.lua
 
 local checks = 0
@@ -12,11 +12,11 @@ local function Fixture()
     local g = {
         combat = false, secret = false, mounted = false, resting = false, drinking = false, dead = false,
         feign = false, instance = "none", form = 0, worn = {}, bags = {}, equipped = nil, used = {}, equips = {},
-        takenOff = {}, printed = {}, account = {},
+        takenOff = {}, printed = {}, account = {}, timers = {}, asked = 0, now = 0, ids = {},
         bank = {}, bankOpen = false, used_bank = {}, helm = nil, cloak = nil,
         settings = { gearLooks = {}, gearSets = true, gearMounted = "", gearResting = "", gearDrinking = "", gearDungeon = "",
-            gearRaid = "", gearBattleground = "", gearForms = {}, gearCombatWeapons = false, gearClickOff = false },
-        setItems = {},
+            gearRaid = "", gearBattleground = "", gearWorld = "", gearForms = {}, gearCombatWeapons = false, gearClickOff = false },
+        setItems = {}, lost = {},
     }
     local S = { Get = function(k) return g.settings[k] end, Set = function(k, v) g.settings[k] = v end }
     local ns = {
@@ -46,10 +46,23 @@ local function Fixture()
             GetEquipmentSetID = function(name) return SETS[name] end,
             UseEquipmentSet = function(id)
                 assert(not g.combat, "a set equipped in combat")
+                g.asked = g.asked + 1
+                if g.refuse then return end
                 g.used[#g.used + 1] = id
                 g.equipped = id
+                local ignored = g.env.C_EquipmentSet.GetIgnoredSlots(id)
+                for slot, item in pairs(g.setItems[id] or {}) do
+                    if item > 0 and not g.lost[item] and not ignored[slot] then
+                        if g.worn[slot] and g.worn[slot] ~= item then g.bags[g.worn[slot]] = true end
+                        g.worn[slot], g.bags[item] = item, nil
+                    end
+                end
             end,
-            GetItemIDs = function(id) return g.setItems[id] or {} end,
+            GetItemIDs = function(id)
+                for _, setID in pairs(SETS) do
+                    if setID == id then return g.setItems[id] or {} end
+                end
+            end,
             GetIgnoredSlots = function() return {} end,
         },
         Enum = { BagIndex = { CharacterBankTab_1 = 6, CharacterBankTab_9 = 6 }, BankType = { Character = 0 } },
@@ -79,13 +92,25 @@ local function Fixture()
         C_Item = {
             GetItemInfo = function(id) return g.names and g.names[id] end,
             GetItemCount = function(item) return g.bags[item] and 1 or 0 end,
+            GetItemInfoInstant = function(item) return g.ids[item] or item end,
             EquipItemByName = function(item, slot)
                 assert(not g.combat or slot >= 16, "armor equipped in combat")
+                if g.refuse then return end
                 g.equips[#g.equips + 1] = { item, slot }
                 g.worn[slot] = item
             end,
         },
+        C_Timer = { NewTimer = function(_, fn)
+            local timer = { fn = fn, Cancel = function(self) self.fn = nil end }
+            g.timers[#g.timers + 1] = timer
+            return timer
+        end },
         InCombatLockdown = function() return g.combat end,
+        UnitAffectingCombat = function() return g.combat or g.fighting end,
+        UnitCastingInfo = function() if g.casting then return "Hearthstone" end end,
+        UnitChannelInfo = function() if g.channel then return "Fishing" end end,
+        GetCursorInfo = function() if g.cursor then return "item" end end,
+        GetTime = function() return g.now end,
         UnitIsDeadOrGhost = function() return g.dead end,
         UnitIsFeignDeath = function() return g.feign end,
         UnitOnTaxi = function() return g.taxi end,
@@ -95,7 +120,7 @@ local function Fixture()
         GetShapeshiftForm = function() return g.form end,
         GetShapeshiftFormInfo = function(i) if i == 1 then return 0, g.form == 1, true, BEAR_FORM end end,
         GetInventoryItemLink = function(_, slot) return g.worn[slot] end,
-        GetInventoryItemID = function(_, slot) return g.worn[slot] end,
+        GetInventoryItemID = function(_, slot) return g.ids[g.worn[slot]] or g.worn[slot] end,
         PickupInventoryItem = function(slot) g.takenOff[#g.takenOff + 1] = slot; g.worn[slot] = nil end,
         PutItemInBackpack = function() end,
         PutItemInBag = function() end,
@@ -111,6 +136,17 @@ end
 
 local function Saved(g) return g.account.gearReturn and g.account.gearReturn["Me-Realm"] end
 
+local function RunTimers(g, seconds)
+    for _ = 1, seconds or 1 do
+        g.now = g.now + 1
+        local timers = g.timers
+        g.timers = {}
+        for _, timer in ipairs(timers) do
+            if timer.fn then timer.fn() end
+        end
+    end
+end
+
 do
     local g = Fixture()
     g.settings.gearMounted, g.settings.gearResting = "Mount", "Town"
@@ -123,10 +159,53 @@ do
     check("mounted beats resting, and the set to go back to stays", g.equipped == SETS.Mount and Saved(g) == SETS.Main)
     g.mounted, g.resting = false, false
     g.G.AutoSwap()
-    check("leaving both puts the first set back", g.equipped == SETS.Main and Saved(g) == nil)
+    check("leaving both puts the first set back", g.equipped == SETS.Main and Saved(g) == SETS.Main)
+    RunTimers(g)
+    check("and it is forgotten once it is seen on", Saved(g) == nil)
     g.mounted, g.taxi = true, true
     g.G.AutoSwap()
     check("a flight path is not riding", g.equipped == SETS.Main)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted, g.settings.gearResting, g.settings.gearWorld = "Mount", "Town", "Main"
+    g.equipped = SETS.Raid
+    g.G.AutoSwap()
+    check("the open world set goes on outside an instance, with nothing kept to go back to",
+        g.equipped == SETS.Main and Saved(g) == nil)
+    g.mounted = true
+    g.G.AutoSwap()
+    check("mounted beats the open world, and goes back to it", g.equipped == SETS.Mount and Saved(g) == SETS.Main)
+    g.mounted = false
+    g.G.AutoSwap()
+    check("dismounting goes to the open world set", g.equipped == SETS.Main)
+    g.resting = true
+    g.G.AutoSwap()
+    check("resting beats the open world", g.equipped == SETS.Town)
+    g.resting = false
+    g.G.AutoSwap()
+    g.mounted = true
+    g.G.AutoSwap()
+    g.combat, g.mounted = true, false
+    g.G.AutoSwap()
+    check("dismounted into a fight, the mount set stays on", g.equipped == SETS.Mount)
+    g.combat = false
+    g.G.AutoSwap()
+    g.G.EquipPending()
+    check("and the open world set goes on when it ends", g.equipped == SETS.Main)
+    g.instance = "party"
+    g.G.AutoSwap()
+    RunTimers(g)
+    check("a dungeon without its own set keeps the open world set on", g.equipped == SETS.Main)
+    g.instance, g.mounted = "none", false
+    g.G.AutoSwap()
+    g.mounted = true
+    g.G.AutoSwap()
+    g.instance, g.mounted = "party", false
+    g.G.AutoSwap()
+    RunTimers(g)
+    check("riding into a dungeon puts the open world set back, not older gear", g.equipped == SETS.Main)
 end
 
 do
@@ -143,6 +222,7 @@ do
     check("standing up goes back to the dungeon set", g.equipped == SETS.Dungeon)
     g.instance = "raid"
     g.G.AutoSwap()
+    RunTimers(g, 10)
     check("a raid with no set of its own takes the dungeon set off", Saved(g) == nil)
 end
 
@@ -190,6 +270,7 @@ do
         g.equipped == SETS.Bear and Saved(g) == SETS.Main)
     g.form = 0
     g.G.AutoSwap()
+    RunTimers(g)
     check("and leaving the form later puts it back", g.equipped == SETS.Main and Saved(g) == nil)
 end
 
@@ -221,6 +302,8 @@ do
     check("the kept hat and two-hander go back on", g.worn[1] == "hat" and g.worn[16] == "two-hander")
     check("an empty neck is taken off into the bags", g.takenOff[1] == 2 and g.worn[2] == nil)
     check("the off hand is left for the two-hander to replace", g.worn[17] == "shield" and #g.takenOff == 1)
+    g.worn[17] = nil
+    RunTimers(g)
     check("and nothing is kept after", Saved(g) == nil)
 end
 
@@ -345,7 +428,7 @@ do
     check("Hide on the helm hides it, the cloak still left alone", g.helm == false and g.cloak == nil)
     g.G.SetLook("Raid", "cloak", true)
     g.G.SetLook("Raid", "helm", nil)
-    check("Leave As It Is clears just that part", g.G.Look("Raid", "helm") == nil and g.G.Look("Raid", "cloak") == true)
+    check("Leave As It Is clears just that part", g.G.GetLook("Raid", "helm") == nil and g.G.GetLook("Raid", "cloak") == true)
     g.G.SetLook("Raid", "cloak", nil)
     check("and the set's entry goes once both are left", g.settings.gearLooks.Raid == nil)
 end
@@ -362,7 +445,678 @@ do
     g.combat = false
     g.G.AutoSwap()
     g.G.EquipPending()
+    RunTimers(g)
     check("once it is back on nothing is left to put back", g.equipped == SETS.Main and Saved(g) == nil)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.equipped = SETS.Main
+    g.mounted = true
+    g.G.AutoSwap()
+    RunTimers(g)
+    g.mounted, g.refuse = false, true
+    g.G.AutoSwap()
+    check("a swap the server refuses leaves the mount set on", g.equipped == SETS.Mount and Saved(g) == SETS.Main)
+    g.combat = true
+    RunTimers(g)
+    check("in combat a moment later, what goes back is still kept", Saved(g) == SETS.Main)
+    g.combat, g.refuse = false, false
+    g.G.AutoSwap()
+    g.G.EquipPending()
+    RunTimers(g)
+    check("and goes on when the fight ends", g.equipped == SETS.Main and Saved(g) == nil)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.worn = { [13] = "trinket" }
+    g.bags = { trinket = true }
+    g.mounted = true
+    g.G.AutoSwap()
+    RunTimers(g)
+    g.worn[13] = "carrot"
+    g.mounted, g.refuse = false, true
+    g.G.AutoSwap()
+    g.combat = true
+    RunTimers(g)
+    g.combat, g.refuse = false, false
+    g.G.AutoSwap()
+    g.G.EquipPending()
+    RunTimers(g)
+    check("refused with no set worn: the items go back after the fight", g.worn[13] == "trinket" and Saved(g) == nil)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.equipped = SETS.Main
+    g.mounted = true
+    g.G.AutoSwap()
+    g.mounted = false
+    g.G.AutoSwap()
+    g.combat = true
+    RunTimers(g)
+    g.combat = false
+    g.G.AutoSwap()
+    g.G.EquipPending()
+    RunTimers(g, 10)
+    check("a swap that went on is not sent again after the fight", #g.used == 2 and Saved(g) == nil)
+    g.refuse = true
+    g.G.EquipByHand(SETS.Town)
+    RunTimers(g)
+    g.refuse = false
+    g.G.EquipPending()
+    check("refused out of combat: nothing waits", #g.used == 2)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.equipped = SETS.Main
+    g.mounted = true
+    g.G.AutoSwap()
+    local mountCheck = g.timers[1]
+    g.mounted, g.refuse = false, true
+    g.G.AutoSwap()
+    check("a newer swap calls off the check of the one before it", mountCheck.fn == nil)
+    g.combat = true
+    RunTimers(g)
+    check("so a quick dismount the server refused still waits", Saved(g) == SETS.Main)
+end
+
+local function Ride(g, mounted)
+    g.mounted = mounted
+    g.G.AutoSwap()
+end
+
+local function Riding()
+    local g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.setItems[SETS.Mount] = { [13] = 500 }
+    g.setItems[SETS.Main] = { [13] = 400 }
+    g.equipped, g.worn = SETS.Main, { [13] = 400 }
+    Ride(g, true)
+    RunTimers(g)
+    return g
+end
+
+local function Refused()
+    local g = Riding()
+    g.refuse = true
+    Ride(g, false)
+    g.refuse = false
+    return g
+end
+
+local function Printed(g, text)
+    local times = 0
+    for _, line in ipairs(g.printed) do
+        if line:find(text, 1, true) then times = times + 1 end
+    end
+    return times
+end
+
+do
+    local g = Refused()
+    g.refuse = true
+    RunTimers(g)
+    check("refused out of combat: it is asked again a second later", g.asked == 3 and g.worn[13] == 500)
+    g.refuse = false
+    RunTimers(g)
+    check("and goes on once the game takes it", g.equipped == SETS.Main and g.worn[13] == 400)
+    RunTimers(g)
+    check("and then it is forgotten, with nothing more to do", Saved(g) == nil and #g.timers == 0 and #g.printed == 0)
+    check("nothing about it is left saved", g.account.gearReturnFrom["Me-Realm"] == nil)
+end
+
+do
+    local g = Refused()
+    g.refuse = true
+    RunTimers(g, 2)
+    check("refused three times: all asked within three seconds", g.asked == 4)
+    RunTimers(g, 19)
+    check("then it waits", g.asked == 4)
+    RunTimers(g)
+    check("twenty seconds, and asks again", g.asked == 5)
+    RunTimers(g, 200)
+    check("and never gives up", g.asked == 15 and Saved(g) == SETS.Main and #g.timers == 1)
+    g.combat = true
+    RunTimers(g)
+    g.combat, g.refuse = false, false
+    g.G.AutoSwap()
+    check("after a fight it asks at once", g.equipped == SETS.Main and g.worn[13] == 400)
+    g = Refused()
+    g.refuse = true
+    RunTimers(g, 5)
+    Ride(g, true)
+    g.refuse = false
+    Ride(g, false)
+    check("so does the next dismount", g.equipped == SETS.Main and g.worn[13] == 400)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.setItems[SETS.Mount] = { [13] = 500 }
+    g.worn = { [13] = 400 }
+    Ride(g, true)
+    RunTimers(g)
+    g.bags[400] = nil
+    Ride(g, false)
+    RunTimers(g, 60)
+    check("an item not in your bags is named once, however often it is tried",
+        Printed(g, "is not in your bags") == 1 and Saved(g) ~= nil)
+    g.bags[400] = true
+    RunTimers(g, 25)
+    check("and goes on when it is back in them", g.worn[13] == 400 and Saved(g) == nil)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.setItems[SETS.Mount] = { [13] = 500 }
+    g.env.C_Container.GetContainerNumFreeSlots = function() return 0, 0 end
+    Ride(g, true)
+    RunTimers(g)
+    Ride(g, false)
+    RunTimers(g, 60)
+    check("and so are full bags", Printed(g, "No room in your bags") == 1)
+end
+
+local function Slow()
+    local g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.setItems[SETS.Mount] = { [13] = 500 }
+    g.setItems[SETS.Main] = { [13] = 400 }
+    g.equipped, g.worn = SETS.Main, { [13] = 400 }
+    local use = g.env.C_EquipmentSet.UseEquipmentSet
+    g.env.C_EquipmentSet.UseEquipmentSet = function(id)
+        if id == SETS.Mount then
+            g.land = function() use(id) end
+        else
+            use(id)
+        end
+    end
+    Ride(g, true)
+    Ride(g, false)
+    return g
+end
+
+do
+    local g = Slow()
+    check("a quick dismount, before the mount gear is on, sends nothing yet", g.asked == 0 and Saved(g) == SETS.Main)
+    RunTimers(g)
+    g.land()
+    RunTimers(g)
+    check("and the mount gear that lands after is taken off again", g.equipped == SETS.Main and g.worn[13] == 400)
+    RunTimers(g)
+    check("with nothing left to put back", Saved(g) == nil and #g.timers == 0)
+    g = Slow()
+    g.land()
+    Ride(g, true)
+    Ride(g, false)
+    RunTimers(g)
+    Ride(g, true)
+    Ride(g, false)
+    g.land()
+    RunTimers(g)
+    check("a quick dismount after a ride that went well is waited for too", g.worn[13] == 400)
+    g = Slow()
+    RunTimers(g, 9)
+    check("mount gear that has not landed is still waited for", Saved(g) == SETS.Main)
+    RunTimers(g)
+    check("and after ten seconds nothing is owed", Saved(g) == nil and g.asked == 0 and #g.timers == 0)
+end
+
+do
+    local g = Riding()
+    g.casting = true
+    Ride(g, false)
+    check("dismounting into a cast sends nothing and says nothing", g.asked == 1 and #g.printed == 0
+        and Saved(g) == SETS.Main)
+    g.casting, g.channel = false, true
+    RunTimers(g, 5)
+    check("a channel holds it too", g.asked == 1)
+    g.channel, g.cursor = false, true
+    RunTimers(g, 5)
+    check("so does an item on the cursor", g.asked == 1)
+    g.cursor, g.fighting = false, true
+    RunTimers(g, 5)
+    check("and a fight the interface is not locked for", g.asked == 1 and Saved(g) == SETS.Main)
+    g.fighting = false
+    RunTimers(g)
+    check("then it goes on", g.equipped == SETS.Main and g.worn[13] == 400)
+end
+
+do
+    local g = Riding()
+    g.combat = true
+    Ride(g, false)
+    check("knocked off in a fight: nothing is sent and nothing runs", g.asked == 1 and #g.timers == 0
+        and Saved(g) == SETS.Main)
+    g.combat = false
+    g.G.AutoSwap()
+    g.G.EquipPending()
+    check("it goes on once, when the fight ends", g.asked == 2 and g.equipped == SETS.Main)
+    g = Riding()
+    g.dead = true
+    Ride(g, false)
+    check("dead: nothing is sent", g.asked == 1 and Saved(g) == SETS.Main)
+    g.dead = false
+    g.G.AutoSwap()
+    check("and it goes on when you are alive", g.equipped == SETS.Main)
+end
+
+do
+    local g = Refused()
+    g.worn[13], g.equipped = 600, nil
+    RunTimers(g)
+    check("mount gear taken off by hand: nothing is sent over it", g.asked == 2 and g.worn[13] == 600
+        and Saved(g) == nil and #g.timers == 0)
+end
+
+do
+    local g = Refused()
+    g.equipped = nil
+    Ride(g, true)
+    check("mounting again with the mount gear still on keeps what goes back", Saved(g) == SETS.Main)
+    RunTimers(g)
+    Ride(g, false)
+    check("and the next dismount puts it back", g.equipped == SETS.Main and g.worn[13] == 400)
+    g = Refused()
+    g.worn[13], g.equipped = 600, nil
+    Ride(g, true)
+    check("mounting after you changed it yourself keeps what you changed to",
+        type(Saved(g)) == "table" and Saved(g)[13] == 600)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted, g.settings.gearResting = "Mount", "Town"
+    g.setItems[SETS.Mount] = { [13] = 500 }
+    g.setItems[SETS.Town] = { [1] = 700 }
+    g.setItems[SETS.Main] = { [1] = 100, [13] = 400 }
+    g.equipped, g.worn = SETS.Main, { [1] = 100, [13] = 400 }
+    g.resting = true
+    Ride(g, true)
+    RunTimers(g)
+    Ride(g, false)
+    RunTimers(g)
+    g.refuse, g.resting = true, false
+    g.G.AutoSwap()
+    g.refuse, g.equipped, g.worn[1] = false, nil, 100
+    RunTimers(g)
+    check("gear left on by an earlier automatic set counts too", g.worn[13] == 400 and g.equipped == SETS.Main)
+    g.resting = true
+    Ride(g, true)
+    RunTimers(g)
+    Ride(g, false)
+    RunTimers(g)
+    g.refuse, g.resting = true, false
+    g.G.AutoSwap()
+    g.refuse, g.equipped, g.worn[13] = false, nil, 400
+    RunTimers(g)
+    check("whichever of the sets it came from", g.worn[1] == 100 and g.equipped == SETS.Main)
+end
+
+do
+    local g = Refused()
+    g.G.Wear(SETS.Town)
+    RunTimers(g, 30)
+    check("a set picked by hand ends what was still to go back", g.equipped == SETS.Town and Saved(g) == nil
+        and g.asked == 3)
+    g = Refused()
+    g.account.gearBefore = { ["Me-Realm"] = SETS.Town }
+    g.G.TakeOff()
+    RunTimers(g, 30)
+    check("and so does taking one off by hand", g.equipped == SETS.Town and Saved(g) == nil and g.asked == 3)
+    g = Riding()
+    g.account.gearBefore = { ["Me-Realm"] = SETS.Town }
+    g.G.TakeOff()
+    check("taking one off while mounted still leaves the dismount to do", Saved(g) == SETS.Main)
+end
+
+do
+    local g = Refused()
+    g.settings.gearSets = false
+    RunTimers(g, 5)
+    check("switched off: nothing more is sent", g.asked == 2 and #g.timers == 0)
+end
+
+do
+    local g = Fixture()
+    g.account.gearReturn = { ["Me-Realm"] = SETS.Main }
+    g.equipped = SETS.Mount
+    g.G.AutoSwap()
+    check("logged in off the mount with gear still owed: it goes back", g.equipped == SETS.Main)
+    g = Fixture()
+    g.account.gearReturn = { ["Me-Realm"] = 99 }
+    g.G.AutoSwap()
+    check("a set deleted since is dropped", Saved(g) == nil and g.asked == 0 and #g.timers == 0)
+    g = Fixture()
+    g.account.gearReturn = { ["Me-Realm"] = SETS.Main }
+    g.account.gearReturnFrom = { ["Me-Realm"] = { [99] = true } }
+    g.equipped = SETS.Mount
+    g.G.AutoSwap()
+    check("and so is a deleted automatic set", g.equipped == SETS.Main)
+    g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.setItems[SETS.Mount] = { [13] = 500 }
+    g.account.gearReturn = { ["Me-Realm"] = 99 }
+    g.account.gearReturnFrom = { ["Me-Realm"] = { [SETS.Mount] = true } }
+    g.worn, g.mounted = { [13] = 500 }, true
+    g.G.AutoSwap()
+    check("mounting with a deleted set still owed keeps what you wear instead", type(Saved(g)) == "table")
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.setItems[SETS.Mount] = { [1] = 100, [13] = 500 }
+    g.ids = { ["hat at 59"] = 100, ["hat at 60"] = 100 }
+    g.worn, g.bags = { [1] = "hat at 59", [13] = 400 }, { [400] = true }
+    g.env.C_Item.EquipItemByName = function(item, slot)
+        if slot ~= 1 then g.worn[slot] = item end
+    end
+    Ride(g, true)
+    g.worn[1] = "hat at 60"
+    Ride(g, false)
+    RunTimers(g)
+    check("a link that changed with your level is the same item", g.worn[13] == 400 and Saved(g) == nil)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.setItems[SETS.Mount] = { [1] = 100, [13] = 500 }
+    g.env.C_EquipmentSet.GetIgnoredSlots = function(id) return { [1] = id == SETS.Mount } end
+    g.account.gearReturn = { ["Me-Realm"] = SETS.Main }
+    g.account.gearReturnFrom = { ["Me-Realm"] = { [SETS.Mount] = true } }
+    g.worn, g.equipped = { [1] = 100 }, SETS.Main
+    g.G.AutoSwap()
+    RunTimers(g, 10)
+    check("a slot the mount set ignores is not its gear", g.asked == 0 and Saved(g) == nil)
+end
+
+do
+    local g = Fixture()
+    g.equipped = SETS.Main
+    g.refuse = true
+    g.G.Wear(SETS.Town)
+    g.combat = true
+    RunTimers(g)
+    check("a set picked by hand and refused as a fight starts waits", Saved(g) == SETS.Town)
+    g.combat, g.refuse = false, false
+    g.G.AutoSwap()
+    g.G.EquipPending()
+    check("and is asked for once when it ends", g.equipped == SETS.Town and Saved(g) == nil and g.asked == 2)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.equipped = SETS.Main
+    g.refuse = true
+    Ride(g, true)
+    g.combat = true
+    RunTimers(g)
+    check("a mount swap refused as a fight starts still goes back to what you wore", Saved(g) == SETS.Main)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearForms = { [BEAR_FORM] = "Bear" }
+    g.equipped = SETS.Main
+    g.refuse = true
+    g.G.Wear(SETS.Town)
+    g.combat = true
+    RunTimers(g)
+    g.form = 1
+    g.G.AutoSwap()
+    check("a form taken in that fight keeps the set you picked as what goes back", Saved(g) == SETS.Town)
+end
+
+do
+    local g = Riding()
+    g.lost[400], g.bags[400] = true, nil
+    Ride(g, false)
+    RunTimers(g, 60)
+    check("a gear set's item that is not in your bags is named once, however often it is tried",
+        Printed(g, "is not in your bags") == 1 and g.worn[13] == 500 and Saved(g) == SETS.Main)
+    g.lost[400], g.bags[400] = nil, true
+    RunTimers(g, 25)
+    check("and goes back once it is", g.worn[13] == 400)
+end
+
+do
+    local g = Riding()
+    g.env.C_EquipmentSet.GetIgnoredSlots = function(id) return { [13] = id == SETS.Main } end
+    Ride(g, false)
+    RunTimers(g, 60)
+    check("a slot the set to go back to ignores is not asked for again and again",
+        g.asked == 2 and Saved(g) == nil and #g.timers == 0)
+end
+
+do
+    local g = Riding()
+    g.refuse = true
+    g.G.Wear(SETS.Town)
+    Ride(g, false)
+    g.combat = true
+    RunTimers(g)
+    g.combat, g.refuse = false, false
+    g.G.EquipPending()
+    check("a set picked by hand just before a dismount, refused as a fight starts, goes on after it",
+        g.equipped == SETS.Town)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted = "Mount"
+    g.setItems[SETS.Mount] = { [13] = 500 }
+    g.equipped, g.worn = SETS.Mount, { [13] = 500 }
+    Ride(g, true)
+    check("a set already worn by hand saves nothing to go back to",
+        Saved(g) == nil and (g.account.gearReturnFrom or {})["Me-Realm"] == nil)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearSpecs = { Main = "holy-priest", Raid = "shadow-priest" }
+    g.setItems[SETS.Main] = { [1] = 100, [5] = 0, [16] = 300 }
+    g.worn = { [1] = 100, [5] = 200, [16] = 400 }
+    local gear, name = g.G.SpecGear("holy-priest", {})
+    check("a spec's set gives its items, the worn copy's link where it is worn",
+        name == "Main" and gear[1] == 100 and gear[16] == "item:300")
+    check("a slot the set leaves empty is empty", gear[5] == nil)
+    check("a spec with no set gives nothing", g.G.SpecGear("discipline-priest", {}) == nil)
+    g.equipped = SETS.Main
+    check("a spec whose set is worn gives nothing, since what is worn is the set",
+        g.G.SpecGear("holy-priest", {}) == nil)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearSpecs = { Main = "holy-priest" }
+    local picked
+    g.ns.StatWeights = {
+        Planned = function() return g.planned end,
+        PickedSpec = function() return picked end,
+        PickSpec = function(key) picked = key end,
+        ClassSpecs = function() return { { key = "holy-priest" }, { key = "shadow-priest" } } end,
+    }
+    g.G.WeighBySet(SETS.Main)
+    check("putting on a set with a spec changes nothing while the setting is off", picked == nil)
+    g.settings.gearSetSpec = true
+    g.planned = true
+    g.G.WeighBySet(SETS.Main)
+    check("nor while gear is planned for another character", picked == nil)
+    g.planned = nil
+    g.G.WeighBySet(SETS.Raid)
+    check("a set without a spec changes nothing", picked == nil)
+    g.G.WeighBySet(SETS.Main)
+    check("a set with a spec makes it the spec gear is weighed by", picked == "holy-priest")
+    g.settings.gearSpecs.Main = "arms-warrior"
+    picked = nil
+    g.G.WeighBySet(SETS.Main)
+    check("a spec of another class is never picked", picked == nil)
+end
+
+do
+    for _, zone in ipairs({ "party", "raid", "pvp" }) do
+        local g = Fixture()
+        g.equipped, g.instance, g.mounted = SETS.Main, zone, true
+        g.settings.gearMounted = "Mount"
+        g.settings.gearDungeon, g.settings.gearRaid, g.settings.gearBattleground = "Dungeon", "Dungeon", "Dungeon"
+        g.settings.gearSwapLimits = { gearMounted = { [zone] = true } }
+        g.G.AutoSwap()
+        check(zone .. " falls through to instance set", g.equipped == SETS.Dungeon)
+        g.G.Explain("gearMounted")
+        check(zone .. " explains exclusion", g.printed[1] == "This rule is excluded here.")
+        g.instance = "none"
+        g.G.AutoSwap()
+        check(zone .. " allows riding again outside", g.equipped == SETS.Mount)
+        g.mounted = false
+        g.G.AutoSwap()
+        check(zone .. " restores original equipment", g.equipped == SETS.Main)
+    end
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted, g.mounted, g.equipped = "Mount", true, SETS.Main
+    g.settings.gearSwapLimits = { gearMounted = { pvp = true } }
+    g.G.AutoSwap()
+    g.combat, g.instance = true, "pvp"
+    g.G.AutoSwap()
+    check("entering an exclusion waits for combat", g.equipped == SETS.Mount)
+    g.combat = false
+    g.G.AutoSwap()
+    g.G.EquipPending()
+    check("an excluded mount restores gear without a battleground set", g.equipped == SETS.Main)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearForms = { [BEAR_FORM] = "Bear" }
+    g.settings.gearSwapLimits = { [BEAR_FORM] = { combat = true } }
+    g.combat, g.form = true, 1
+    g.G.AutoSwap()
+    g.combat = false
+    g.G.AutoSwap()
+    g.G.EquipPending()
+    check("combat skip survives the end of combat", g.asked == 0)
+    g.form = 0
+    g.G.AutoSwap()
+    g.form = 1
+    g.G.AutoSwap()
+    check("a new activation can equip", g.equipped == SETS.Bear)
+    g.combat = true
+    g.G.AutoSwap()
+    g.combat = false
+    g.G.AutoSwap()
+    check("an existing form is not skipped by a later fight", g.asked == 1)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted, g.settings.gearRaid = "Mount", "Raid"
+    g.combat, g.mounted = true, true
+    g.G.AutoSwap()
+    g.G.Wear(SETS.Town)
+    g.mounted, g.instance = false, "raid"
+    g.G.AutoSwap()
+    g.combat = false
+    g.G.AutoSwap()
+    g.G.EquipPending()
+    check("manual request wins over a changed automatic target", g.equipped == SETS.Town and g.asked == 1)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearPrimary, g.settings.gearSecondary = "Main", "Raid"
+    g.env.C_SpecializationInfo = { GetActiveSpecGroup = function() return g.group end }
+    g.group = 1
+    g.G.AutoSwap()
+    check("first talent group", g.equipped == SETS.Main)
+    g.group = 2
+    g.G.AutoSwap()
+    check("second talent group", g.equipped == SETS.Raid)
+    g.settings.gearProfession, g.settings.gearGathering = "Town", "Bear"
+    g.G.ToggleGathering()
+    check("gathering mode", g.equipped == SETS.Bear)
+    g.G.Profession(true)
+    check("profession window", g.equipped == SETS.Town)
+    g.G.Profession(false)
+    check("closing profession resumes gathering", g.equipped == SETS.Bear)
+    g.G.ToggleGathering()
+    check("stopping gathering resumes talent gear", g.equipped == SETS.Raid)
+end
+
+do
+    local g = Fixture()
+    g.worn[13], g.worn[14] = 10, 11
+    g.setItems[SETS.Mount] = { [13] = 20, [14] = 30 }
+    g.env.C_EquipmentSet.GetIgnoredSlots = function() return { [14] = true } end
+    g.ns.Shared.Items.SlotName = function(slot) return "Slot " .. slot end
+    g.G.Preview(SETS.Mount)
+    check("preview skips ignored slots and identifies missing items", #g.printed == 2
+        and g.printed[2] == "Slot 13: 10 -> 20 (missing)")
+    check("preview never equips", g.asked == 0 and g.worn[13] == 10)
+end
+
+do
+    local g = Fixture()
+    local cards = {}
+    local page = { Window = function() end, Card = function(_, spec) cards[spec.id] = spec end }
+    g.ns.Shared.Settings = { Page = function() return page end, Group = function(label) return { group = label } end }
+    g.ns.Shared.ItemBar = { GrowChoice = function() return {} end }
+    g.ns.UI = { RefreshPage = function() end }
+    g.G.C = {}
+    g.env.GetNumShapeshiftForms = function() return 1 end
+    g.env.C_Spell = { GetSpellName = function() return "Bear Form" end }
+    g.env.CopyTable = function(src)
+        local copy = {}
+        for k, v in pairs(src) do copy[k] = type(v) == "table" and g.env.CopyTable(v) or v end
+        return copy
+    end
+    g.settings.gearSwapLimits = {}
+    local load = assert(loadfile("NaowhForever_Combat/GearSets/UI/SettingsPage.lua"))
+    setfenv(load, g.env)
+    load()
+    local rows = cards.swapLimits.rows
+    local values = rows[1].choice()
+    check("the editor includes riding and stances", values.gearMounted and values[BEAR_FORM])
+    check("defaults to riding with no exclusions", rows[1].get() == "gearMounted" and not rows[2].get())
+    rows[2].set(true)
+    rows[1].set(BEAR_FORM)
+    check("another rule keeps its own switches", not rows[2].get())
+    rows[5].set(true)
+    rows[1].set("gearMounted")
+    check("switching back keeps the selected exclusion", rows[2].get() and not rows[5].get())
+    rows[2].set(false)
+    check("last exclusion clears only its rule", not g.settings.gearSwapLimits.gearMounted
+        and g.settings.gearSwapLimits[BEAR_FORM].combat)
+end
+
+do
+    local g = Fixture()
+    g.settings.gearMounted, g.settings.gearRaid = "Mount", "Raid"
+    g.mounted = true
+    g.G.AutoSwap()
+    g.refuse = true
+    g.G.Wear(SETS.Town)
+    g.combat = true
+    RunTimers(g)
+    g.mounted, g.instance = false, "raid"
+    g.G.AutoSwap()
+    g.refuse, g.combat = false, false
+    g.G.AutoSwap()
+    g.G.EquipPending()
+    check("a manual swap refused while mounted wins over a new raid rule", g.equipped == SETS.Town)
 end
 
 print(("PASS gear swaps: %d checks"):format(checks))

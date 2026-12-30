@@ -9,7 +9,7 @@ local Items, Parts = Shared.Items, Shared.Parts
 local Tip = Parts.Tip
 local St = B.Style
 
-local OFF_HAND, RANGED = C.OFF_HAND, C.RANGED
+local MAIN_HAND, OFF_HAND, RANGED = C.MAIN_HAND, C.OFF_HAND, C.RANGED
 local SLOT, SLOT_GAP, MODEL_GAP, DOLL_W = St.SLOT, St.SLOT_GAP, St.MODEL_GAP, St.DOLL_W
 local LOOK_W, TURN_SPEED, ZOOM_STEP, ZOOM_MAX = St.LOOK_W, St.TURN_SPEED, St.ZOOM_STEP, St.ZOOM_MAX
 local CAMERA, GAINS_H, BORDER_RGB = St.CAMERA, St.GAINS_H, St.BORDER_RGB
@@ -25,6 +25,7 @@ local LEFT_SLOTS = { 1, 2, 3, 15, 5, 4, 19, 9 }
 local RIGHT_SLOTS = { 10, 6, 7, 8, 11, 12, 13, 14 }
 local BOTTOM_SLOTS = { 16, 17, 18 }
 local COLUMN_H = #RIGHT_SLOTS * (SLOT + SLOT_GAP) - SLOT_GAP
+local MODEL_W = DOLL_W - 2 * (SLOT + MODEL_GAP)
 local DOLL_H = TOP_H + COLUMN_H + MODEL_GAP + SLOT + GAINS_H
 local COSMETIC = { [4] = ns.L("Shirt"), [19] = ns.L("Tabard") }
 local HAND = { [16] = "MAINHANDSLOT", [17] = "SECONDARYHANDSLOT" }
@@ -35,6 +36,7 @@ local TEXT_NO_STATS = ns.L("No stats: wear what you like.")
 local TEXT_PICK_BIS = ns.L("Click to pick your BiS.")
 local TEXT_YOUR_PICKS = ns.L("Your %s picks")
 local TEXT_OFF_HAND_IDLE = ns.L("Unused while your main hand's BiS is a two-hander.")
+local TEXT_NO_DUAL_WIELD = ns.L("Unused until you can dual wield.")
 local TEXT_NOT_YOURS = ns.L("Not yours yet.")
 local TEXT_CHANGE = ns.L("Click to change them.")
 local TEXT_HINT = ns.L("Drag to turn") .. PLACE_DOT .. ns.L("Scroll to zoom") .. PLACE_DOT .. ns.L("Right-click to reset")
@@ -46,6 +48,7 @@ end
 
 local function Dress(model)
     local doll = model:GetParent()
+    if ns.StatWeights.Planned() then return model:ClearModel() end
     model:SetUnit("player")
     if doll.look ~= "bis" or not doll.list then return end
     model:Undress()
@@ -104,23 +107,34 @@ local function CosmeticEnter(button)
     GameTooltip:Show()
 end
 
-local function EmptyTip(label)
-    GameTooltip:SetText(label, TITLE_RGB.r, TITLE_RGB.g, TITLE_RGB.b)
+local function ShownTip(doll, slot, pick, label)
+    local worn = doll.look == "now" and Items.WornLink(slot)
+    GameTooltip_SuppressAutomaticCompareItem(GameTooltip)
+    if worn then
+        GameTooltip:SetHyperlink(worn)
+    elseif pick and doll.look == "bis" then
+        GameTooltip:SetItemByID(pick)
+    else
+        GameTooltip:SetText(label, TITLE_RGB.r, TITLE_RGB.g, TITLE_RGB.b)
+    end
+end
+
+local function EmptyTip()
     GameTooltip:AddLine(TEXT_PICK_BIS, T.accentSoft.r, T.accentSoft.g, T.accentSoft.b)
     GameTooltip:Show()
 end
 
 local function PicksTip(doll, slot, picks, label)
     local soft, muted = T.accentSoft, T.muted
-    GameTooltip_SuppressAutomaticCompareItem(GameTooltip)
-    GameTooltip:SetItemByID(picks[1])
     GameTooltip:AddLine(BLANK)
     GameTooltip:AddLine(TEXT_YOUR_PICKS:format(label), soft.r, soft.g, soft.b)
     for rank, id in ipairs(picks) do
         GameTooltip:AddLine(Parts.RankMark(rank) .. " " .. Items.QualityHex(id) .. Items.Name(id) .. "|r")
     end
     if slot == OFF_HAND and B.OffHandIdle(doll.list) then
-        GameTooltip:AddLine(TEXT_OFF_HAND_IDLE, IDLE_RGB.r, IDLE_RGB.g, IDLE_RGB.b, true)
+        local main = doll.list.slots[MAIN_HAND]
+        local text = main and Items.IsTwoHand(main) and TEXT_OFF_HAND_IDLE or TEXT_NO_DUAL_WIELD
+        GameTooltip:AddLine(text, IDLE_RGB.r, IDLE_RGB.g, IDLE_RGB.b, true)
     elseif not Items.Owned(picks[1]) then
         GameTooltip:AddLine(TEXT_NOT_YOURS, muted.r, muted.g, muted.b)
     end
@@ -135,7 +149,8 @@ local function SlotEnter(button)
     local picks = B.Picks(doll.list, slot, doll.picks)
     local label = Items.SlotName(slot)
     if not Tip(button, "ANCHOR_RIGHT") then return end
-    if not picks[1] then return EmptyTip(label) end
+    ShownTip(doll, slot, picks[1], label)
+    if not picks[1] then return EmptyTip() end
     if doll.look == "now" and slot ~= RANGED then TryOn(doll.model, slot, picks[1]) end
     PicksTip(doll, slot, picks, label)
 end
@@ -192,7 +207,7 @@ local function Outfit(list)
     local sum = 0
     for _, gear in ipairs(Items.GEAR_SLOTS) do
         local slot = gear[1]
-        sum = sum + (list.slots[slot] or 0) * slot + (GetInventoryItemID("player", slot) or 0) * (slot + WORN_KEY)
+        sum = sum + (list.slots[slot] or 0) * slot + (Items.WornID(slot) or 0) * (slot + WORN_KEY)
     end
     return sum
 end
@@ -211,7 +226,7 @@ local function PaintButton(button, list, look)
     local slot = button.slot
     local id = list.slots[slot]
     local shown = id
-    if look == "now" then shown = GetInventoryItemID("player", slot) end
+    if look == "now" then shown = Items.WornID(slot) end
     PaintIcon(button, slot, shown)
     local edge = shown and Items.QualityColor(shown) or BORDER_RGB
     button.edge:SetColor(edge.r, edge.g, edge.b, 1)
@@ -226,7 +241,7 @@ end
 local function Model(doll)
     local model = CreateFrame("DressUpModel", nil, doll)
     model:SetPoint("TOPLEFT", SLOT + MODEL_GAP, -TOP_H)
-    model:SetSize(DOLL_W - 2 * (SLOT + MODEL_GAP), COLUMN_H)
+    model:SetSize(MODEL_W, COLUMN_H)
     ns.Solid(doll, "BACKGROUND", T.panel, MODEL_ALPHA):SetAllPoints(model)
     model:EnableMouse(true)
     model:EnableMouseWheel(true)
@@ -263,11 +278,13 @@ function Doll:Paint(list)
     Parts.SetTabs(self.looks, LOOKS)
     for _, button in ipairs(self.buttons) do PaintButton(button, list, self.look) end
     local outfit = Outfit(list)
-    if outfit == self.outfit then return end
-    self.outfit = outfit
-    Dress(self.model)
+    local changed = outfit ~= self.outfit
+    if changed then
+        self.outfit = outfit
+        Dress(self.model)
+    end
     local gains = B.View.PaintScoreCard(self.gainsBlock, list, self.look)
-    if not gains.waiting then return end
+    if not (changed and gains.waiting) then return end
     local ids = wipe(self.ids)
     for _, gear in ipairs(Items.GEAR_SLOTS) do ids[#ids + 1] = list.slots[gear[1]] end
     Items.OnLoaded(ids, self.refreshFn)
@@ -294,6 +311,7 @@ function B.View.Paperdoll(parent, onHover, onClick)
     Parts.PaintTabs(doll.looks, doll.look)
     local hint = ns.Font(doll, St.TINY_SIZE, nil, T.muted)
     hint:SetPoint("BOTTOM", model, "BOTTOM", 0, HINT_Y)
+    hint:SetWidth(MODEL_W)
     hint:SetText(TEXT_HINT)
     Slots(doll)
     doll.gainsBlock = B.View.ScoreCard(doll, DOLL_W)

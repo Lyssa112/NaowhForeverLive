@@ -25,6 +25,7 @@ local env, ns, M = t.env, t.ns, t.M
 
 local ran, search, picker = {}, nil, nil
 M.Searches = { Run = function(s) ran[#ran + 1] = s end }
+M.Sniper = { Running = function() return false end }
 local sortedBy = "lowest"
 M.Columns = {
     New = function() return {} end,
@@ -63,9 +64,22 @@ end
 env.ITEM_QUALITY_COLORS = { [1] = { r = 1, g = 1, b = 1 } }
 env.C_AuctionHouse.GetItemKeySampleLink = function() end
 env.C_AuctionHouse.GetItemKeyRequiredLevel = function() return 0 end
+env.IsModifiedClick = function() return false end
 Load({ "NaowhForever_Market/Results.lua", "NaowhForever_Market/View/Browse.lua" }, env)
 local Browse = M.Browse
+M.Settings.Set("marketTools", true)
+M.History = { Series = function() return { 50, 55, 45 } end }
+ns.Tooltip = function() end
+Load({ "NaowhForever_Market/Decisions.lua" }, env)
+local makeButton, openFilters, compare = ns.Button
+ns.Button = function(parent, label, width, height, click)
+    if label == "Filters" then openFilters = click end
+    local button = makeButton(parent, label, width, height, click)
+    if label == "Compare" then compare = button end
+    return button
+end
 
+env.AuctionHouseFrame.SetSearchText = function() return true end
 local bought = {}
 local page = t.Frame("Frame")
 local column = t.Frame("Frame", page)
@@ -151,6 +165,13 @@ check("and it may ask again", t.more == 2)
 t.full = true
 
 local searches = #t.searches
+env.IsModifiedClick = function() return true end
+env.C_AuctionHouse.GetItemKeySampleLink = function(key) return "link:" .. key.itemID end
+env.HandleModifiedItemClick = function(link) t.linked = link end
+rows[3].scripts.OnClick(rows[3])
+check("a modified click links the row's item without searching it", t.linked == "link:" .. LINEN and #t.searches == searches)
+env.IsModifiedClick = function() return false end
+env.C_AuctionHouse.GetItemKeySampleLink = function() end
 rows[3].scripts.OnClick(rows[3])
 check("a row picked asks for its listings, as a commodity", #t.searches == searches + 1
     and t.searches[#t.searches].key.itemID == LINEN)
@@ -159,6 +180,7 @@ check("and its price chart shows beside its listings", chart.shown and chart.ite
 t.results.commodity[LINEN] = { { unitPrice = 40, quantity = 3, numOwnerItems = 0 },
     { unitPrice = 45, quantity = 10, numOwnerItems = 0 } }
 t.Fire("COMMODITY_SEARCH_RESULTS_UPDATED", LINEN)
+check("full window assesses the current commodity", compare.shown and compare.label:find("Great Deal", 1, true))
 local lines = t.Lines()
 check("its listings show under the list", #lines == 2 and lines[1].price.text == "40")
 local mark
@@ -259,12 +281,72 @@ t.browse = { { itemKey = Key(POLE), minPrice = 30, totalQuantity = 1 } }
 t.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 check("and the next search of yours lists again", #Rows() == 1)
 
+env.AuctionHouseFrame:SetSearchText("Silk Cloth")
+check("a shift-clicked item searches for its name", ran[#ran].text == "Silk Cloth" and search.text == "Silk Cloth")
 Browse.Detach()
+env.AuctionHouseFrame:SetSearchText("Wool Cloth")
+check("put away, a shift-click leaves it alone", ran[#ran].text ~= "Wool Cloth")
 check("put away, it stops listening", not t.Listening("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
     and not t.Listening("ITEM_KEY_ITEM_INFO_RECEIVED") and not t.Listening("COMMODITY_SEARCH_RESULTS_UPDATED"))
 searches = #t.searches
 Browse.Attach(page, column)
 check("and shown again, asks again for what was picked", #t.searches == searches + 1
     and t.searches[#t.searches].key.itemID == NEW)
+
+local filters, added = {}, {}
+local filterMenu = {}
+function filterMenu:CreateCheckbox(label, _, callback) filters[label] = callback end
+function filterMenu:CreateButton(label, callback) filters[label] = callback return self end
+function filterMenu:CreateRadio() end
+ns.ContextMenu = function(owner, build) build(owner, filterMenu) end
+openFilters()
+filters["Exact match"]()
+filters["Usable only"]()
+check("browser applies server filters together", ran[#ran].exact and ran[#ran].usable)
+ns.PromptText = function(_, _, _, accept) accept("0.004") end
+filters["Min gold"]()
+t.browse = { { itemKey = Key(LINEN), minPrice = 50, totalQuantity = 200 },
+    { itemKey = Key(POLE), minPrice = 30, totalQuantity = 1 } }
+t.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check("a gold minimum filters out cheaper units", #Rows() == 1 and Rows()[1].itemKey.itemID == LINEN)
+ns.Professions = { Shopping = { AddItem = function(id, amount) added[id] = amount end } }
+ns.PromptText = function(_, _, _, accept) accept("8") end
+local target = Rows()[1]
+target.scripts.OnClick(target, "RightButton")
+check("right click adds the requested commodity count", added[LINEN] == 8)
+filters["Clear filters"]()
+t.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check("clearing removes server and local filters", #Rows() == 2 and not ran[#ran].exact and not ran[#ran].usable)
+
+Browse.Detach()
+M.Searches.Current = function() return { text = "cloth" } end
+local mode
+env.AuctionHouseFrameDisplayMode = { CommoditiesBuy = 4 }
+env.AuctionHouseFrame.CommoditiesBuyFrame = { GetItemID = function() return SILK end }
+env.AuctionHouseFrame.GetDisplayMode = function() return mode end
+Browse.Attach(page)
+check("compact search shows the last search run without starting listing searches", search.text == "cloth"
+    and not t.Listening("COMMODITY_SEARCH_RESULTS_UPDATED") and #Rows() == 2)
+local result = Rows()[1]
+result.scripts.OnClick(result, "LeftButton")
+check("a compact result is searched for by name, to open in Blizzard's list", ran[#ran].text == result.name.text
+    and result.itemKey == t.browse[2].itemKey)
+check("with its name in the box and the old results gone", search.text == result.name.text and #Rows() == 0)
+t.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+ns.Print = function() end
+mode = 1
+Browse.AddSelected()
+check("a stale commodity is ignored outside the commodity screen", not added[SILK])
+mode = 4
+Browse.AddSelected()
+check("Add to Cart uses the current Blizzard selection", added[SILK] == 8)
+Browse.OpenFilters()
+ns.PromptText = function(_, _, _, accept) accept("0.004") end
+filters["Min gold"]()
+t.Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+check("compact results use the same filters", #Rows() == 1 and Rows()[1].itemKey.itemID == LINEN)
+Browse.Detach()
+Browse.Attach(page, column)
+check("switching to full window restores listing searches", t.Listening("COMMODITY_SEARCH_RESULTS_UPDATED"))
 
 print(("market browse: %d checks passed"):format(checks))

@@ -30,6 +30,7 @@ local METHODS = {
     GetWidth = function(f) return rawget(f, "w") or 300 end,
     GetHeight = function(f) return rawget(f, "h") or 24 end,
     SetText = function(f, text) f.text = text end,
+    SetTextColor = function(f, r) f.textR = r end,
     GetText = function(f) return rawget(f, "text") or "" end,
     GetStringWidth = function() return 40 end,
     GetStringHeight = function() return 12 end,
@@ -52,6 +53,7 @@ local METHODS = {
     SetFont = function(f, path, size, flags) f.font, f.size, f.flags = path, size, flags end,
     EnableMouse = function(f, on) f.mouse = on end,
     CreateTexture = function(f) return Frame(f) end,
+    CreateMaskTexture = function(f) return Frame(f) end,
     TryOn = function() tried = tried + 1 end,
     CreateFontString = function(f) return Frame(f) end,
     -- Animations: groups and their steps, which play nothing here.
@@ -103,7 +105,8 @@ local function Fixture()
         t[id] = "|Hitem:" .. id .. "::|h[Item]|h"
         return t[id]
     end })
-    local ns = {
+    local ns = { LoadOnFirstUse = function() end,
+        FitPixels = function(_, fit) fit(1) end,
         THEME = setmetatable({}, { __index = function() return WHITE end }),
         QoLSettings = S,
         UI = { SlimScroll = function(parent) return Frame(parent) end, CloseOnEscape = NOTHING,
@@ -209,7 +212,12 @@ local function Fixture()
             local enchant = state.enchants and state.enchants[slot]
             return enchant and "|Hitem:" .. id .. ":" .. enchant .. ":|h[Item]|h" or links[id]
         end,
-        IsPlayerSpell = function(spell) return spell == state.known end,
+        C_SpellBook = { IsSpellKnown = function(spell) return spell == state.known end },
+        -- With state.enchantLine, an item link's tooltip carries that permanent enchant line.
+        C_TooltipInfo = { GetHyperlink = function()
+            return { lines = { { type = 1, leftText = "Item" }, state.enchantLine
+                and { type = 15, leftText = state.enchantLine } or nil } }
+        end },
         C_Spell = { GetSpellName = function(spell) return "Enchant " .. spell end,
             GetSpellTexture = function() return 136244 end },
         InCombatLockdown = function() return false end,
@@ -246,6 +254,7 @@ local function Fixture()
             t[key] = function(...) original(...); fn(...) end
         end,
         C_Timer = { After = function(_, fn) state.timers[#state.timers + 1] = fn end },
+        CanDualWield = function() return state.dualWield == true end,
         -- Bag Marks' bag reads (its own test is test-bag-marks's; off here).
         C_Container = { GetContainerItemID = function() end, GetContainerItemLink = function() end },
         C_Item = {
@@ -256,7 +265,10 @@ local function Fixture()
                 local kind = ITEM_CLASS[loc] or ARMOR
                 return id, "", "", loc, 134400, kind[1], kind[2]
             end,
-            GetItemInfo = function(id) return names[id], links[id], 3, 25, state.itemLevel or 60 end,
+            GetItemInfo = function(id)
+                if state.unloaded then return nil end
+                return names[id], links[id], 3, 25, state.itemLevel or 60
+            end,
             GetDetailedItemLevelInfo = function() return 20 end,
             -- Every item gives 5 Agility and 5 Intellect, and a point of fire resistance; what
             -- you wear gives 2 and 2.
@@ -281,7 +293,7 @@ local function Fixture()
         ITEM_QUALITY_COLORS = { [3] = { hex = "|cff0070dd" } },
         TooltipDataProcessor = { AddTooltipPostCall = NOTHING },
         CreateAtlasMarkup = function() return "" end,
-        Enum = { TooltipDataType = { Item = 0 }, UIMapType = { Zone = 3 } },
+        Enum = { TooltipDataType = { Item = 0 }, TooltipDataLineType = { ItemEnchantmentPermanent = 15 }, UIMapType = { Zone = 3 }, UITextureSliceMode = { Stretched = 1 } },
         GameTooltip = Frame(),
         WorldMapFrame = Frame(),
         GameTooltip_Hide = NOTHING,
@@ -300,6 +312,7 @@ local function Fixture()
     files[#files + 1] = "NaowhForever_BiS/NaowhScore/NaowhScore.lua"
     for _, path in ipairs(TocFiles("^NaowhForever_BiS/StatWeights/.*%.lua$")) do files[#files + 1] = path end
     for _, path in ipairs(TocFiles("^NaowhForever_BiS/BiS/.*%.lua$")) do files[#files + 1] = path end
+    files[#files + 1] = "NaowhForever_BiSData/BiS.lua"
     Load(files, env)
     ns.ContextMenu = NOTHING
     ns.Shared.ItemFacts = {}
@@ -327,12 +340,13 @@ local Measure = dofile("Tools/regression/measure.lua")(check)
 -------------------------------------------------------------------------------
 local ns, state, S = Fixture()
 local B = ns.BiS
-check("BiS.xml loads its files", #TocFiles("^NaowhForever_BiS/BiS/.*%.lua$") == 44)
+check("BiS.xml loads its files", #TocFiles("^NaowhForever_BiS/BiS/.*%.lua$") == 49)
+check("the Upgrade Planner is registered", type(ns.OpenUpgradePlanner) == "function")
 
 -- A font the game has not loaded yet measures 0 wide, as on a first open after login.
 METHODS.GetStringWidth = function() return 0 end
 ns.OpenBisWindow()
-METHODS.GetStringWidth = function() return 40 end
+METHODS.GetStringWidth = function(f) return f.text == "Waypoint" and 100 or 40 end
 local view = Views(state, B)[1]
 check("the window draws", view ~= nil)
 check("a row per slot", view.pools.slotRow.used == 17)
@@ -359,10 +373,23 @@ for _, gear in ipairs(ns.Shared.Items.GEAR_SLOTS) do
     end
 end
 check("a pick for each slot", filled > 10)
+local oneHander
+for _, id in ipairs(B.Rankings.Candidates(16, B.Lists.CurrentSpec())) do
+    local slots = ns.Shared.Items.SlotsFor(id)
+    if slots and slots[2] == 17 then oneHander = id break end
+end
+check("a one-hander in a list's off hand is unused without dual wield",
+    oneHander and B.OffHandIdle({ slots = { [17] = oneHander } }))
+state.dualWield = true
+check("and counts once you can", not B.OffHandIdle({ slots = { [17] = oneHander } }))
+state.dualWield = nil
 check("and the window redraws with them: one row a slot, no backups open", view.pools.slotRow.used == 17
     and view.pools.pick.used == 0)
 check("with somewhere to run next", view.pools.place.used > 0 and view.pools.place.used <= 3)
 local place = view.pools.place[1]
+for i = 1, view.pools.place.used do
+    check("the gains stand in one column, clear of the widest link", view.pools.place[i].linkSlot.w == 112)
+end
 check("a place says which slots it is for, and who drops them", place.detail.text ~= "" and place.detail.text ~= nil)
 check("the summary's bar marks what is still to get", summary.segments[1].state == "get")
 check("the model tries your BiS on", tried > 0)
@@ -454,10 +481,22 @@ check("and the card follows: what you wear now, big", Number(gains.value.text) =
     and gains.which.text == "now" and gains.other.text == "with your BiS")
 check("and its slots show what you wear: the head you wear, an empty neck",
     head.icon.tex == 134400 and neck.icon.tex == 136516 and head.worn.shown == true)
+local dollTip, tipShows = getfenv(ns.OpenBisWindow).GameTooltip, nil
+dollTip.SetHyperlink = function(_, link) tipShows = link end
+dollTip.SetItemByID = function(_, id) tipShows = id end
+dollTip.SetText = function(_, text) tipShows = text end
 neck.scripts.OnEnter(neck)
 check("hovering a slot in Now tries its BiS on", tried == before + 1)
+check("and an empty slot's tooltip names the slot, not its BiS", tipShows == "Neck")
 neck.scripts.OnLeave(neck)
+head.scripts.OnEnter(head)
+check("a slot's tooltip in Now is what you wear", tipShows == getfenv(ns.OpenBisWindow).GetInventoryItemLink("player", 1))
+head.scripts.OnLeave(head)
 doll:SetLook("bis")
+neck.scripts.OnEnter(neck)
+check("and in Your BiS, your BiS", tipShows == doll.list.slots[2])
+neck.scripts.OnLeave(neck)
+dollTip.SetHyperlink, dollTip.SetItemByID, dollTip.SetText = nil, nil, nil
 check("Your BiS tries it all on again", tried > before)
 check("and its slots show your BiS again", neck.icon.tex == 134400)
 
@@ -528,7 +567,9 @@ local function Item(text, fn)
     menu[#menu + 1] = item
     return item
 end
-local root = { CreateTitle = NOTHING, CreateDivider = NOTHING, CreateButton = function(_, text, fn) return Item(text, fn) end }
+local root = { CreateTitle = NOTHING, CreateDivider = NOTHING, CreateButton = function(_, text, fn, data)
+    return Item(text, function() fn(data) end)
+end }
 ns.ContextMenu = function(_, build) env.wipe(menu); build(nil, root) end
 env.C_ChatInfo = { InChatMessagingLockdown = function() return false end,
     SendChatMessage = function(text, channel, _, to) sent = { text, channel, to } end }
@@ -571,6 +612,47 @@ check("with that enchant on, nothing to do", not E.ToDo(9) and view.pools.slotRo
 view:SetFilter("all")
 state.enchants = { [9] = 999999 }
 check("an enchant we do not know of is left alone", not E.ToDo(9) and E.Advise(9).onIt == nil)
+check("an enchant's effect in short: the five stats as one", E.Text(1891) == "+4 Stats" and E.Text(41) == "+2 Stamina"
+    and E.Text(999999) == nil)
+check("a spell power enchant reads as spell power, a healing one as its healing",
+    E.Text(7662) == "+65 Spell Power" and E.Text(2505) == "+55 Healing" and E.Text(8212) == "+100 Healing")
+check("one without a fixed effect, a proc or a special, gives its name", E.Text(1900) == "Enchant 20034"
+    and E.Text(911) == "Enchant 13890")
+local enchantText = B.View.EnchantText(wand)
+local HAVE, RED = ns.Shared.Style.HAVE_RGB.r, ns.Shared.Style.RED_RGB.r
+local function PaintText(enchanted, bare)
+    B.View.PaintEnchantText(enchantText, env.GetInventoryItemLink("player", 9), enchanted, bare)
+    return enchantText.text, enchantText.textR
+end
+local shown, r = PaintText(true, true)
+check("beside the bracers, one we do not know of just says it is enchanted, in green", shown == "Enchanted" and r == HAVE)
+state.enchants = { [9] = 1891 }
+shown, r = PaintText(true, true)
+check("one we know, its effect", shown == "+4 Stats" and r == HAVE)
+state.enchants, state.enchantLine = { [9] = 8482 }, "Enchanted: Spell Power +6 and Armor +40"
+shown, r = PaintText(true, true)
+check("an armor kit reads as the game words it, stats first, without Enchanted and in short",
+    shown == "+6 SP, +40 Armor" and r == HAVE)
+check("stat names in short beside a slot", E.Short("+6 Intellect, +5 Spirit") == "+6 Int, +5 Spi"
+    and E.Short("+20 Shadow Damage") == "+20 Shadow Dmg" and E.Short("+4 Stats") == "+4 Stats"
+    and E.Short("+4 Mana every 5 sec") == "+4 MP5")
+state.enchants, state.enchantLine = { [9] = 37 }, "Weapon Chain - Immune Disarm"
+check("a weapon chain gives what it does", PaintText(true, true) == "Immune Disarm")
+state.enchants, state.enchantLine = { [9] = 2588 }, "Enchanted: Healing and Spell Damage +8"
+check("one that gives its number last reads number first, in short", PaintText(true, true) == "+8 SP")
+state.enchants, state.enchantLine = { [9] = 2589 }, "Enchanted: Stamina +10"
+check("any stat that way", PaintText(true, true) == "+10 Stam")
+state.enchants, state.enchantLine = { [9] = 85 }, "+3 Armor"
+check("a plain one as it is", PaintText(true, true) == "+3 Armor")
+state.enchantLine = nil
+check("and once read, kept", PaintText(true, true) == "+3 Armor")
+check("not asked for, nothing, missing or not", PaintText(false, true) == "")
+state.enchants = nil
+shown, r = PaintText(true, true)
+check("bare bracers: No enchant in red", shown == "No enchant" and r == RED)
+check("unless missing enchants are not asked for", PaintText(true, false) == "")
+B.View.PaintEnchantText(enchantText, nil, true, true)
+check("an empty slot: nothing", enchantText.text == "")
 -- A level 8 bracer, then a level 22 one: other items, other links, read again.
 state.enchants, state.itemLevel = { [9] = "0" }, 8
 advice = E.Advise(9)
@@ -596,6 +678,86 @@ check("a necklace takes a neck enchant, a cloak a cloak one",
 local weapon = E.Advise(16).now and ns.BiSEnchants[E.Advise(16).now]
 check("a mage's sword takes a weapon enchant", weapon and weapon.class == 2)
 Measure("the list redrawn, with enchants", 2, function() view:Redraw() end)
+
+-------------------------------------------------------------------------------
+--  Planned Enchants: each pick's enchant, the best for it unless picked, in the Gear Score's stats
+-------------------------------------------------------------------------------
+do
+local SPELL_POWER = "ITEM_MOD_SPELL_POWER_SHORT"
+local function Planned9(key) return (B.Gains.Read(list, { stats = {} }).stats[key or SPELL_POWER] or 0) end
+state.worn[9], state.enchants = list.slots[9], nil
+view:Redraw()
+check("Planned Enchants off: no enchant beside a pick, none in the stats",
+    not view.rows[9].planned:IsShown() and Planned9() == 0)
+S.Set("bisPlannedEnchants", true)
+view:Redraw()
+local planned, picked = E.Planned(list, 9)
+check("on: the bracers' planned enchant is the best for them", planned and not picked
+    and planned == E.Advise(9).now)
+check("shown beside the pick, in green", view.rows[9].planned:IsShown()
+    and view.rows[9].planned.text.text == E.Short(E.Text(ns.BiSEnchants[planned].enchant)))
+local gain = Planned9()
+E.Plan(9, false)
+local without, intWithout = Planned9(), Planned9("ITEM_MOD_INTELLECT_SHORT")
+E.Plan(9, nil)
+check("its spell damage counts in the Gear Score's stats", gain - without == ns.BiSEnchants[planned].stats.spell)
+state.enchants = { [9] = ns.BiSEnchants[planned].enchant }
+check("with it already on, it adds nothing", Planned9() == without)
+state.enchants = nil
+local choices = E.Choices(list.slots[9], {})
+local other
+for _, spell in ipairs(choices) do
+    check("every choice fits the bracers", ns.BiSEnchants[spell].inv == 512 or ns.BiSEnchants[spell].inv == 0)
+    if not other and spell ~= planned and (ns.BiSEnchants[spell].stats or {}).int then other = spell end
+end
+E.Plan(9, other)
+planned, picked = E.Planned(list, 9)
+check("a picked enchant is kept on the list", planned == other and picked and list.enchants[9] == other)
+check("and counts instead of the best", Planned9() == without
+    and Planned9("ITEM_MOD_INTELLECT_SHORT") - intWithout == ns.BiSEnchants[other].stats.int)
+E.Plan(9, false)
+planned, picked = E.Planned(list, 9)
+check("No enchant: nothing planned, nothing counted", planned == nil and picked and Planned9() == without)
+view:Redraw()
+check("and the pick says No enchant", view.rows[9].planned.text.text == "No enchant")
+local radios = {}
+root.CreateRadio = function(_, text, isOn, set) radios[#radios + 1] = { text = text, on = isOn, set = set } end
+E.Plan(9, other)
+view:Redraw()
+local button = view.rows[9].planned
+button.scripts.OnClick(button)
+check("its menu: the best first, every enchant that fits, then No enchant", radios[1]
+    and radios[1].text == "Best: " .. E.Text(ns.BiSEnchants[E.Advise(9).now].enchant) and not radios[1].on()
+    and #radios == #choices + 2 and radios[#radios].text == "No enchant")
+radios[1].set()
+check("picking Best forgets the pick", list.enchants == nil)
+E.PlanBest()
+check("Best in Every Slot forgets every pick", list.enchants == nil and E.Planned(list, 9) == E.Advise(9).now)
+E.Plan(9, 7745)
+check("an enchant that does not fit the pick falls back to the best", E.Planned(list, 9) == E.Advise(9).now)
+E.PlanBest()
+local HEALING = "ITEM_MOD_SPELL_HEALING_DONE_SHORT"
+local healer
+for _, spell in ipairs(choices) do
+    local stats = ns.BiSEnchants[spell].stats or {}
+    if stats.heal and stats.spell and stats.heal > stats.spell then healer = spell end
+end
+E.Plan(9, false)
+local healWithout = Planned9(HEALING)
+E.Plan(9, healer)
+check("an enchant with healing and spell damage: spell damage counts once, for both",
+    healer == 1248459 and Planned9() - without == 3 and Planned9(HEALING) - healWithout == 5)
+E.PlanBest()
+state.enchants = { [9] = ns.BiSEnchants[E.Advise(9).now].enchant }
+state.unloaded = true
+E.PlanBest()
+local read = B.Gains.Read(list, { stats = {} })
+check("the pick's data not in yet: the card waits and the enchant worn stays",
+    read.waiting and read.stats[SPELL_POWER] == nil)
+state.unloaded, state.enchants = nil, nil
+E.PlanBest()
+S.Set("bisPlannedEnchants", false)
+end
 
 -------------------------------------------------------------------------------
 --  A slot's picker, and its backups opened under its row
@@ -835,6 +997,131 @@ studio.paint(preview, "dropped")
 check("On-Screen Alert off: faded, with a note", preview.toast.alpha == 0.35 and preview.note:IsShown())
 S.Set("bisToast", true)
 
+-- Second List: Drop Alert names the list, or both, and Play Test shows it too.
+do
+    local L = B.Lists
+    check("every spec has an icon", (function()
+        for _, spec in ipairs(ns.BiSData.specs) do
+            if not ns.BiSSpecIcons[spec.key] then return false end
+        end
+        return true
+    end)())
+    S.Set("bisToastEvent", true)
+    S.Set("bisToastSlot", true)
+    S.Set("bisToastBorder", "rank")
+    Roll(bisHead)
+    local plain = painted:GetHeight()
+    check("no Second List: no list named, the alert as it was", #painted.tags == 0 and plain == 54
+        and not state.printed[#state.printed]:find(L.List().name, 1, true))
+    local inUse, off = L.CurrentSpec(), B.Rankings.ClassSpecs()[2]
+    local belt = B.Rankings.Candidates(6, off)[1]
+    ns.SetBisSpec(off.key)
+    ns.AddBisPick(1, bisHead)
+    ns.AddBisPick(6, belt)
+    ns.SetBisSpec(inUse.key)
+    local mine = ns.IsBisItem(belt)
+    if mine then ns.RemoveBisItem(belt) end
+    ns.SelectBisSecond(L.List().id .. ":" .. off.key)
+    local short = L.SpecShort(off)
+    Roll(belt)
+    check("a drop for the second list only: it says which", painted and #state.printed == said + 1
+        and state.printed[#state.printed]:find(short, 1, true) and painted.tags[1].text.text:find(short, 1, true)
+        and not painted.tags[2] and painted.detail.text:find("Waist", 1, true))
+    check("taller, for the line that names it", painted:GetHeight() > plain)
+    Roll(bisHead)
+    check("a drop for both: one alert, both named", #state.printed == said + 1
+        and painted.tags[1].text.text:find(L.List().name, 1, true) and painted.tags[2]:IsShown()
+        and painted.tags[2].text.text:find(short, 1, true)
+        and state.printed[#state.printed]:find(L.List().name, 1, true)
+        and state.printed[#state.printed]:find(short, 1, true))
+    S.Set("bisAlertFor", "bis")
+    ns.SetBisSpec(off.key)
+    ns.AddBisPick(6, B.Rankings.Candidates(6, off)[2])
+    ns.PromoteBisItem(B.Rankings.Candidates(6, off)[2])
+    ns.SetBisSpec(inUse.key)
+    Roll(belt)
+    check("Alert For counts on the second list too", not painted and #state.printed == said)
+    S.Set("bisAlertFor", "all")
+    local badge = Frame()
+    B.RollBadge.Show(badge, 1, nil)
+    local drawn = state.frames[#state.frames]
+    check("the roll badge as it was for yours", drawn.text.text == "Your BiS")
+    B.RollBadge.Show(badge, nil, 1)
+    check("and names the second list", drawn.text.text:find("Your BiS", 1, true)
+        and drawn.text.text:find(short, 1, true) and drawn:IsShown())
+    B.RollBadge.Show(badge, nil, nil)
+    check("then hides", not drawn:IsShown())
+    local timers = #state.timers
+    B.Alerts.Test()
+    check("Play Test: one more, for the second list", #state.timers == timers + 3)
+    said = #state.printed
+    state.timers[#state.timers]()
+    check("which it names", #state.printed == said + 1 and state.printed[#state.printed]:find(short, 1, true))
+    Measure("looking an item up on your Second List", 1, function() ns.OnBisLists(belt) end)
+    S.Set("bisAlertBadge", false)
+    local shows, show = 0, B.RollBadge.Show
+    B.RollBadge.Show = function(_, a, b) if a or b then shows = shows + 1 end end
+    B.Alerts.Test()
+    B.RollBadge.Show = show
+    S.Set("bisAlertBadge", true)
+    check("Roll Frame Badge off: Play Test shows none", shows == 0)
+    -- Compare: the two lists side by side, and back.
+    ns.SetBisSpec(off.key)
+    ns.PromoteBisItem(belt)
+    ns.SetBisSpec(inUse.key)
+    ns.OpenBisWindow()
+    local compareHead, spec = view.compareHead, inUse.key
+    check("not comparing: the list as it was", view.summary.shown and not compareHead.shown
+        and view.pools.compare.used == 0 and view.pools.slotRow.used == 17)
+    B.Second.CompareWith(L.List().id .. ":" .. off.key)
+    check("Compare: a row a slot, the headings in the summary's place", view.pools.compare.used == 17
+        and view.pools.slotRow.used == 0 and view.pools.place.used == 0 and compareHead.shown and not view.summary.shown)
+    local left, right = compareHead.heads[1], compareHead.heads[2]
+    check("a heading each, with its spec and how many are yours", left.spec.text == L.SpecShort(inUse)
+        and right.spec.text == short and right.count.text:find("/", 1, true) ~= nil)
+    local waist, helm = view.rows[6], view.rows[1]
+    check("each list's BiS in its column", waist.cells[2].shown and waist.cells[2].itemID == B.Lists.PicksOn(L.List().id,
+        off.key)[6] and waist.cells[1].itemID == L.List().slots[6])
+    check("the same BiS on both: one wide cell that says so", helm.cells[1].itemID == bisHead and not helm.cells[2].shown
+        and helm.cells[1].both.text:find("On both lists", 1, true) and helm.cells[1].w > waist.cells[1].w * 2)
+    check("what is on you reads Worn", (function()
+        state.worn[1] = bisHead
+        view:Redraw()
+        return view.rows[1].cells[1].meta.text == "Worn"
+    end)())
+    state.worn[1] = nil
+    view:SetCompareFilter("both")
+    check("On both keeps only those", view.pools.compare.used == B.Compare.counts.both and view.rows[1] ~= nil)
+    view:SetCompareFilter("all")
+    left.scripts.OnClick(left)
+    check("the heading of the list you use does nothing", L.CurrentSpec().key == spec)
+    right.scripts.OnClick(right)
+    check("the other's uses it, each still in its column", L.CurrentSpec().key == off.key
+        and left.spec.text == L.SpecShort(inUse) and right.spec.text == short and right.column.used)
+    local cell = view.rows[2].cells[1]
+    cell.scripts.OnClick(cell, "LeftButton")
+    check("a click on a pick of the other list uses that list, to change it", L.CurrentSpec().key == spec)
+    local wowhead
+    ns.ShowCopyCard = function(kind, _, id) wowhead = kind .. id end
+    view.rows[6].cells[2].scripts.OnClick(view.rows[6].cells[2], "RightButton")
+    check("a right-click only copies its link", wowhead and L.CurrentSpec().key == spec)
+    Measure("the Compare view redrawn", 2, function() view:Redraw() end)
+    B.Second.StopComparing()
+    check("Stop Comparing: the list again, the Second List kept", view.pools.slotRow.used == 17
+        and view.pools.compare.used == 0 and view.summary.shown and not compareHead.shown and B.Second.List() ~= nil)
+    ns.SelectBisSecond("none")
+    ns.SetBisSpec(off.key)
+    for _, id in ipairs({ bisHead, belt, B.Rankings.Candidates(6, off)[2] }) do ns.RemoveBisItem(id) end
+    ns.SetBisSpec(inUse.key)
+    if mine then ns.AddBisPick(6, belt) end
+    Roll(bisHead)
+    check("None: back to the plain alert", painted:GetHeight() == plain
+        and not (painted.tags[1] and painted.tags[1]:IsShown()))
+    S.Set("bisToastEvent", false)
+    S.Set("bisToastSlot", false)
+    S.Set("bisToastBorder", "none")
+end
+
 -- The page: its cards, and the rows hang on the module and on On-Screen Alert.
 local page = ns.Shared.Settings.pages["BiS List/Settings"]
 local cards, rows = {}, {}
@@ -851,9 +1138,11 @@ check("one page: the window's card, then its cards in order", page.items[1].wind
     == "marks,dropAlert,lists,statWeights,keys")
 check("no Window card: the windows are always solid", page.cards.window == nil and rows["Window Opacity"] == nil)
 check("the tooltip and bag marks card is named for them", page.cards.marks.name == "Marks on Items")
-check("Marks on Items holds Show on Tooltips and Bag Marks only: Bag Marks draws the level",
-    #page.cards.marks.rows == 2 and page.cards.marks.rows[1].key == "bisTooltip"
-    and page.cards.marks.rows[2].key == "bisBagMarks" and rows["Item Level in Bags"] == nil)
+check("Marks on Items holds Show on Tooltips, Bag Marks, Gear Set Marks and Other Specs on Tooltips: Bag Marks draws the level",
+    #page.cards.marks.rows == 4 and page.cards.marks.rows[1].key == "bisTooltip"
+    and page.cards.marks.rows[2].key == "bisBagMarks" and page.cards.marks.rows[3].key == "bisSetMarks"
+    and page.cards.marks.rows[4].key == "bisTooltipSpecs"
+    and rows["Item Level in Bags"] == nil)
 check("Drop Alert: its switch and its preview", page.cards.dropAlert.switch == "bisLootAlert"
     and page.cards.dropAlert.studio == studio)
 check("no list management on it: that is the window's", rows["Manage Lists"] == nil and rows["Your List"]
@@ -950,17 +1239,42 @@ do
     for i = 1, #window.pages.buttons do
         if window.pages.buttons[i]:IsShown() then keys[#keys + 1] = window.pages.buttons[i].key end
     end
-    check("the tabs are Your List and Quests, with Generate BiS List beside them",
-        table.concat(keys, ",") == "list,quests" and window.generate.label == "Generate BiS List")
+    check("the tabs are Your List, Quests, Pre-raid and Raid, with Generate BiS List beside them",
+        table.concat(keys, ",") == "list,quests,preRaid,raid" and window.generate.label == "Generate BiS List")
     window.pages.onPick("quests")
     window.generate.onClick()
+    check("opening Generate leaves the list and page alone", B.Lists.List() == mine and window.pages.shown == "quests")
+    check("Generate offers three list sources", #menu == 3 and menu[1].text == "Auto BiS"
+        and menu[2].text == "Pre-raid BiS" and menu[3].text == "Raid BiS")
+    menu[1].fn()
     local auto = B.Lists.List()
     check("Generate BiS List fills the Auto list for your spec and uses it", B.Lists.IsAutoList(auto, spec)
         and next(auto.slots) ~= nil and window.list.text.text == auto.name)
     check("and shows it on Your List, with its summary", view.page == "list" and window.pages.shown == "list"
         and view.summary:IsShown())
     auto.kept = { [1] = true }
+    for i, field in ipairs({ "preRaid", "raid" }) do
+        local slots, extra = B.Rankings[field == "raid" and "Raid" or "PreRaid"](spec.key)
+        window.generate.onClick()
+        menu[i + 1].fn()
+        local made = B.Lists.List()
+        check(field .. " generates the selected spec's list", made.ready == field and made.spec == spec.key
+            and view.page == "list" and auto.kept[1])
+        for slot, id in pairs(slots) do
+            check(field .. " matches the tab for slot " .. slot, made.slots[slot] == id
+                and table.concat(made.extra[slot] or {}, ",") == table.concat(extra[slot] or {}, ","))
+        end
+        local published, saved = spec[field], made.slots
+        spec[field] = {}
+        window.generate.onClick()
+        menu[i + 1].fn()
+        check(field .. " with no eligible picks preserves the saved list", view.page == field
+            and made.slots == saved and next(saved) ~= nil and NoteIn(view, "No "))
+        spec[field] = published
+        ns.DeleteBisList()
+    end
     window.generate.onClick()
+    menu[1].fn()
     check("again, it is the same list, every slot back to the Auto picks", B.Lists.List() == auto and auto.kept == nil)
     ns.DeleteBisList()
     ns.SelectBisList(mine.id)
@@ -975,7 +1289,7 @@ do
         return table.concat(keys, ",")
     end
     S.Set("bisRoute", true)
-    check("Route Page on, a Route tab follows Quests", Tabs() == "list,quests,route")
+    check("Route Page on, a Route tab follows Quests", Tabs() == "list,quests,route,preRaid,raid")
     window.pages.onPick("route")
     local route = view.route
     check("its page starts at the next stop, one row a step, without the list's summary", view.page == "route"
@@ -987,9 +1301,46 @@ do
     check("and Go here later moves it down", view.page == "route" and B.Lists.List().route[2] == moved
         and view.route[2].name == moved)
     S.Set("bisRoute", false)
-    check("turned off, the tab goes and Your List shows", Tabs() == "list,quests" and view.page == "list"
+    check("turned off, the tab goes and Your List shows", Tabs() == "list,quests,preRaid,raid" and view.page == "list"
         and window.pages.shown == "list")
     B.Lists.List().route = nil
+end
+do
+    local mine, spec = B.Lists.List(), B.Lists.CurrentSpec()
+    for _, ready in ipairs({ { key = "preRaid", title = "Pre-raid BiS for ", read = "PreRaid", name = "Pre-raid BiS " },
+        { key = "raid", title = "Raid BiS for ", read = "Raid", name = "Raid BiS " } }) do
+        local slots, extra = B.Rankings[ready.read](spec.key)
+        window.pages.onPick(ready.key)
+        local title = SectionIn(view, ready.title .. spec.name)
+        local top = view.pools.pick[1]
+        check(ready.key .. ": the spec's picks slot by slot, best first, without the list's summary",
+            view.page == ready.key and title and SectionIn(view, "Head") and top.slot == 1 and top.itemID == slots[1]
+            and top.mode == "add" and view.pools.pick.used > 16 and not view.summary:IsShown())
+        title.onLink(title.linkArg)
+        local made = B.Lists.List()
+        check(ready.key .. ": Use This List makes a list of them for the spec and shows it", made ~= mine
+            and made.ready == ready.key and made.spec == spec.key and made.name:find(ready.name, 1, true) == 1
+            and made.slots[1] == slots[1] and #(made.extra[1] or {}) == #(extra[1] or {}) and view.page == "list")
+        made.slots[1] = nil
+        window.pages.onPick(ready.key)
+        title = SectionIn(view, ready.title .. spec.name)
+        title.onLink(title.linkArg)
+        check(ready.key .. ": used again, it is the same list, refreshed", B.Lists.List() == made and made.slots[1] == slots[1])
+        ns.DeleteBisList()
+        ns.SelectBisList(mine.id)
+    end
+    local data = B.Lists.CurrentSpec()
+    local raid = data.raid
+    data.raid = nil
+    window.generate.onClick()
+    menu[3].fn()
+    check("Generate previews an unpublished raid list without replacing yours", view.page == "raid" and B.Lists.List() == mine)
+    local slots = B.Rankings.Raid(data.key)
+    check("a spec with no raid list out ranks its own by its stat weights, and says so",
+        NoteIn(view, "No raid list is out for this spec yet") and slots and view.pools.pick.used > 0
+        and view.pools.pick[1].itemID == slots[1])
+    data.raid = raid
+    window.pages.onPick("list")
 end
 -- The first place to run whose source is not a faction's or a quest's: those open their own link.
 local plain = 1
@@ -1103,10 +1454,16 @@ do
     local menuRoot = { CreateDivider = NOTHING, CreateButton = NOTHING,
         CreateTitle = function(_, text) titles[#titles + 1] = text end,
         CreateRadio = function(_, text) radios[#radios + 1] = text end }
+    local seconds = {}
+    menuRoot.CreateButton = function(_, text)
+        if text ~= "Second List" then return end
+        return { SetFlyout = NOTHING, CreateRadio = function(_, name) seconds[#seconds + 1] = name end }
+    end
     ns.ContextMenu = function(_, build) build(nil, menuRoot) end
     B.Actions.ListMenu()
     check("the menu lists the class's lists, then the spec's own under its heading",
         #titles == 2 and titles[2] == short .. " only" and radios[#radios] == "Solo" and #radios >= 2)
+    check("and Second List, with None and each other list that has picks", seconds[1] == "None" and #seconds >= 2)
     local other = B.Rankings.ClassSpecs()[2]
     ns.SelectBisList(source.id)
     ns.SetBisSpec(other.key)
@@ -1115,12 +1472,14 @@ do
     picked.pick(source.id)
     check("with picks on two specs, Spec's Picks starts on the tab's", specPick._get() == other.key)
     B.Actions.New()
-    local preRaid, naowh
+    local preRaid, raid, naowh
     for _, radio in ipairs(Menu(from).radios) do
-        if radio.data == "preRaid" then preRaid = radio elseif radio.data == "naowh" then naowh = radio end
+        if radio.data == "preRaid" then preRaid = radio elseif radio.data == "raid" then raid = radio
+        elseif radio.data == "naowh" then naowh = radio end
     end
-    check("Pre-raid BiS is offered, and Naowh Picks greyed as coming soon", preRaid and preRaid.enabled
-        and preRaid.text == "Pre-raid BiS" and naowh and not naowh.enabled and naowh.text:find("coming soon", 1, true))
+    check("Pre-raid BiS and Raid BiS are offered, and Naowh Picks greyed as coming soon", preRaid and preRaid.enabled
+        and preRaid.text == "Pre-raid BiS" and raid and raid.enabled and raid.text == "Raid BiS"
+        and naowh and not naowh.enabled and naowh.text:find("coming soon", 1, true))
     preRaid.pick("preRaid")
     local now = L.CurrentSpec()
     local picks, backups = B.Rankings.PreRaid(now.key)
@@ -1129,6 +1488,7 @@ do
     box:SetText("Pre-raid")
     buttons.Create()
     local made, same = L.List(), true
+    ns.OpenUpgradePlanner()
     for slot, id in pairs(picks) do
         if made.slots[slot] ~= id then same = false end
     end

@@ -8,7 +8,7 @@ local function fixture(kind)
         settings = { gearSets = true, gearBarVisible = false, trinketBar = true, trinketPickerSide = 'above',
             trinketSize = 36, trinketSpacing = 4, gearBarSize = 32, gearBarSpacing = 4, gearBarShow = 'always',
             gearMounted = '', gearResting = '', gearDrinking = '', gearDungeon = '', gearRaid = '', gearBattleground = '',
-            gearForms = {} },
+            gearWorld = '', gearForms = {} },
         frames = {}, named = {}, timers = {}, equips = {}, empty = {} }
     local function frame(name, parent, template)
         local f = { scripts = {}, events = {}, shown = true, parent = parent, attributes = {},
@@ -64,8 +64,10 @@ local function fixture(kind)
         Set = function(k, v) state.settings[k] = v end, OnChange = function() end }
     local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower, MEDIA = dofile("Tools/regression/core_media.lua"), QoLSettings = S, Apply = function() end, Print = function() end,
         ShowUnlockMode = function() end, HideUnlockMode = function() end,
+        AccountSettings = function() return {} end, CharKey = function() return "Me-Realm" end,
         THEME = { bg = {}, accent = { r = 0, g = 1, b = 1 }, accentSoft = {} },
         UIFontPath = function() return 'font' end,
+        DialogSurface = function() end,
         Border = function() return frame() end, Solid = function() return frame() end,
         PixelInset = function(region) return region end,
         ThemeTint = function(_, literal) return literal end,
@@ -403,6 +405,11 @@ do
         'View/CampBar.lua', 'View/CampAlert.lua', 'UI/CampBag.lua', 'UI/Campfire.lua', 'UI/CampfireCards.lua' }) do
         s.load('NaowhForever_Combat/AuraBuffs/' .. file)
     end
+    local function Aura()
+        local queued = #s.timers
+        s.fire('UNIT_AURA')
+        for i = queued + 1, #s.timers do s.timers[i]() end
+    end
     s.fire('PLAYER_LOGIN')
     local icon = s.named.NaowhForeverCampfire
     check('no icon swipe', icon.timer.swipe == false)
@@ -410,17 +417,17 @@ do
     s.S.Set('campShowMissing', false)
     check('missing can be hidden', not icon.shown)
     s.auras = { [1229739] = { duration = 60, expirationTime = 1060 } }
-    s.fire('UNIT_AURA')
+    Aura()
     check('sitting label is Resting', icon.label.text == 'Resting' and icon.shown)
     s.auras = { [1229741] = { duration = 3600, expirationTime = 2200, auraInstanceID = 1 } }
-    s.fire('UNIT_AURA')
+    Aura()
     check('effects instead of objects', icon.buffs.text == '+Rested\n+MP5')
     s.S.Set('campBuffSide', 'right'); s.S.Set('campBuffTextSize', 20)
     check('buff text position and size', icon.buffs.point[1] == 'LEFT' and icon.buffs.font[2] == 20)
     s.S.Set('campShowUnder', true); s.S.Set('campShowUnderMinutes', 1)
     check('one-minute threshold hides healthy camp', not icon.shown)
-    s.combat = true; s.fire('UNIT_AURA'); s.combat = false
-    s.secret = true; s.fire('UNIT_AURA')
+    s.combat = true; Aura(); s.combat = false
+    s.secret = true; Aura()
     check('restricted aura access skipped', true)
 end
 do

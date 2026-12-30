@@ -4,10 +4,15 @@
     <Script file="Constants.lua"/>
     <Script file="Layout.lua"/>
     <Script file="Info.lua"/>
+    <Script file="Readings.lua"/>
+    <Script file="Texts.lua"/>
     <Script file="View\Style.lua"/>
     <Script file="View\Look.lua"/>
     <Script file="UI\Tooltips.lua"/>
+    <Script file="UI\Social.lua"/>
     <Script file="UI\Buttons.lua"/>
+    <Script file="UI\Professions.lua"/>
+    <Script file="UI\AltDashboard.lua"/>
     <Script file="UI\Widgets.lua"/>
     <Script file="UI\Bar.lua"/>
     <Script file="UI\Preview.lua"/>

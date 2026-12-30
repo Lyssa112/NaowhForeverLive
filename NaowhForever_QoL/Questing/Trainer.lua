@@ -1,6 +1,8 @@
 -- Trainer.lua: the QoL trainer popup: what you learned, new abilities lit until used, and rank swaps.
 local ns = _G.NaowhForever
 
+local GetServerTime = GetServerTime
+
 local S = ns.QoLSettings
 local T = ns.THEME
 local Style = ns.Shared.Style
@@ -30,6 +32,7 @@ local DEFAULT_TOP = -160
 local GLOW_KEY = "NaowhNewAbility"
 local GLOW_LINES, GLOW_THICKNESS = 8, 2
 local SHOW_DELAY = 2
+local NEW_EXPIRY = ns.QoLConstants.SECONDS_PER_DAY
 local GLOW_EVENTS = { "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
     "PLAYER_ENTERING_WORLD" }
 
@@ -43,6 +46,8 @@ local TEXT_KEPT = ns.L("  (kept)")
 local TEXT_HOLD = ns.L("%d bar slot(s) hold a lower rank: %s")
 local TEXT_UPDATED = ns.L("updated %d bar slot(s): %s")
 local TEXT_COUNT = "%s (x%d)"
+local TEXT_MACROS = ns.L("Edit these macros to cast your best rank: %s")
+local TEXT_MACRO = "%s (%s)"
 local TEXT_DRAG = ns.L("Drag onto your bars to place it.")
 local TEXT_UNKEEP = ns.L("Right-click to let Update Bars swap it again.")
 local TEXT_KEEP = ns.L("Right-click to leave it as it is on your bars when you update them.")
@@ -58,9 +63,11 @@ local manual = false
 local atTrainer, rankTrainer, showQueued, showPending = false, false, false, 0
 local popup
 local glowing = {}
+local glowColor = { 0, 0, 0, 1 }
 local glowQueued = false
 local charKey
 local unnamed = {}
+local seenMacros = {}
 local events = CreateFrame("Frame")
 local WatchGlow, Render
 
@@ -116,8 +123,22 @@ local function HighestRanks()
     return best
 end
 
+local function CheckMacro(slot, best, found)
+    local macro = C_ActionBar.GetActionText(slot)
+    if not macro or seenMacros[macro] then return end
+    seenMacros[macro] = true
+    local _, _, body = GetMacroInfo(GetMacroIndexByName(macro))
+    if not body then return end
+    local ranks = ns.Shared.MacroRanks(body)
+    for name in pairs(best) do
+        local rank = ranks[name:lower()]
+        if rank then found[#found + 1] = { macro = macro, name = name, rank = rank } end
+    end
+end
+
 local function CheckSlot(slot, best, found)
     local kind, id = GetActionInfo(slot)
+    if kind == "macro" then return CheckMacro(slot, best, found) end
     if kind ~= "spell" or not id then return end
     local name = C_Spell.GetSpellName(id)
     local subtext = C_Spell.GetSpellSubtext(id)
@@ -127,17 +148,21 @@ end
 
 local function Upgrades()
     local best, kept, found, onBars, out = HighestRanks(), Kept(), {}, {}, {}
+    wipe(seenMacros)
     for slot = 1, KEYBOARD_SLOTS do CheckSlot(slot, best, found) end
     local slot = math.max(C_GamepadUI.GetFirstGamepadActionStorageSlotIndex(), KEYBOARD_SLOTS + 1)
     while C_GamepadUI.IsValidGamepadActionStorageSlotIndex(slot) do
         CheckSlot(slot, best, found)
         slot = slot + 1
     end
-    for _, f in ipairs(found) do onBars[f.name] = math.max(onBars[f.name] or 0, f.rank) end
+    for _, f in ipairs(found) do
+        if f.slot then onBars[f.name] = math.max(onBars[f.name] or 0, f.rank) end
+    end
     for _, f in ipairs(found) do
         local top = best[f.name]
-        if top.spellID ~= f.id and top.rank > f.rank and f.rank == onBars[f.name] then
-            out[#out + 1] = { slot = f.slot, name = f.name, spellID = top.spellID, kept = kept[f.name] }
+        if top.spellID ~= f.id and top.rank > f.rank and f.rank >= (onBars[f.name] or 0) then
+            out[#out + 1] = { slot = f.slot, macro = f.macro, name = f.name, spellID = top.spellID,
+                kept = kept[f.name] }
         end
     end
     return out
@@ -155,21 +180,39 @@ local function Summary(ups)
     return table.concat(order, ", ")
 end
 
+local function MacroSummary(macros)
+    local names = {}
+    for i, up in ipairs(macros) do names[i] = TEXT_MACRO:format(up.macro, up.name) end
+    return table.concat(names, ", ")
+end
+
 local function WantsGlow(btn, show, new)
     if not (show and btn.action) then return false end
     local kind, id = GetActionInfo(btn.action)
-    return kind == "spell" and not (issecretvalue and issecretvalue(id)) and new[id] == true
+    return kind == "spell" and not (issecretvalue and issecretvalue(id)) and new[id] ~= nil
+end
+
+local function Expire(new)
+    local now = GetServerTime()
+    for id, learnedAt in pairs(new) do
+        if learnedAt == true then
+            new[id] = now
+        elseif now - learnedAt > NEW_EXPIRY then
+            new[id] = nil
+        end
+    end
 end
 
 local function RefreshGlow()
     local new = NewSpells()
+    Expire(new)
     local show = On() and S.Get("trainerGlow") and not ns.GamepadStandDown()
     local LCG = LibStub("LibCustomGlow-1.0")
-    local color = { T.accent.r, T.accent.g, T.accent.b, 1 }
+    glowColor[1], glowColor[2], glowColor[3] = T.accent.r, T.accent.g, T.accent.b
     for _, btn in pairs(ActionBarButtonEventsFrame.frames) do
         local want = WantsGlow(btn, show, new)
         if want and not glowing[btn] then
-            LCG.PixelGlow_Start(btn, color, GLOW_LINES, nil, nil, GLOW_THICKNESS, 0, 0, nil, GLOW_KEY)
+            LCG.PixelGlow_Start(btn, glowColor, GLOW_LINES, nil, nil, GLOW_THICKNESS, 0, 0, nil, GLOW_KEY)
             glowing[btn] = true
         elseif not want and glowing[btn] then
             LCG.PixelGlow_Stop(btn, GLOW_KEY)
@@ -209,7 +252,7 @@ end
 local function Swappable()
     local ups = {}
     for _, up in ipairs(Upgrades()) do
-        if not up.kept then ups[#ups + 1] = up end
+        if not up.kept and up.slot then ups[#ups + 1] = up end
     end
     return ups
 end
@@ -313,6 +356,10 @@ local function Build()
     for i = 1, MAX_ROWS do popup.rows[i] = BuildRow(i) end
 
     popup.more = ns.Font(popup, MORE_SIZE, nil, T.muted)
+    popup.macros = ns.Font(popup, RANKS_SIZE, nil)
+    popup.macros:SetWidth(ROW_W)
+    popup.macros:SetJustifyH("LEFT")
+    popup.macros:SetWordWrap(true)
     popup.ranks = ns.Font(popup, RANKS_SIZE, nil)
     popup.ranks:SetWidth(ROW_W)
     popup.ranks:SetJustifyH("LEFT")
@@ -324,7 +371,7 @@ local function Build()
 end
 
 local function Rows(ups)
-    local rows, seen, swappable = {}, {}, {}
+    local rows, seen, swappable, macros = {}, {}, {}, {}
     for _, id in ipairs(listed) do
         rows[#rows + 1] = id
         seen[C_Spell.GetSpellName(id) or id] = true
@@ -334,9 +381,10 @@ local function Rows(ups)
             rows[#rows + 1] = up.spellID
             seen[up.name] = true
         end
-        if not up.kept then swappable[#swappable + 1] = up end
+        local list = up.slot and swappable or macros
+        if not up.kept then list[#list + 1] = up end
     end
-    return rows, swappable
+    return rows, swappable, macros
 end
 
 local function FillRows(rows)
@@ -370,6 +418,18 @@ local function LayoutMore(rows, y)
     return y - MORE_H
 end
 
+local function LayoutMacros(macros, y)
+    popup.macros:ClearAllPoints()
+    if #macros == 0 then
+        popup.macros:Hide()
+        return y
+    end
+    popup.macros:SetPoint("TOPLEFT", PAD, y - RANKS_TOP)
+    popup.macros:SetText(TEXT_MACROS:format(MacroSummary(macros)))
+    popup.macros:Show()
+    return y - RANKS_TOP - popup.macros:GetStringHeight()
+end
+
 local function LayoutSwap(swappable, y)
     popup.ranks:ClearAllPoints()
     popup.swap:ClearAllPoints()
@@ -393,8 +453,8 @@ end
 
 Render = function()
     local ups = (manual or S.Get("trainerRanks")) and Upgrades() or {}
-    local rows, swappable = Rows(ups)
-    if #rows == 0 or (#listed == 0 and not manual and #swappable == 0) then
+    local rows, swappable, macros = Rows(ups)
+    if #rows == 0 or (#listed == 0 and not manual and #swappable == 0 and #macros == 0) then
         if popup then popup:Hide() end
         return false
     end
@@ -402,6 +462,7 @@ Render = function()
     popup.title:SetText(#listed > 0 and TEXT_NEW or TEXT_LOWER)
     local y = FillRows(rows)
     y = LayoutMore(rows, y)
+    y = LayoutMacros(macros, y)
     y = LayoutSwap(swappable, y)
     popup:SetHeight(-y + BOTTOM_PAD)
     Place()
@@ -433,7 +494,7 @@ local function Learned(spellID)
     if C_Spell.IsSpellPassive(spellID) or IsRecipe(spellID) then return end
     learned[#learned + 1] = spellID
     if S.Get("trainerGlow") and not ns.GamepadStandDown() then
-        NewSpells()[spellID] = true
+        NewSpells()[spellID] = GetServerTime()
         WatchGlow()
         QueueGlow()
     end

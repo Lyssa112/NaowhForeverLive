@@ -24,6 +24,29 @@ Check("an item that is not a commodity is one entry per link", M.Bags.Get("item:
     and M.Bags.Get("item:9999:suffix2").count == 1)
 Check("bound items and ones the auction house refuses are left out", M.Bags.Get(6948) == nil and M.Bags.Get(1234) == nil)
 local queue = M.Sell.queue
+do
+    local entry = M.Bags.Get(2770)
+    M.Settings.Set("marketTools", true)
+    local saved = M.HouseData("marketQuantities", true)
+    saved[2770] = 10
+    Check("item quantity overrides category defaults", M.Sell.Quantity(entry) == 10)
+    M.Sell.SetQuantity(entry.key, 7)
+    Check("typed quantity overrides remembered quantity", M.Sell.Quantity(entry) == 7)
+    M.Sell.SetQuantity(entry.key, nil)
+    saved[2770] = 100
+    Check("item default cannot exceed inventory", M.Sell.Quantity(entry) == 25)
+    saved[2770] = nil
+    M.Settings.Set("marketTools", false)
+    t.ns.Shared.Parts = { Coins = tostring }
+    setfenv(assert(loadfile("NaowhForever_Market/Resale.lua")), t.env)()
+    setfenv(assert(loadfile("NaowhForever_Market/UI/Insights.lua")), t.env)()
+    local stats = { sold = 1, expired = 2, cancelled = 1 }
+    Check("a small sample cannot reduce the recommendation", M.Insights.Quantity(20, stats) == 20)
+    stats.expired = 8
+    Check("slow sales suggest a smaller test post", M.Insights.Quantity(20, stats) == 2)
+    stats.sold = 0
+    Check("even without a sale the suggestion never falls below one", M.Insights.Quantity(20, stats) == 1)
+end
 Check("the queue is priced items by worth, then unpriced, then the vendor's", #queue == 4 and queue[1].key == 2770
     and queue[2].key:find("9999") and queue[3].key:find("9999") and queue[4].key == 4306)
 Check("an item a vendor pays more for, after the cut, is the vendor's", queue[4].vendorBetter and not queue[1].vendorBetter)
@@ -42,6 +65,17 @@ t.Fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2770)
 local price, why, ref = M.Sell.Price(M.Sell.Focus())
 Check("listed: a copper under the cheapest listing", M.Listings.state == "listed" and price == 49 and why == "under"
     and ref == 50)
+do
+    local old = M.Decisions
+    local base = 60
+    M.Decisions = { Baseline = function() return base end, Target = function(n) return n * 0.9 end }
+    Check("weak market suggests holding", M.Insights.Timing(M.Sell.Focus()) == "Hold")
+    base = 49
+    Check("median price supports posting", M.Insights.Timing(M.Sell.Focus()) == "Sell now")
+    base = nil
+    Check("insufficient history gives no timing signal", M.Insights.Timing(M.Sell.Focus()) == "Advice")
+    M.Decisions = old
+end
 Check("Up steps to just under the next listing", M.Sell.StepPrice(M.Sell.Focus(), true)
     and M.Sell.Price(M.Sell.Focus()) == 51)
 Check("and Down back", M.Sell.StepPrice(M.Sell.Focus(), false) and M.Sell.Price(M.Sell.Focus()) == 49)
@@ -203,11 +237,33 @@ M.Post.Start()
 M.Sell.Keep()
 local done = {}
 M.Post.onDone = function(key, quantity, each, ok) done[#done + 1] = { key = key, quantity = quantity, price = each, ok = ok } end
+local quiet
+M.Post.onQuiet = function(frame) quiet = frame end
 t.heldCommodity = t.env.ItemLocation:CreateFromBagAndSlot(0, 1)
+setfenv(assert(loadfile("Shared/Game/Bags.lua")), t.env)()
+t.account.bagsLocked = { [2770] = true }
+Check("NF locks also block Market", not M.Post.Send(M.Sell.Focus(), 20, 59, 2) and #t.posts == 0)
+t.account.bagsLocked = nil
 Check("a post goes up as a commodity with its price, count and duration",
     M.Post.Send(M.Sell.Focus(), 20, 59, 2) and t.posts[1].kind == "commodity" and t.posts[1].quantity == 20
     and t.posts[1].price == 59 and t.posts[1].duration == 2 and t.posts[1].loc.bag == 0)
-Check("posting the item Blizzard's Sell tab holds clears it there", t.heldCommodity == nil)
+local blizzard = t.env.AuctionHouseFrame.CommoditiesSellFrame
+Check("Blizzard's Sell tab keeps the item it holds, at a quantity never more than is left", t.heldCommodity ~= nil
+    and blizzard.quantity == 1)
+Check("and stops reading search results for it", not blizzard.events.COMMODITY_SEARCH_RESULTS_UPDATED)
+Check("and the form, which still points at the posted slot, is covered", quiet == blizzard)
+t.env.AuctionHouseFrame:SetPostItem()
+Check("still so when Blizzard's tab turns an item down", not blizzard.events.COMMODITY_SEARCH_RESULTS_UPDATED
+    and quiet == blizzard)
+blizzard.shown = false
+blizzard.OnHide()
+Check("on another tab nothing is covered", quiet == nil)
+blizzard.shown, blizzard.events.COMMODITY_SEARCH_RESULTS_UPDATED = true, true
+blizzard.OnShow()
+Check("and back on Sell it is covered and quiet again", quiet == blizzard
+    and not blizzard.events.COMMODITY_SEARCH_RESULTS_UPDATED)
+blizzard:SetItem(t.env.ItemLocation:CreateFromBagAndSlot(0, 1))
+Check("until it takes another", blizzard.events.COMMODITY_SEARCH_RESULTS_UPDATED and quiet == nil)
 Check("nothing else posts until the game answers", not M.Post.Ready() and not M.Post.Send(M.Sell.Focus(), 1, 59, 1))
 t.Fire("AUCTION_HOUSE_AUCTION_CREATED", 77)
 Check("the auction made is the answer", #done == 1 and done[1].ok and done[1].key == 2770 and M.Post.Ready())
@@ -219,9 +275,11 @@ Check("Next skips what a vendor should have", M.Sell.Focus().key == 5555)
 
 t.needsConfirm = true
 t.heldCommodity = t.env.ItemLocation:CreateFromBagAndSlot(0, 2)
+blizzard.quantity = 20
 Check("a post the game wants confirmed waits", M.Post.Send(M.Sell.Focus(), 2, 9, 1) and #done == 1
     and t.hooks[#t.hooks - 1] == "OnAccept")
-Check("a different item held in Blizzard's Sell tab stays", t.heldCommodity ~= nil)
+Check("a different item held in Blizzard's Sell tab is left alone", blizzard.quantity == 20
+    and blizzard.events.COMMODITY_SEARCH_RESULTS_UPDATED)
 t.Fire("AUCTION_HOUSE_AUCTION_CREATED", 78)
 Check("nothing counts before it is confirmed", #done == 1)
 t.dialog.OnAccept(t.dialog, nil)
@@ -240,6 +298,20 @@ Check("a post the game refuses before it is confirmed frees the post line", #don
     and M.Post.Ready())
 t.dialog.OnAccept(t.dialog, nil)
 Check("and a late Accept confirms nothing", #t.confirms == 1)
+for _, change in ipairs({ "replace", "split", "lock", "guid" }) do
+    local held = t.bags[0][3]
+    local guid = "first"
+    t.env.C_Item.GetItemGUID = function() return guid end
+    assert(M.Post.Send(M.Sell.Focus(), 2, 9, 1))
+    if change == "replace" then t.bags[0][3] = Stack(4306, 2)
+    elseif change == "split" then t.bags[0][3] = Stack(5555, 1)
+    elseif change == "lock" then t.ns.ItemLocked = function() return true end
+    else guid = "replacement" end
+    t.dialog.OnAccept(t.dialog, nil)
+    Check("warning cancels after " .. change, #t.confirms == 1 and M.Post.Ready() and not done[#done].ok)
+    t.bags[0][3], t.ns.ItemLocked, t.env.C_Item.GetItemGUID = held, nil, nil
+    table.remove(done)
+end
 t.needsConfirm = false
 M.Post.Send(M.Sell.Focus(), 2, 9, 1)
 t.RunTimers()

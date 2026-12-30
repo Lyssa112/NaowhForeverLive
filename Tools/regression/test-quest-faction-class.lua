@@ -66,6 +66,14 @@ Check(Q.Mine(788) and Q.Mine(95534), "a Horde hunter has the Horde-only quests")
 Check(not Q.Mine(7) and not Q.Mine(87318), "a Horde hunter does not have the Alliance-only quests")
 Check(not Q.Mine(397) and not Q.Mine(84148) and not Q.Mine(84153), "a Horde hunter has no Alliance class quest")
 
+-- The Darkspear Islands' Care Packages: Darkspear's (98910-98912) are the Horde's, Theramore's (98913-98915) the Alliance's.
+for _, id in ipairs({ 98910, 98911, 98912 }) do
+    Check(Q.Mine(id) and not QuestList(ALLIANCE_HUNTER).Mine(id), "Darkspear's Care Package " .. id .. " is the Horde's")
+end
+for _, id in ipairs({ 98913, 98914, 98915 }) do
+    Check(not Q.Mine(id) and QuestList(ALLIANCE_HUNTER).Mine(id), "Theramore's Care Package " .. id .. " is the Alliance's")
+end
+
 Q = QuestList(HUMAN_WARLOCK)
 Check(Q.Mine(397) and Q.Mine(84153), "a Human warlock has the warlock quests")
 Check(not Q.Mine(84148), "a Human warlock does not have the hunter version")
@@ -79,7 +87,8 @@ Check(Q.Mine(92460) and Q.Mine(92596) and not Q.Mine(92595), "a High Order Skybo
 -- The Dungeon Quest Tracker: Serpentbloom (962) is Horde-only, Important Heirlooms (96403)
 -- Alliance-only, and The Orb of Soran'ruk (1740) is for warlocks of either faction.
 local function Tracker(who)
-    local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Journal = {}, OnApply = function() end }
+    local ns = { L = dofile("Tools/regression/locale_stub.lua").L, OnApply = function() end,
+        Journal = { Settings = { Get = function(key) return key == "hiddenQuests" and {} or nil end } } }
     local env = Env(ns, who)
     for _, path in ipairs({ "NaowhForever_DungeonJournal/Constants.lua", "NaowhForever_DungeonJournal/Data/Quests.lua",
         "NaowhForever_DungeonJournal/Data/QuestChains.lua", "NaowhForever_DungeonJournal/Quests.lua" }) do

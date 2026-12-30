@@ -34,13 +34,20 @@ local NEEDS_WEAPON = ns.L("Needs Weapon Enhancement Reminder")
 local NEEDS_RANGE = ns.L("Needs Show Buff Range")
 local NEEDS_THORNS = ns.L("Needs Thorns")
 local NEEDS_PROFESSIONS = ns.L("Needs Profession Cooldown Reminders")
+local NEEDS_ROW = ns.L("Needs Consumables on Their Own Row")
 local TEXT_WEAPON = "Weapon Enhancement"
 local TEXT_AT_60 = "Hide in the World at Level 60"
+local TEXT_BATTLEGROUND = "In battlegrounds an icon can stay up, with your buff drawn over it while you have it."
 local TEXT_CARRIED = "Off: a reminder even with none in your bags, so you know to buy some."
 local TEXT_PICK = "Off: no reminder for this kind."
+local TEXT_GROUP_PICK = "Off: no reminder for this group, even with one in your bags."
+local NEEDS_OTHER = ns.L("Needs Other Buffs Reminder")
 local TEXT_NOTHING = ns.L("Nothing to remind you of here.")
 local TEXT_BLESSINGS = ns.L("Off by default: the Blessings module covers them.")
 local TEXT_CONSUMABLE_PICKS = "Consumables to Remind"
+local TEXT_ELIXIR_PICKS = "Elixirs to Remind"
+local TEXT_SCROLL_PICKS = "Scrolls to Remind"
+local TEXT_OTHER_PICKS = "Other Buffs to Remind"
 local TEXT_RAID_PICKS = "Raid Buffs to Remind"
 local TEXT_PERSONAL_PICKS = "Personal Buffs to Remind"
 local TEXT_THORNS_TANK = "Thorns Only on Tank"
@@ -48,6 +55,11 @@ local TEXT_TYPED = "Your Spell"
 local TEXT_REMOVE = "Remove"
 local TEXT_UNKNOWN = ns.L("Unknown spell")
 local MAX_TYPED = 8
+local TEXT_PET_FOODS = "Pet Food"
+local TEXT_PET_FOOD = "Your Pet's Food"
+local TEXT_UNKNOWN_ITEM = ns.L("Unknown item")
+local NEEDS_FEED_PET = ns.L("Needs Feed Pet")
+local MAX_PET_FOODS = 8
 
 local PERSONAL, ALL_PERSONAL = {}, {}
 local _, playerClass = UnitClass("player")
@@ -63,7 +75,9 @@ local Enabled = A.Enabled
 local RaidBuffsOn = A.Needs("raidBuffs")
 local PersonalBuffsOn = A.Needs("personalBuffs")
 local WeaponOn = A.Needs("weaponEnhancements")
+local OtherOn = A.Needs("otherBuffs")
 local ProfessionsOn = A.Needs("professionCooldowns")
+local RowOn = A.Needs("consumablesRow")
 
 local function RangeOn()
     return RaidBuffsOn() and S.Get("raidBuffRange") and true or false
@@ -112,20 +126,26 @@ local function PaintPreview(shot, state)
     local raid = ShownIn("raidBuffs", state) and R.RaidSample()
     local personal = state ~= "resting" and ShownIn("personalBuffs", state) and PersonalSample()
     local bag = state == "world" and S.Get("sleepingBag")
-    local n = 0
-    local function Put(cell, icon, count)
+    local split = S.Get("consumablesRow")
+    local n, main, extra, placed = 0, 0, 0, {}
+    local function Put(cell, icon, count, consumable)
         n = n + 1
-        Cell.Place(cell, shot.row, n, size, icon, count)
+        placed[n] = cell
+        local below = split and consumable
+        if below then extra = extra + 1 else main = main + 1 end
+        Cell.Place(cell, shot.row, below and extra or main, size, icon, count, Cell.Line(consumable))
     end
     for i = 1, RAID_SAMPLE - 1 do
         local p = PREVIEW[i]
-        local on = consumables and R.ConsumablePicked(p.kind)
-        if on then Put(shot.cells[i], p.item and C_Item.GetItemIconByID(p.item) or C_Spell.GetSpellTexture(p.spell), p.count) end
+        local on = consumables and R.ConsumablePicked(p.kind, state == "world")
+        if on then
+            Put(shot.cells[i], p.item and C_Item.GetItemIconByID(p.item) or C_Spell.GetSpellTexture(p.spell), p.count, true)
+        end
         shot.cells[i]:SetShown(on)
     end
     if bag then Put(shot.bag, C_Item.GetItemIconByID(SLEEPING_BAG)) end
     shot.bag:SetShown(bag and true or false)
-    if personal then Put(shot.personal, C_Spell.GetSpellTexture(personal)) end
+    if personal then Put(shot.personal, (C_Spell.GetSpellTexture(personal))) end
     shot.personal:SetShown(personal and true or false)
     local raidCell = shot.cells[RAID_SAMPLE]
     if raid then
@@ -133,7 +153,8 @@ local function PaintPreview(shot, state)
         Put(raidCell, C_Spell.GetSpellTexture(raid), S.Get("raidBuffRange") and ("1/" .. count) or count)
     end
     raidCell:SetShown(raid and true or false)
-    Cell.Fit(shot.row, n, size)
+    Cell.Fit(shot.row, math.max(main, extra), size, Cell.Lines())
+    if split then Cell.Center(shot.row, placed, size, main, extra) end
     Fit(shot)
     shot.note:SetText(n == 0 and TEXT_NOTHING or "")
 end
@@ -158,7 +179,7 @@ end
 local function PickRow(family)
     return { key = "raidBuffPicks", field = family.key, label = family.name, toggle = true,
         needs = RaidBuffsOn, why = NEEDS_RAID,
-        help = family.class == "PALADIN" and TEXT_BLESSINGS or nil,
+        help = family.help or family.class == "PALADIN" and TEXT_BLESSINGS or nil,
         get = function() return R.Picked(family) end,
         set = function(on)
             local picks = {}
@@ -177,6 +198,32 @@ local function ConsumableRow(category)
             for k, v in pairs(S.Get("consumablePicks")) do picks[k] = v end
             picks[category] = on
             S.Set("consumablePicks", picks)
+        end }
+end
+
+local WORLD_CHOICES = { { inherit = "Use Normal Setting", show = "Show", hide = "Hide" }, { "inherit", "show", "hide" } }
+local function WorldRow(category)
+    return { key = "worldConsumables", field = category, label = A.CATEGORY_NAMES[category], choice = WORLD_CHOICES,
+        needs = Enabled, why = OFF, help = "Applies only outdoors when Show in the World is on.",
+        get = function() return (S.Get("worldConsumables") or {})[category] or "inherit" end,
+        set = function(value)
+            local picks = {}
+            for k, v in pairs(S.Get("worldConsumables") or {}) do picks[k] = v end
+            if value == "inherit" then value = nil end
+            picks[category] = value
+            S.Set("worldConsumables", picks)
+        end }
+end
+
+local function GroupRow(group, label, needs, why)
+    return { key = "groupPicks", field = group.key, label = label, toggle = true, needs = needs, why = why,
+        help = TEXT_GROUP_PICK,
+        get = function() return R.GroupPicked(group.key) end,
+        set = function(on)
+            local picks = {}
+            for k, v in pairs(S.Get("groupPicks")) do picks[k] = v end
+            picks[group.key] = on
+            S.Set("groupPicks", picks)
         end }
 end
 
@@ -232,11 +279,47 @@ local function TypedRow(i)
         end }
 end
 
+local function FeedPetOn(family)
+    return function() return PersonalBuffsOn() and R.PersonalPicked(family) end
+end
+
+local function PetFoodRows(family)
+    local list = {
+        ClassRow({ key = "petFoods", label = TEXT_PET_FOODS, text = true, wide = true,
+            needs = FeedPetOn(family), why = NEEDS_FEED_PET,
+            help = "Item IDs of the foods to feed your pet, first choice first, separated by spaces or commas. "
+                .. "Dropping a food on the Feed Pet reminder adds it here." }, family),
+    }
+    for i = 1, MAX_PET_FOODS do
+        list[#list + 1] = { label = TEXT_PET_FOOD, buttonText = TEXT_REMOVE, needs = FeedPetOn(family),
+            why = NEEDS_FEED_PET, help = "Stops feeding your pet this food.",
+            hidden = function() return R.PetFoods()[i] == nil end,
+            note = function()
+                local id = R.PetFoods()[i]
+                if not id then return "" end
+                local name = C_Item.GetItemNameByID(id)
+                if not name then C_Item.RequestLoadItemDataByID(id) end
+                return (name or TEXT_UNKNOWN_ITEM) .. " (" .. id .. ")"
+            end,
+            button = function()
+                local keep = {}
+                for n, id in ipairs(R.PetFoods()) do
+                    if n ~= i then keep[#keep + 1] = id end
+                end
+                S.Set("petFoods", table.concat(keep, ", "))
+            end }
+    end
+    return list
+end
+
 local rows = {
     Group("Consumables"),
-    { key = "consumablesWorld", label = "Show in the World", toggle = true, needs = Enabled, why = OFF },
+    { key = "consumablesWorld", label = "Show in the World", toggle = true, needs = Enabled, why = OFF,
+      help = "These zone switches affect consumables only, leaving class buffs alone." },
     { key = "consumablesDungeon", label = "Show in Dungeons", toggle = true, needs = Enabled, why = OFF },
     { key = "consumablesRaid", label = "Show in Raids", toggle = true, needs = Enabled, why = OFF },
+    { key = "consumablesPvP", label = "Show in Battlegrounds", toggle = true, needs = Enabled, why = OFF,
+      help = TEXT_BATTLEGROUND },
     { key = "consumablesMaxHide", label = TEXT_AT_60, toggle = true, needs = Enabled, why = OFF,
       help = "At level 60, consumable reminders stay out of the open world." },
     { key = "consumablesMinutes", label = "Warn With Minutes Left", slider = MINUTES_RANGE, unit = " min",
@@ -246,6 +329,10 @@ local rows = {
       help = "A reminder when a weapon has no sharpening stone, weightstone or oil on it." },
     { key = "otherBuffs", label = "Other Buffs Reminder", toggle = true, needs = Enabled, why = OFF,
       help = "Jujus, Zanza, Dire Maul drinks, Dragonbreath Chili and more you carry, when their buff is missing." },
+    { key = "consumableTimers", label = "Consumable Timers", toggle = true, needs = Enabled, why = OFF,
+      help = "Keeps food, flask, elixir and scroll icons on screen with their time left, in combat too." },
+    { key = "consumableBagCount", label = "Show Count in Bags", toggle = true, needs = Enabled, why = OFF,
+      help = "Shows how many of each consumable you have left in your bags on its icon." },
     { key = "leftClickMainHand", label = "Left-Click Main Hand", toggle = true, needs = Enabled, why = OFF,
       help = "Left-click puts a poison, stone or oil on your main hand, right-click on your off hand." },
     { key = "sleepingBag", label = "Sleeping Bag Reminder", toggle = true, needs = Enabled, why = OFF,
@@ -254,9 +341,18 @@ local rows = {
       help = "Your Elemental Attractor in the world and dungeons, when Magical Awareness is missing." },
     { key = "hideResting", label = "Hide While Resting", toggle = true, needs = Enabled, why = OFF,
       help = "No consumable or personal buff reminders in cities and inns." },
+    { key = "buffsHideCombat", label = "Hide in Combat", toggle = true, needs = Enabled, why = OFF,
+      help = "Hides the reminder row while you are in combat." },
     Group(TEXT_CONSUMABLE_PICKS),
 }
 for _, category in ipairs(A.CATEGORY_ORDER) do rows[#rows + 1] = ConsumableRow(category) end
+rows[#rows + 1] = Group("Open World Overrides", true)
+for _, category in ipairs(A.CATEGORY_ORDER) do rows[#rows + 1] = WorldRow(category) end
+rows[#rows + 1] = Group("Display Only", true)
+rows[#rows + 1] = { key = "displayItems", label = "Display Only Item IDs", text = true, wide = true,
+    needs = Enabled, why = OFF, help = "List item IDs separated by commas to keep reminders visible without using them on click." }
+rows[#rows + 1] = { key = "displaySpells", label = "Display Only Spell IDs", text = true, wide = true,
+    needs = Enabled, why = OFF, help = "List spell IDs separated by commas to prevent clicks from casting them." }
 rows[#rows + 1] = Group("Only If I Carry One")
 for _, category in ipairs(A.CATEGORY_ORDER) do
     if not D.DEFAULT_GROUPS[category].carried then
@@ -264,17 +360,26 @@ for _, category in ipairs(A.CATEGORY_ORDER) do
     end
 end
 rows[#rows + 1] = CarriedRow("weapon", TEXT_WEAPON, WeaponOn, NEEDS_WEAPON)
+rows[#rows + 1] = Group(TEXT_ELIXIR_PICKS, true)
+for _, elixir in ipairs(D.ELIXIRS) do rows[#rows + 1] = GroupRow(elixir, elixir.stat, Enabled, OFF) end
+rows[#rows + 1] = Group(TEXT_SCROLL_PICKS, true)
+for _, scroll in ipairs(D.SCROLLS) do rows[#rows + 1] = GroupRow(scroll, scroll.stat, Enabled, OFF) end
+rows[#rows + 1] = Group(TEXT_OTHER_PICKS, true)
+for _, family in ipairs(D.OTHER) do rows[#rows + 1] = GroupRow(family, family.name, OtherOn, NEEDS_OTHER) end
 rows[#rows + 1] = Group("Raid Buffs", true)
 rows[#rows + 1] = { key = "raidBuffs", label = "Raid Buff Reminders", toggle = true, needs = Enabled, why = OFF,
     help = "Missing class buffs in your group, out of combat, with how many are missing them. A camp "
-        .. "buff standing in for one, the Incense Candle for Arcane Intellect for example, is not seen, "
-        .. "so it still counts as missing." }
+        .. "buff standing in for one, the Incense Candle for Arcane Intellect for example, counts as "
+        .. "that buff." }
 rows[#rows + 1] = { key = "raidBuffsWorld", label = "Show in the World", toggle = true, needs = RaidBuffsOn,
     why = NEEDS_RAID }
 rows[#rows + 1] = { key = "raidBuffsDungeon", label = "Show in Dungeons", toggle = true, needs = RaidBuffsOn,
     why = NEEDS_RAID }
 rows[#rows + 1] = { key = "raidBuffsRaid", label = "Show in Raids", toggle = true, needs = RaidBuffsOn,
     why = NEEDS_RAID }
+rows[#rows + 1] = { key = "raidBuffsPvP", label = "Show in Battlegrounds", toggle = true, needs = RaidBuffsOn,
+    why = NEEDS_RAID,
+    help = "In battlegrounds, raid buffs the game hides show only for you, and only ones you can cast." }
 rows[#rows + 1] = { key = "raidBuffsMaxHide", label = TEXT_AT_60, toggle = true, needs = RaidBuffsOn,
     why = NEEDS_RAID, help = "At level 60, raid buff reminders stay out of the open world." }
 rows[#rows + 1] = { key = "raidBuffsOwn", label = "Only Buffs I Can Cast", toggle = true, needs = RaidBuffsOn,
@@ -283,6 +388,9 @@ rows[#rows + 1] = { key = "raidBuffRange", label = "Show Buff Range", toggle = t
     why = NEEDS_RAID, help = "Shows how many missing buffs are in casting range and dims icons with none confirmed." }
 rows[#rows + 1] = { key = "raidBuffRangeHide", label = "Hide Out of Range", toggle = true, needs = RangeOn,
     why = NEEDS_RANGE, help = "Hides a raid buff until someone missing it is in casting range." }
+rows[#rows + 1] = { key = "raidBuffGroupVersions", label = "Cast Group Versions", toggle = true, needs = RaidBuffsOn,
+    why = NEEDS_RAID,
+    help = "Casts the group version, such as Arcane Brilliance, when two or more are missing and you can cast it." }
 rows[#rows + 1] = Group(TEXT_RAID_PICKS, true)
 for _, family in ipairs(D.RAID) do rows[#rows + 1] = PickRow(family) end
 rows[#rows + 1] = { key = "hideBlessingsOnPaladin", label = "Hide Blessings on Paladins", toggle = true,
@@ -297,6 +405,8 @@ rows[#rows + 1] = { key = "personalBuffsDungeon", label = "Show in Dungeons", to
     why = NEEDS_PERSONAL }
 rows[#rows + 1] = { key = "personalBuffsRaid", label = "Show in Raids", toggle = true, needs = PersonalBuffsOn,
     why = NEEDS_PERSONAL }
+rows[#rows + 1] = { key = "personalBuffsPvP", label = "Show in Battlegrounds", toggle = true, needs = PersonalBuffsOn,
+    why = NEEDS_PERSONAL, help = TEXT_BATTLEGROUND }
 rows[#rows + 1] = { key = "personalBuffsMaxHide", label = TEXT_AT_60, toggle = true, needs = PersonalBuffsOn,
     why = NEEDS_PERSONAL, help = "At level 60, personal buff reminders stay out of the open world." }
 rows[#rows + 1] = { key = "personalBuffsSeconds", label = "Warn With Seconds Left", slider = SECONDS_RANGE, unit = " s",
@@ -309,10 +419,21 @@ rows[#rows + 1] = { key = "battleShoutSeconds", label = "Battle Shout Seconds Le
     help = "How early Battle Shout reminds you; follows Warn With Seconds Left until you set it.",
     get = function() return S.Get("battleShoutSeconds") or R.PersonalWarn() end,
     set = function(v) S.Set("battleShoutSeconds", v) end }
+rows[#rows + 1] = { key = "personalBuffTimers", label = "Personal Buff Timers", toggle = true,
+    needs = PersonalBuffsOn, why = NEEDS_PERSONAL,
+    help = "Keeps your class buff icons on screen with their time left, so one that drops in combat shows again." }
 rows[#rows + 1] = Group(TEXT_PERSONAL_PICKS, true)
 for _, family in ipairs(ALL_PERSONAL) do
     rows[#rows + 1] = PersonalRow(family)
+    if family.key == "demonicSacrifice" then
+        rows[#rows + 1] = ClassRow({ key = "hideSacrificeWithLink", label = "Hide Sacrifice With Soul Link", toggle = true,
+            needs = PersonalBuffsOn, why = NEEDS_PERSONAL,
+            help = "Hide Demonic Sacrifice while you know Soul Link, even when the link is missing." }, family)
+    end
     if family.key == "thorns" then rows[#rows + 1] = TankRow(family) end
+    if family.pet then
+        for _, row in ipairs(PetFoodRows(family)) do rows[#rows + 1] = row end
+    end
 end
 rows[#rows + 1] = { key = "personalBuffExtra", label = "Spell IDs", text = true, wide = true,
     needs = PersonalBuffsOn, why = NEEDS_PERSONAL,
@@ -334,6 +455,10 @@ rows[#rows + 1] = { key = "buffGlow", label = "Glow", toggle = true, needs = Ena
 rows[#rows + 1] = A.GlowRows("buffGlow")
 rows[#rows + 1] = Group("Size")
 rows[#rows + 1] = { key = "iconSize", label = "Icon Size", slider = ICON_RANGE, needs = Enabled, why = OFF }
+rows[#rows + 1] = { key = "consumablesRow", label = "Consumables on Their Own Row", toggle = true, needs = Enabled,
+    why = OFF, help = "Puts consumable reminders on a second row, apart from your buffs." }
+rows[#rows + 1] = { key = "consumablesRowUp", label = "Grow Upward", toggle = true, needs = RowOn, why = NEEDS_ROW,
+    help = "Puts the consumables row above your buffs instead of below." }
 rows[#rows + 1] = { key = "buffIconMode", label = "Icon", choice = ICON_MODES, needs = Enabled, why = OFF,
     help = "Default: the item you carry, or the kind's usual icon. Last Used: the icon of the food, flask, "
         .. "elixir, scroll or weapon item you used last." }

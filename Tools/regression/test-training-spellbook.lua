@@ -37,6 +37,9 @@ local METHODS = {
         return rawget(f, "shown") ~= false and (parent == nil or parent:IsVisible())
     end,
     CreateTexture = function(f) return Frame(f) end,
+    GetWidth = function() return 0 end,
+    GetStringWidth = function() return 0 end,
+    GetUnboundedStringWidth = function() return 0 end,
 }
 local META = { __index = function(_, key)
     if METHODS[key] then return METHODS[key] end
@@ -77,6 +80,7 @@ local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.up
     UI = UI,
     Color = function(_, text) return tostring(text) end,
     Font = function(parent) return Frame(parent) end,
+    DialogSurface = function() end,
     Solid = function(parent) return Frame(parent) end,
     Border = function(parent) return { SetColor = NOTHING, _frame = Frame(parent) } end,
     Hairline = NOTHING,
@@ -92,7 +96,7 @@ local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.up
     SetButtonText = function(b, text) b.text = text end,
     AccountSettings = function() return account end,
     CharKey = function() return "Me-Realm" end,
-    TownNPCs = { [1453] = { { 38.4, 79.4, "class", "Elsharin", "Mage Trainer", "MAGE", "A" } } },
+    TownName = function(npc) return npc[4] end, TownTitle = function(npc) return npc[5] end, TownNPCs = { [1453] = { { 38.4, 79.4, "class", "Elsharin", "Mage Trainer", "MAGE", "A" } } },
     TownCapitals = { [1453] = true },
     PlaceWaypointRoute = function(_, stops) waypoint = stops[1][1] end,
     OpenTrainingWindow = NOTHING,

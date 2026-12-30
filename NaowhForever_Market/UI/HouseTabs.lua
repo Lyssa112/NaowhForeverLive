@@ -99,6 +99,11 @@ end
 local function PaintTab(button)
     local row = button:GetParent()
     local look, on = row.look, button.key == row.shown
+    if button.page.children then
+        for _, child in ipairs(button.page.children) do
+            if child.key == row.shown then on = true end
+        end
+    end
     for _, name in ipairs(IDLE) do button.art[name]:SetShown(look.stock and not on) end
     for _, name in ipairs(ACTIVE) do button.art[name]:SetShown(look.stock and on) end
     for _, name in ipairs(HOVER) do button.art[name]:SetShown(look.stock and not on) end
@@ -109,7 +114,9 @@ end
 
 local function TabClicked(button)
     PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
-    button:GetParent().onClick(button.key)
+    local onClick = button:GetParent().onClick
+    if button.page.children then return Market.Tabs.Menu(button, button.page.children, onClick) end
+    onClick(button.key)
 end
 
 local function TabEnter(button)
@@ -124,7 +131,7 @@ end
 
 local function NewTab(row, page)
     local button = CreateFrame("Button", nil, row)
-    button.key, button.title, button.tip = page.key, page.label, page.tip
+    button.page, button.key, button.title, button.tip = page, page.key, page.label, page.tip
     button.art = {}
     for name, layer in pairs(LAYERS) do
         button.art[name] = button:CreateTexture(nil, layer)
@@ -157,15 +164,25 @@ function HouseTabs.Style(row, after, tabs)
     local seam = model:GetLeft() - tabs[#tabs - 1]:GetRight()
     local previous = after
     for _, button in ipairs(row.buttons) do
-        if look.stock then CopyArt(button, model) end
-        button:SetFrameLevel(look.level)
-        PaintLabel(button, look, false)
-        button.label:SetText(ns.L(button.title))
-        button:SetSize(math.max(MIN_W, button.label:GetStringWidth() + TEXT_PAD), look.height)
-        button:ClearAllPoints()
-        button:SetPoint("LEFT", previous, "RIGHT", seam, 0)
-        previous = button
-        PaintTab(button)
+        local listed = Market.Window.Listed(button.page)
+        if button.page.children then
+            listed = false
+            for _, child in ipairs(button.page.children) do
+                if Market.Window.Listed(child) then listed = true break end
+            end
+        end
+        button:SetShown(listed)
+        if listed then
+            if look.stock then CopyArt(button, model) end
+            button:SetFrameLevel(look.level)
+            PaintLabel(button, look, false)
+            button.label:SetText(ns.L(button.title))
+            button:SetSize(math.max(MIN_W, button.label:GetStringWidth() + TEXT_PAD), look.height)
+            button:ClearAllPoints()
+            button:SetPoint("LEFT", previous, "RIGHT", seam, 0)
+            previous = button
+            PaintTab(button)
+        end
     end
 end
 

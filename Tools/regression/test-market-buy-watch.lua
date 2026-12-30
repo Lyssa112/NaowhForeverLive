@@ -1,9 +1,11 @@
 -- Run with Lua 5.1 from the repository root: the panel's Buy page and The Market's Prices page share one search
 -- list and Watch box. Buy lists only the Watch List, under your price first; typing searches your scans; Watch,
--- a row's x and Stop Watching change the list. Prices lists your bags and keeps the Watch box, and its filter lists
--- only the Craftsman's Writs in your scans, all of them or one profession's. Cheap Upgrades adds an Upgrades view
+-- a row's x and Stop Watching change the list. Prices lists your bags, and your bank when it is kept, or the Watch List, and keeps the
+-- Watch box, and its filter lists only the Craftsman's Writs in your scans, all of them or one profession's. Cheap Upgrades adds an Upgrades view
 -- while on: its gear biggest gain first or by required level, each row's level, gain and price, its own price box,
--- and a click to search it.
+-- and a click to search it. Crates & Writs adds an Orders view: crates or writs, a goal, and a plan to earn it that
+-- lists what is left to buy, priced against the plan, then who to hand each in to, marked on the map by a click; and
+-- the runs you finished.
 local checks = 0
 local function check(label, value) assert(value, label); checks = checks + 1 end
 
@@ -32,13 +34,15 @@ end
 local function Text(parent) return Frame("FontString", parent) end
 
 local asked, uncached = {}, {}
+local modified, linked = false, nil
 local prices = { [101] = 500, [102] = 2000, [103] = 90, [104] = 70, [201] = 300, [202] = 400, [203] = 250 }
 local itemNames = { [101] = "Black Lotus", [102] = "Arcanite Bar", [103] = "Blue Lotus Petal", [104] = "Peacebloom",
     [201] = "Writ: Mana Potion", [202] = "Writ: Runecloth Bag", [203] = "Writ: Ogre Suit", [204] = "Writ: Elixir" }
 local ALCHEMY, TAILORING = 171, 197
 local professionNames = { [ALCHEMY] = "Alchemy", [TAILORING] = "Tailoring" }
 local menu, lastChart
-local bags = { { itemID = 104 }, { itemID = 102 } }
+local bags = { { itemID = 104, worth = 700 }, { itemID = 102, worth = 600 } }
+local bank
 local account = {}
 local refreshed, buttons, moneyBoxes = 0, {}, {}
 local GREEN, WHITE = { r = 0, g = 1, b = 0 }, { r = 1, g = 1, b = 1 }
@@ -47,6 +51,10 @@ local houseKnown = true
 local tabBars, movers = {}, nil
 local upgradesOn, upgradeGains, upgradesWhy, finds, ran = false, {}, nil, 0, nil
 local upgradeLevels, sortPicks = {}, {}
+local ordersOn, orderKinds, orderList = false, {}, nil
+local orderCosts, orderGoods, orderHave, orderNeed, orderRewards, orderEach = {}, {}, {}, {}, {}, {}
+local orderBest, orderSort
+local planState, placed = { runs = {}, cleared = 0 }, nil
 local stored = {}
 local RED = { r = 1, g = 0, b = 0 }
 
@@ -59,14 +67,21 @@ local ns = {
     AuctionOtherPrice = function(id) return others[id], NOW - 3600, houseKnown end,
     AuctionOtherHouse = function() return "Blackwater" end,
     AuctionAge = function(seconds) return math.floor(seconds / 3600) .. "h" end,
+    AuctionHouseShown = function() return true end,
     L = function(text, ...) if select("#", ...) > 0 then return text:format(...) end return text end,
     Lower = string.lower,
     Color = function(token, text) return (token == RED and "<red>" or token == GREEN and "<green>" or "") .. text end,
     Font = function(parent) return Text(parent) end,
+    NewEditBox = function(parent)
+        local box = Frame("EditBox", parent)
+        box.SetText = function(self, text) self.text = text end
+        return box
+    end,
     Solid = function(parent) return Frame("Texture", parent) end,
     Border = function() end,
     Tooltip = function() end,
     Print = function() end,
+    PlaceWaypoint = function(title, map, x, y) placed = { title, map, x, y } end,
     SetButtonText = function(button, text) button.label = text end,
     PrimaryButton = function(button) return button end,
     Button = function(parent, text, _, _, onClick)
@@ -90,9 +105,11 @@ ns.Shared = {
     Items = { Name = function(id) return itemNames[id] end, QualityColor = function() return nil end,
         OnLoaded = function(ids, fn) asked[#asked + 1] = { ids = ids, fn = fn } end },
     Parts = {
+        MouseBack = function(link, when) link.goesBack = when end,
         SearchBox = function(parent, _, onChange)
             local box = Frame("EditBox", parent)
             box.text = ""
+            box.hint = Text(box)
             box:SetScript("OnTextChanged", function() onChange() end)
             return box
         end,
@@ -126,11 +143,15 @@ ns.Shared = {
     },
 }
 local browse = {}
+local money = 1000
+local shop = { states = {}, step = "check", a = 2, totals = { 0, 0 }, bought = 0, stopped = 0 }
 ns.Market = {
     C = { SILVER = 100 },
     AfterCut = function(price) return math.floor(price * 0.95) end,
     Style = { TEXT_SIZE = 12, SMALL_SIZE = 11, SEARCH_H = 24, SCROLLBAR = 6, PANEL_FILL = 0.1, PICKED_FILL = 0.2,
-        BORDER_RGB = WHITE, HAVE_RGB = GREEN, RED_RGB = RED, DOCK_W = 380, DOCK_PAD = 10 },
+        BORDER_RGB = WHITE, HAVE_RGB = GREEN, RED_RGB = RED, DOCK_W = 380, DOCK_PAD = 10,
+        HAVE_CODE = "<have>", WARN_CODE = "<warn>", RED_CODE = "<over>",
+        Enable = function(button, on) button.enabled = on end },
     History = { Movers = function() return movers end },
     Settings = { Get = function(key) if stored[key] ~= nil then return stored[key] end return true end,
         Set = function(key, value) stored[key] = value end },
@@ -138,7 +159,69 @@ ns.Market = {
         Order = function(a, b) return upgradeGains[a] > upgradeGains[b] end,
         ByLevel = function(a, b) return upgradeLevels[a] > upgradeLevels[b] end,
         Price = function(id) return prices[id] end,
+        Variant = function() end,
         Find = function() finds = finds + 1 return upgradesWhy end },
+    Sniper = { On = function() return false end },
+    Orders = { costs = orderCosts, goods = orderGoods, have = orderHave, need = orderNeed, rewards = orderRewards,
+        each = orderEach,
+        On = function() return ordersOn end,
+        Favor = function() return 45 end,
+        Best = function() return orderBest end,
+        Find = function(kind, found, _, text, key, up)
+            orderKinds[#orderKinds + 1] = kind .. ":" .. (text or "")
+            orderSort = key .. ":" .. tostring(up)
+            for k in pairs(found) do found[k] = nil end
+            if not orderList then return nil end
+            for i, id in ipairs(orderList) do found[i] = id end
+            return found
+        end },
+    Plan = {
+        Current = function(kind)
+            local plan = planState.current
+            if plan and (not kind or plan.kind == kind) then return plan end
+        end,
+        Make = function(kind, target, mode)
+            planState.made = kind .. ":" .. tostring(target) .. ":" .. tostring(mode)
+            planState.current = planState.next
+            if planState.current then planState.current.kind = kind end
+            return planState.current
+        end,
+        Clear = function() planState.current, planState.cleared = nil, planState.cleared + 1 end,
+        Runs = function() return planState.runs end,
+        ToBuy = function(plan, out)
+            for k in pairs(out) do out[k] = nil end
+            for i, item in ipairs(plan.toBuy) do out[i] = item end
+            return plan.total, plan.unpriced
+        end,
+        Left = function(plan, item) return plan.left[item] end,
+        Against = function(plan, item) return plan.now[item], plan.against[item] end,
+        Pouches = function(plan) return plan.pouches end,
+        Collector = function() return 900 end,
+        OnChange = function(fn) planState.onChange = fn end,
+    },
+    Route = { Start = function(plan) planState.routed = plan end },
+    Shopper = {
+        OnChange = function(fn) shop.onChange = fn end,
+        State = function(item)
+            local state = shop.states[item]
+            if state then return unpack(state) end
+            return "unknown"
+        end,
+        Risk = function(item)
+            local risk = shop.risk and shop.risk[item]
+            if risk then return risk[1], risk[2] end
+        end,
+        Armed = function(item) return shop.armed == item end,
+        Held = function(_, item) return shop.held and shop.held[item] or 0 end,
+        Ready = function() return shop.ready end,
+        Step = function() return shop.step, shop.a, shop.b, shop.c end,
+        Totals = function() return shop.totals[1], shop.totals[2] end,
+        Quoted = function() return shop.quoted end,
+        Buy = function(plan) shop.bought, shop.boughtPlan = shop.bought + 1, plan end,
+        Recheck = function(item) shop.rechecked = item end,
+        Stop = function() shop.stopped = shop.stopped + 1 end,
+    },
+    ORDER_NPCS = { [800] = { 1442, 59, 62.4, "Ziz Fizziks" }, [900] = { 1411, 50, 50, "Dokimi" } },
     Columns = {
         New = function(_, settings, setting, default, onSort)
             return { settings = settings, setting = setting, default = default, onSort = onSort, keys = {} }
@@ -149,9 +232,11 @@ ns.Market = {
             if key then return key, way == "up" end
             return header.default, false
         end,
+        SetText = function(header, key, text) header.texts = header.texts or {}; header.texts[key] = text end,
     },
     Pages = {},
     WRITS = { [ALCHEMY] = { 201, 203, 204 }, [TAILORING] = { 202, 203 } },
+    WRIT_REP = { [201] = 100 },
     Dock = { Refresh = function() refreshed = refreshed + 1 end },
     Window = { Covering = function() return browse.covering end },
     Browse = {
@@ -160,7 +245,8 @@ ns.Market = {
         PickItem = function(itemID, owner, who) browse.item, browse.owner, browse.who = itemID, owner, who end,
     },
     Searches = { Watch = function() end, Stop = function() end, Run = function(search) ran = search end },
-    Worth = { Read = function() return bags end },
+    Worth = { Read = function() return bags end, Each = function(id) return prices[id] end },
+    Bank = { Items = function() return bank end },
     Chart = { New = function(parent)
         local chart = Frame("Frame", parent)
         lastChart = chart
@@ -176,7 +262,10 @@ local env = setmetatable({
         GetItemIconByID = function() return 1 end, GetItemInfo = function() return nil end },
     C_TradeSkillUI = { GetTradeSkillDisplayName = function(id) return professionNames[id] end },
     GameTooltip = Frame("GameTooltip"),
+    IsModifiedClick = function() return modified end,
+    HandleModifiedItemClick = function(link) linked = link end,
     GetServerTime = function() return NOW end,
+    GetMoney = function() return money end,
     UnitFactionGroup = function() return "Horde", "Horde" end,
     wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
 }, { __index = _G })
@@ -237,6 +326,12 @@ buyMoney.amount = 600
 Click("Watch")
 check("Watch adds the picked item at your price", Watch.Target(101) == 600)
 check("and redraws the panel", refreshed > 0)
+modified = true
+env.C_Item.GetItemInfo = function(id) return itemNames[id], "link:" .. id end
+rows[2].scripts.OnClick(rows[2])
+check("a modified click links the row's item instead of picking it", linked == "link:103" and not rows[2].picked.shown)
+modified = false
+env.C_Item.GetItemInfo = function() return nil end
 rows[2].scripts.OnClick(rows[2])
 buyMoney.amount = 50
 Click("Watch")
@@ -340,12 +435,18 @@ check("so an item outside it is not found", IDs() == "")
 pricesSearch:SetText("")
 Pick("All Items")
 check("All Items goes back to your bags", IDs() == "104,102" and filter.label == "All Items")
+bank = { [101] = 2, [102] = 1, [105] = 9 }
+Prices.Draw()
+check("with the bank kept, its items with a scan price join the list, most valuable first", IDs() == "102,101,104")
+bank = nil
+Prices.Draw()
+check("and without it, the list is your bags alone", IDs() == "104,102")
 
 local views = tabBars[#tabBars]
 local labels = {}
 for i, item in ipairs(views.items) do labels[i] = item.label end
-check("Price Graph's list has a switch over it: Items, Dropped and Rose, on Items",
-    table.concat(labels, ",") == "Items,Dropped (price),Rose (price)" and views.painted == "items")
+check("Price Graph's list has a switch over it: Items, Dropped, Rose and Watch List, on Items",
+    table.concat(labels, ",") == "Items,Dropped (price),Rose (price),Watch List" and views.painted == "items")
 local function Notes()
     local notes = {}
     for _, row in ipairs(RowsOf(window)) do notes[#notes + 1] = row.itemID .. "=" .. row.price.text end
@@ -377,6 +478,24 @@ pricesSearch:SetText("")
 views.onPick("items")
 check("Items is your bags again, with the filter back and scan prices on its rows", IDs() == "104,102"
     and filter.shown and Notes() == "104=70;102=2000")
+
+Watch.Set(103, 100)
+views.onPick("watch")
+check("Watch List lists what you watch, under your price first, away from the auction house",
+    IDs() == "103,104" and views.painted == "watch" and note.text == "Watch List: 2, 1 at or under your price")
+check("with scan prices, green when at or under yours, and no filter", Notes() == "103=90;104=70"
+    and RowsOf(window)[1].price.r == GREEN.r and not filter.shown)
+check("the first is picked for the chart", lastChart.painted == 103)
+local watchStop
+for _, c in ipairs(RowsOf(window)[1].children) do if c.kind == "Button" and c.label == "x" then watchStop = c end end
+check("a row's x is there", watchStop and watchStop.shown)
+watchStop.click()
+check("and takes it off the list", Watch.Target(103) == nil and IDs() == "104")
+Watch.Remove(104)
+Prices.Draw()
+check("an empty watch list says how to add to it", IDs() == ""
+    and note.text == "Nothing on your watch list. Search an item to watch it.")
+views.onPick("items")
 
 local function Line(start)
     local found
@@ -417,6 +536,25 @@ others[104] = nil
 Prices.Draw()
 check("the lines go when the price does", Line("Blackwater:") == nil and Line("After the cut") == nil
     and head.height == HEAD_H)
+
+local opened, marketOn = nil, false
+ns.Market.On = function() return marketOn end
+ns.Market.Window.Open = function(page) opened = page end
+check("the Price Graph opens on an item from elsewhere only with The Market on",
+    ns.MarketShowPrices(101) == false and opened == nil)
+marketOn = true
+Pick("Tailoring")
+views.onPick("rose")
+check("with The Market on it opens the window on Price Graph", ns.MarketShowPrices(101) == true and opened == "prices")
+check("back on Items and All Items, whatever list and filter were showing", views.painted == "items"
+    and filter.label == "All Items" and filter.shown)
+local picked
+for _, row in ipairs(RowsOf(window)) do if row.itemID == 101 and row.picked.shown then picked = row end end
+check("searched by the item's name, with the item picked and its chart drawn", pricesSearch.text == "Black Lotus"
+    and picked ~= nil and lastChart.painted == 101)
+pricesSearch:SetText("")
+Prices.Draw()
+ns.Market.On, ns.Market.Window.Open = nil, nil
 
 local buyViews = tabBars[1]
 local function Labels(bar)
@@ -482,6 +620,212 @@ Buy.Refresh()
 check("with no weights the view says so", #UpRows() == 0
     and upList.children[2].text == "Turn on the BiS List to weigh gear for upgrades.")
 upgradesOn = false
+Buy.Show()
+check("turned off, the view goes and Buy is back on the Watch List", Labels(buyViews) == "Watch List,Searches"
+    and buyViews.painted == "watch")
+
+ordersOn = true
+stored.sortOrders, stored.goalCrates, stored.goalWrits, stored.planMode = "", 0, 0, "cheapest"
+Buy.Show()
+check("Crates & Writs on, an Orders view joins Buy's", Labels(buyViews) == "Watch List,Searches,Orders")
+orderList = { 301, 302, 303 }
+itemNames[301], itemNames[302], itemNames[303] = "Waylaid Crate: Herbs", "Waylaid Crate: Ore", "Waylaid Crate: Gems"
+orderCosts[301], orderGoods[301], orderHave[301], orderNeed[301] = 70, 104, 3, 10
+orderCosts[302], orderGoods[302] = 0, 102
+orderGoods[303] = 101
+buyViews.onPick("orders")
+local kindBar, modeBar
+for _, bar in ipairs(tabBars) do
+    if bar.items[1].key == "crates" then kindBar = bar end
+    if bar.items[1].key == "cheapest" then modeBar = bar end
+end
+check("its own tabs pick crates or writs, crates first", kindBar.items[1].key == "crates"
+    and kindBar.items[2].key == "writs" and kindBar.painted == "crates")
+local orderFrame
+for _, child in ipairs(kindBar.parent.children) do
+    local first = child.children[1]
+    if first and first.kind == "EditBox" and first.hint then orderFrame = child end
+end
+check("its search is its own", orderFrame.children[1].hint.text == "Search by name")
+rows = RowsOf(orderFrame)
+check("lists crates in the order given", #rows == 3 and rows[1].itemID == 301 and rows[3].itemID == 303
+    and orderKinds[#orderKinds] == "crates:")
+check("sorted by gold per Favor by default", orderSort == "each:false")
+orderEach[301], orderRewards[301] = 14, 5
+Buy.Draw()
+rows = RowsOf(orderFrame)
+check("each with its Favor and gold per Favor", rows[1].price.text == "5 Favor  14 each")
+stored.sortOrders = "cost:up"
+Buy.Draw()
+rows = RowsOf(orderFrame)
+check("by cost, each with what you hold, what it needs and what the rest costs", orderSort == "cost:true"
+    and rows[1].price.text == "3/10  70")
+check("held in full says Ready, unpriced says so", rows[2].price.text == "Ready"
+    and rows[3].price.text == "Not in your scans yet")
+rows[1].scripts.OnClick(rows[1])
+check("a click searches for the goods that fill it", ran and ran.text == "Peacebloom")
+local goalBox
+for _, child in ipairs(orderFrame.parent.children) do
+    for _, inner in ipairs(child.children) do
+        if inner.kind == "EditBox" and inner.estimate then goalBox = inner end
+    end
+end
+check("the goal says how much Favor you have", goalBox and goalBox.label.text == "Favor to Earn (you have 45)")
+orderBest = 14
+goalBox.text = "100"
+goalBox.scripts.OnTextChanged(goalBox, true)
+check("a goal is kept and priced at the best rate", stored.goalCrates == 100 and goalBox.estimate.text == "about 1400")
+goalBox.text = ""
+goalBox.scripts.OnTextChanged(goalBox, true)
+check("an empty goal prices nothing", stored.goalCrates == 0 and goalBox.estimate.text == "")
+orderFrame.children[1].text = "o"
+Buy.Draw()
+check("typing goes to its own list, not your scans", orderKinds[#orderKinds] == "crates:o" and #RowsOf(orderFrame) == 3)
+orderFrame.children[1].text = ""
+kindBar.onPick("writs")
+check("the writs tab lists writs", orderKinds[#orderKinds] == "writs:" and kindBar.painted == "writs")
+check("with its goal in reputation", goalBox.label.text == "Reputation to Earn")
+check("writs pick Cheapest or Fastest", modeBar.shown and modeBar.painted == "cheapest")
+modeBar.onPick("fastest")
+check("and keep the pick", stored.planMode == "fastest" and modeBar.painted == "fastest")
+kindBar.onPick("crates")
+check("crates have only the cheapest", not modeBar.shown)
+local planButton, runsButton, routeButton
+for _, b in ipairs(buttons) do
+    if b.label == "Plan" then planButton = b end
+    if b.label == "Runs" then runsButton = b end
+    if b.label == "Route" then routeButton = b end
+end
+check("no Route without a plan", not routeButton.shown)
+stored.goalCrates = 60
+planButton.click()
+check("Plan asks for the goal with the pick", planState.made == "crates:60:fastest")
+check("and says when there is nothing to plan", orderFrame.children[2].text
+    == "Nothing to plan: scan the auction house or set an amount to earn.")
+planState.next = { orders = { { id = 301, reward = 40 } }, toBuy = { 104, 102 }, total = 500,
+    left = { [104] = 7, [102] = 1 }, now = { [104] = 30, [102] = 90 }, against = { [104] = "over" } }
+planButton.click()
+rows = RowsOf(orderFrame)
+check("a plan lists what is left to buy, then what to hand in", #rows == 3 and rows[1].itemID == 104
+    and rows[2].itemID == 102 and rows[3].itemID == 301)
+check("with how many and the price against the plan's", rows[1].price.text == "x7  <over>30|r"
+    and rows[2].price.text == "x1  90")
+check("and who takes it", rows[3].price.text == "Dokimi")
+check("its note counts the orders, the reward and what is left to buy", orderFrame.children[2].text
+    == "1 crates for 40 Favor; 500 left to buy")
+check("Plan becomes Clear Plan", planButton.text == "Clear Plan")
+routeButton.click()
+check("Route sets off round the plan", routeButton.shown and planState.routed == planState.current)
+local shopButton
+for _, b in ipairs(buttons) do
+    if b.label == "" then shopButton = b end
+end
+local shopNote = shopButton.parent.children[2]
+check("a plan shows its Buy button, which first checks every price", shopButton.parent.shown
+    and shopButton.text == "Check Prices (2)" and shopButton.enabled)
+shopButton.click()
+check("and runs the plan's buying", shop.bought == 1 and shop.boughtPlan == planState.current)
+shop.states[104] = { "ready", 7, 210, 7, 210, 20 }
+shop.states[102] = { "none", 0, 0, 0, 0, 0 }
+shop.step, shop.a, shop.b, shop.c = "buy", 104, 7, 210
+shop.totals = { 210, 1 }
+Buy.Draw()
+rows = RowsOf(orderFrame)
+check("live prices take the scan's place on the shopping list", rows[1].price.text == "x7  210"
+    and rows[2].price.text == "x1  none listed")
+check("the button names the next buy", shopButton.text == "Buy Peacebloom x7 for 210" and shopButton.enabled)
+check("the note totals the rest and counts what is not listed",
+    shopNote.text == "210 for the rest at today's prices; 1 not listed")
+shop.states[104] = { "ready", 5, 150, 5, 150, 5 }
+shop.states[102] = { "stacks", 0, 0, 0, 0, 3 }
+money = 100
+Buy.Draw()
+rows = RowsOf(orderFrame)
+check("fewer listed than needed, or more than your gold, says so", rows[1].price.text == "x5/7  <over>150|r"
+    and rows[2].price.text == "x1  only in bigger stacks" and shopNote.text:find("110 short", 1, true))
+shop.held = { [104] = 7 }
+Buy.Draw()
+rows = RowsOf(orderFrame)
+check("goods held back for their writ say so", rows[1].price.text == "x7  waits for its writ")
+shop.held = nil
+money = 1000
+shop.risk, shop.armed, shop.ready = { [104] = { "usual", 20 } }, 104, false
+Buy.Draw()
+check("over its usual price, a second click buys, after a moment",
+    shopButton.text == "Confirm: Peacebloom x7 for 210" and not shopButton.enabled
+    and shopNote.text == "Over its usual 20: click again to buy")
+rows = RowsOf(orderFrame)
+check("and its row warns", rows[1].price.text == "x5/7  <warn>150|r")
+shop.risk[104], shop.ready = { "raised", 25 }, true
+Buy.Draw()
+check("as does a price that went up here", shopButton.enabled
+    and shopNote.text == "Up from 25 when you first saw it: click again to buy")
+shop.risk[104] = { "missed", 22 }
+Buy.Draw()
+check("or one that rose after a buy failed", shopNote.text == "Up from 22, the price you clicked: click again to buy")
+shop.risk[104] = { "raised", 25 }
+shop.step, shop.c, shop.quoted = "quoted", 260, { total = 260, cost = 210 }
+Buy.Draw()
+check("a quote over the price asks again", shopButton.text == "Confirm: Peacebloom x7 for 260"
+    and shopNote.text == "The game asks 260, more than 210: click again to buy")
+shop.risk, shop.quoted.item, shop.quoted.count = nil, 104, 5
+Buy.Draw()
+rows = RowsOf(orderFrame)
+check("and the quote takes the row's price, warned", rows[1].price.text == "x5/7  <warn>260|r")
+shop.quoted.item = 102
+Buy.Draw()
+rows = RowsOf(orderFrame)
+check("a quote for another item leaves the row as listed", rows[1].price.text == "x5/7  150")
+shop.risk = { [104] = { "raised", 25 } }
+shop.step = "busy"
+Buy.Draw()
+check("while buying the button waits", shopButton.text == "Buying" and not shopButton.enabled)
+shop.step = "done"
+Buy.Draw()
+check("with only unlisted goods left it is done", shopButton.text == "Bought all that is listed at a good price")
+rows[1].scripts.OnClick(rows[1], "RightButton")
+check("a right click on an item checks its price again", shop.rechecked == 104)
+shop.rechecked = nil
+rows[3].scripts.OnClick(rows[3], "RightButton")
+check("but not on an order", shop.rechecked == nil)
+shop.states, shop.risk, shop.armed, shop.quoted, shop.step, shop.a = {}, nil, nil, nil, "check", 2
+Buy.Draw()
+planState.current.unpriced = true
+Buy.Draw()
+check("a total missing some prices says so", orderFrame.children[2].text == "1 crates for 40 Favor; 500+ left to buy")
+rows[3].scripts.OnClick(rows[3])
+check("a click on an order marks who takes it", placed and placed[1] == "Dokimi" and placed[2] == 1411)
+rows[1].scripts.OnClick(rows[1])
+check("a click on an item searches for it", ran and ran.text == "Peacebloom")
+planState.current.toBuy, planState.current.pouches = {}, 250
+Buy.Draw()
+check("all bought, it says what is left to hand in, with the pouches", orderFrame.children[2].text
+    == "1 left to hand in; a click marks where on your map; Coin Pouches about 250")
+check("Runs is no way back for the mouse's Back button", not runsButton.goesBack())
+planState.runs[1] = { kind = "crates", began = 0, ended = 1800, reward = 40, spent = 900, pouch = 0,
+    done = { { id = 302, reward = 40, cost = 800 } } }
+runsButton.click()
+rows = RowsOf(orderFrame)
+check("Runs lists what each run handed in and its cost", #rows == 1 and rows[1].itemID == 302
+    and rows[1].price.text == "40 Favor  800")
+check("with the last run's summary", orderFrame.children[2].text == "Last run: 40 Favor in 30 min, spent 900")
+check("Runs becomes Back, for the mouse's Back button too", runsButton.text == "Back" and runsButton.goesBack())
+check("the Buy button hides with the runs", not shopButton.parent.shown)
+check("Route hides with the runs", not routeButton.shown)
+runsButton.click()
+check("Back shows the plan again", #RowsOf(orderFrame) == 1 and runsButton.text == "Runs")
+planButton.click()
+check("Clear Plan clears it and the orders come back", planState.cleared == 1 and #RowsOf(orderFrame) == 3
+    and planButton.text == "Plan" and not routeButton.shown)
+kindBar.onPick("writs")
+orderList = nil
+Buy.Draw()
+check("without QoL's data the view says so", #RowsOf(orderFrame) == 0
+    and orderFrame.children[2].text == "Turn on Quality of Life")
+local stops = shop.stopped
+Buy.Hide()
+check("leaving Buy stops checking prices", shop.stopped == stops + 1)
+ordersOn = false
 Buy.Show()
 check("turned off, the view goes and Buy is back on the Watch List", Labels(buyViews) == "Watch List,Searches"
     and buyViews.painted == "watch")

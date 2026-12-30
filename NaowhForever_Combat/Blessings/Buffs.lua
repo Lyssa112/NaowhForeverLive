@@ -7,6 +7,7 @@ local BY_KEY, FAMILY, GREATER = B.BY_KEY, B.FAMILY, B.GREATER
 
 local EXPIRING = 300
 local MAX_AURAS = 40
+local MINUTE = 60
 
 local function CastSpell(key, members)
     local entry = BY_KEY[key]
@@ -19,26 +20,32 @@ local function CastSpell(key, members)
     return greater or HighestKnown(entry.ranks)
 end
 
-local memoAt
+local memoAt, soonest
 local memo, scratch = {}, {}
 
 local function BeginAuraMemo()
-    memoAt = GetTime()
+    memoAt, soonest = GetTime(), math.huge
     for _, seen in pairs(memo) do seen.stale = true end
 end
 
 local function EndAuraMemo()
     memoAt = nil
+    return soonest
+end
+
+local function Track(has, left)
+    if memoAt and left and left > 0 then soonest = math.min(soonest, memoAt + left % MINUTE) end
+    return has, left
 end
 
 local function Found(v)
     if v == true then return true end
-    return true, v - GetTime()
+    return Track(true, v - GetTime())
 end
 
 local function BuffState(unit, key)
     if C_Secrets.ShouldAurasBeSecret() then
-        if B.HiddenAuras() then return B.Remembered(unit, key) end
+        if B.HiddenAuras() then return Track(B.Remembered(unit, key)) end
         return nil
     end
     local seen
@@ -108,6 +115,7 @@ local function Survey(members)
     local queue = s.queue
     local players = Store().players
     local spells, singles = {}, {}
+    local live = not C_Secrets.ShouldAurasBeSecret()
     for _, member in ipairs(members) do
         local key = Assigned(member)
         if key and spells[key] == nil then
@@ -119,6 +127,7 @@ local function Survey(members)
         local spell = key and spells[key]
         if spell and UnitIsConnected(member.unit) and not UnitIsDeadOrGhost(member.unit) then
             local has, remaining = BuffState(member.unit, key)
+            if live and has ~= nil then B.NoteState(member.guid, key, has, remaining) end
             if has == false then
                 s.missing = s.missing + 1
                 s.shortest = 0
@@ -161,6 +170,32 @@ local function Survey(members)
     for i = #queue, math.max(due, keep) + 1, -1 do queue[i] = nil end
     if due == 0 and keep == 0 then s.target = nil end
     s.rank, s.left = rank, left
+    s.blessed = s.missing == 0 and s.shortest ~= nil and s.shortest >= EXPIRING
+    return s
+end
+
+local function CombatSurvey(members)
+    local s = { missing = 0, classDue = 0, classMissing = 0, near = 0 }
+    local players = Store().players
+    for _, member in ipairs(members) do
+        local key = Assigned(member)
+        local has, remaining, dead = nil, nil, UnitIsDeadOrGhost(member.unit)
+        if key and member.targetable and (Secret(dead) or not dead) then has, remaining = B.Remembered(member.unit, key) end
+        if has == false then
+            s.missing = s.missing + 1
+            s.shortest = 0
+        elseif remaining and (not s.shortest or remaining < s.shortest) then
+            s.shortest = remaining
+        end
+        local due = has == false or (remaining and remaining < EXPIRING)
+        if due then
+            s.near = s.near + 1
+            if not players[member.guid] then
+                s.classDue = s.classDue + 1
+                if has == false then s.classMissing = s.classMissing + 1 end
+            end
+        end
+    end
     return s
 end
 
@@ -177,5 +212,6 @@ B.BeginAuraMemo, B.EndAuraMemo = BeginAuraMemo, EndAuraMemo
 B.BuffState = BuffState
 B.ByUrgency = ByUrgency
 B.Survey = Survey
+B.CombatSurvey = CombatSurvey
 B.WaitedFor = WaitedFor
 B.Due = Due

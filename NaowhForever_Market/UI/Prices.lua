@@ -1,14 +1,18 @@
--- Prices.lua: the Price Graph page: any item in your scans, found by name, picked from your bags, by a writ's profession or among the items whose price moved most, with its lowest price each day.
+-- Prices.lua: the Price Graph page: any item in your scans, found by name, picked from your bags, by a writ's profession, among the items whose price moved most or on your watch list, with its lowest price each day, and opened on one item from elsewhere (ns.MarketShowPrices).
 local ns = _G.NaowhForever
+
+local GetItemNameByID = C_Item.GetItemNameByID
 
 local T = ns.THEME
 local Market = ns.Market
 local St = Market.Style
 local Parts = ns.Shared.Parts
 local Items = ns.Shared.Items
-local Chart, Worth, Finder, Houses = Market.Chart, Market.Worth, Market.Finder, Market.Houses
+local Chart, Worth, Finder, Houses, Bank, Watch = Market.Chart, Market.Worth, Market.Finder, Market.Houses, Market.Bank,
+    Market.Watch
 local History = Market.History
 
+local PAGE = "prices"
 local LIST_W, PANE_GAP = 280, 12
 local HEAD_H, HEAD_ICON, NAME_SIZE, NAME_GAP, SUB_GAP = 48, 40, 18, 10, 4
 local LINE_H = St.SMALL_SIZE + SUB_GAP
@@ -16,14 +20,16 @@ local MAX_RESULTS = 50
 local BUTTON_W, BUTTON_H = 100, 24
 local FILTER_W, FILTER_GAP = 96, 6
 local ALL_ITEMS, ALL_WRITS = -1, 0
-local ITEMS, DROPPED = "items", "dropped"
+local ITEMS, DROPPED, WATCH = "items", "dropped", "watch"
 local VIEWS = {
     { key = ITEMS, label = "Items", tip = "The items in your bags, or any item in your scans by name." },
     { key = DROPPED, label = "Dropped (price)", tip = "The items whose lowest price fell most between your last two days of prices." },
     { key = "rose", label = "Rose (price)", tip = "The items whose lowest price rose most between your last two days of prices." },
+    { key = WATCH, label = "Watch List", tip = "Your watch list: the items you want, and when they are at or under your price." },
 }
 local NOTE_GAP = "  "
 local TEXT_BAGS = ns.L("In your bags")
+local TEXT_BAGS_BANK = ns.L("In your bags or bank")
 local TEXT_ALL_ITEMS = ns.L("All Items")
 local TEXT_ALL_WRITS = ns.L("All Writs")
 local TEXT_BY_PROFESSION = ns.L("Writs by Profession")
@@ -38,22 +44,45 @@ local TEXT_NO_MOVERS = ns.L("No item's price moved.")
 local TEXT_DROPPED = ns.L("Biggest drops, last two days")
 local TEXT_ROSE = ns.L("Biggest rises, last two days")
 local TEXT_CHANGE = "%+.0f%%"
+local TEXT_WATCH_LIST = ns.L("Watch List: %d, %d at or under your price")
+local TEXT_WATCH_EMPTY = ns.L("Nothing on your watch list. Search an item to watch it.")
 
 local page, views, head, chart, empty, watch, finder, filter
 local view = ITEMS
 local shown = ALL_ITEMS
 local writSets = {}
+local held = {}
+local watched = {}
+
+local function ByHeld(a, b)
+    if held[a] ~= held[b] then return held[a] > held[b] end
+    return a < b
+end
 
 local Page = {}
-Market.Pages.prices = Page
+Market.Pages[PAGE] = Page
 
 local function FromBags(found)
     wipe(found)
+    wipe(held)
     for _, entry in ipairs(Worth.Read()) do
-        if #found >= MAX_RESULTS then break end
-        if Finder.Scan(entry.itemID) then found[#found + 1] = entry.itemID end
+        if Finder.Scan(entry.itemID) then
+            found[#found + 1] = entry.itemID
+            held[entry.itemID] = entry.worth
+        end
     end
-    return TEXT_BAGS
+    local bank = Bank.Items()
+    if bank then
+        for id, count in pairs(bank) do
+            if Finder.Scan(id) then
+                if not held[id] then found[#found + 1] = id end
+                held[id] = (held[id] or 0) + Worth.Each(id) * count
+            end
+        end
+    end
+    table.sort(found, ByHeld)
+    for i = #found, MAX_RESULTS + 1, -1 do found[i] = nil end
+    return bank and TEXT_BAGS_BANK or TEXT_BAGS
 end
 
 local function FromMovers(found)
@@ -65,8 +94,16 @@ local function FromMovers(found)
     return view == DROPPED and TEXT_DROPPED or TEXT_ROSE
 end
 
+local function FromWatch(found)
+    wipe(found)
+    for _, id in ipairs(Watch.Items(watched)) do found[#found + 1] = id end
+    if #found == 0 then return TEXT_WATCH_EMPTY end
+    return TEXT_WATCH_LIST:format(#found, Watch.UnderCount())
+end
+
 local function FromList(found)
     if view == ITEMS then return FromBags(found) end
+    if view == WATCH then return FromWatch(found) end
     return FromMovers(found)
 end
 
@@ -164,7 +201,7 @@ local function FilterMenu(_, root)
 end
 
 local function OpenFilter()
-    ns.ContextMenu(filter, FilterMenu)
+    ns.ContextMenu(filter, FilterMenu, true)
 end
 
 local function ShowView(key)
@@ -174,7 +211,7 @@ local function ShowView(key)
     filter:SetShown(items)
     finder.search:SetWidth(items and LIST_W - FILTER_W - FILTER_GAP or LIST_W)
     finder.only = items and shown ~= ALL_ITEMS and WritSet(shown) or nil
-    finder.side = not items and MoverNote or nil
+    finder.side = not items and key ~= WATCH and MoverNote or nil
     finder.picked = nil
     finder.scroll:SetVerticalScroll(0)
     Page.Draw()
@@ -189,7 +226,20 @@ local function BuildHead()
     head.icon:SetPoint("TOPLEFT", 0, -(HEAD_H - HEAD_ICON) / 2)
     head.name = ns.Font(head, NAME_SIZE, nil, T.fg, true)
     head.name:SetPoint("TOPLEFT", head.icon, "TOPRIGHT", NAME_GAP, 0)
-    head.name:SetPoint("RIGHT")
+    if Market.Tools and Market.Tools() then
+        local ranges, at = { 7, 14, 30, 90 }, 2
+        local range
+        range = ns.Button(head, "14 days", BUTTON_W, BUTTON_H, function()
+            at = at % #ranges + 1
+            chart.days = ranges[at]
+            ns.SetButtonText(range, chart.days .. " days")
+            Page.Draw()
+        end)
+        range:SetPoint("TOPRIGHT")
+        head.name:SetPoint("RIGHT", range, "LEFT", -NAME_GAP, 0)
+    else
+        head.name:SetPoint("RIGHT")
+    end
     head.name:SetJustifyH("LEFT")
     head.name:SetWordWrap(false)
     head.sub = ns.Font(head, St.SMALL_SIZE, nil, T.muted)
@@ -215,7 +265,7 @@ function Page.Build(parent)
     views = Parts.Tabs(page, LIST_W, VIEWS, ShowView, true)
     views:SetPoint("TOPLEFT")
     Parts.PaintTabs(views, view)
-    finder = Finder.New(page, LIST_W, FromList, Page.Draw)
+    finder = Finder.New(page, LIST_W, FromList, Page.Draw, true)
     finder.frame:SetPoint("TOPLEFT", views, "BOTTOMLEFT", 0, -PANE_GAP)
     finder.frame:SetPoint("BOTTOMLEFT")
     finder.search:SetWidth(LIST_W - FILTER_W - FILTER_GAP)
@@ -227,6 +277,22 @@ end
 function Page.Show()
     page:Show()
     Page.Draw()
+end
+
+function Page.ShowItem(itemID)
+    if view ~= ITEMS then ShowView(ITEMS) end
+    if shown ~= ALL_ITEMS then Show(ALL_ITEMS) end
+    finder.search:SetText(GetItemNameByID(itemID) or "")
+    finder.picked, finder.at = itemID, nil
+    finder.scroll:SetVerticalScroll(0)
+    Page.Draw()
+end
+
+function ns.MarketShowPrices(itemID)
+    if not (itemID and Market.On()) then return false end
+    Market.Window.Open(PAGE)
+    Page.ShowItem(itemID)
+    return true
 end
 
 function Page.Refresh()

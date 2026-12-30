@@ -6,7 +6,7 @@ local T = ns.THEME
 local Parts, View, St = ns.Shared.Parts, ns.Shared.View, ns.Shared.Style
 local WIDTH, HEIGHT, PAD, HEADER = 350, 450, 14, 100
 local HOVER_W, HOVER_H = 260, 98
-local HUD_W, HUD_H, HUD_ICON, HUD_TEXT_X = 280, 102, 24, 46
+local HUD_W, HUD_H, HUD_ICON, HUD_TEXT_X, HUD_BIOME_H = 280, 102, 24, 46, 16
 local TITLE_SIZE, TEXT_SIZE, SMALL_SIZE = 14, 12, 11
 local ROW_TOP, ROW_GAP, ROW_BOTTOM = 8, 5, 9
 local BUTTON_W, BUTTON_H, BUTTON_GAP = 100, 24, 8
@@ -277,6 +277,11 @@ function Z.NewHUD(parent, preview)
     frame.detail:SetJustifyH("LEFT")
     frame.button = ns.Button(frame, TEXT_DETAILS, BUTTON_W, BUTTON_H, function() HUDDetails(frame) end)
     frame.button:SetPoint("BOTTOMRIGHT", -PAD, ROW_BOTTOM)
+    frame.biome = ns.Font(frame, SMALL_SIZE, nil, T.fg)
+    frame.biome:SetPoint("TOPLEFT", frame.detail, "BOTTOMLEFT", 0, -ROW_GAP)
+    frame.biome:SetPoint("RIGHT", -PAD, 0)
+    frame.biome:SetJustifyH("LEFT")
+    frame.biome:SetWordWrap(false)
     ns.Tooltip(frame.icon, TEXT_SETTINGS, TEXT_MANAGE)
     if preview then frame.button:EnableMouse(false) end
     return frame
@@ -295,6 +300,12 @@ function Z.PaintHUD(frame, mapID, preview)
     frame.detail:SetText(text)
     local color = text == "" and T.muted or skill < fishing[1] and St.TIME_OUT_RGB or skill < fishing[2] and St.TIME_LOW_RGB or St.HAVE_RGB
     frame.detail:SetTextColor(color.r, color.g, color.b)
+    local biomes = ""
+    if S.Get("zoneInfoBiomes") then
+        biomes = preview and Z.BiomeText(info and info.name) or Z.MapBiomeText(mapID)
+    end
+    frame.biome:SetText(biomes)
+    frame:SetHeight(HUD_H + (biomes ~= "" and HUD_BIOME_H or 0))
     frame.button:SetEnabled(not InCombatLockdown())
 end
 

@@ -1,8 +1,8 @@
 # BiS List
 
 Your best-in-slot picks for every gear slot, ranked: your BiS (an orange star), your second
-pick (a silver one), then the rest. Picks come from what most level-60 pre-raid lists agree on for
-your spec, then MythicSim's simmed level-60 gear for it (its pre-raid BiS, and its best trinkets in
+pick (a silver one), then the rest. Picks come from what Wowhead's Forever BiS guide for your spec
+ranks BiS, then what most level-60 pre-raid lists agree on for it, then MythicSim's simmed level-60 gear for it (its pre-raid BiS, and its best trinkets in
 sim order), then wowsrc.com's ranking for it, then ForeverChanges' picks for it that wowsrc does not
 rank, then every other item those pre-raid lists name, from every dungeon drop, every piece of
 crafted gear, every class quest reward and every rare or epic world drop your class can use, or from Alt+Shift-clicking any item. The list has its
@@ -10,7 +10,10 @@ own window (`/nfbis`, a key binding, or the BiS stat in the Dungeon Journal): yo
 on the left, a card per slot with its picks on the right, where to run next (a waypoint on
 whoever has your BiS out in the world) and the best enchant for what you wear; and a Quests
 page, the quests that reward a pick you do not have yet, as the Dungeon Journal shows its own;
-and Generate BiS List, an Auto list that keeps your best gear for your level as you level.
+and Generate BiS List, a choice of Auto BiS, Pre-raid BiS or Raid BiS.
+Pre-raid and Raid pages show your spec's ready-made lists (`preRaid` and `raid` in the BiS data),
+slot by slot, with Use This List to make one your list. A spec with no raid list out yet gets one
+ranked by its stat weights from the raid drops and its pre-raid picks (`B.Auto.Raid`).
 With Route Page on (off by default), a Route page lists every place your picks come from,
 backups included, in the order you put them in.
 Listed items say so on their tooltip, and call out when they drop. Lists are shared by every
@@ -34,54 +37,59 @@ BiS/
   BiS.lua             settings, a list's shape, change listeners (ns.BiS)
   Constants.lua       the numbers several files share: the hand slots, a list name's length (B.C)
   Data/               generated, no logic
-    BiS.lua           the pre-raid lists' agreed picks and MythicSim's per spec, then wowsrc.com's ranking, ForeverChanges' and the lists' others, its trinkets in sim order, and item sources (Tools/build/bis_data.py)
     Leveling.lua      each spec's gear at levels 30, 40, 50 and 60 for each side, and its sources (Tools/build/leveling_bis.py)
     Crafts.lua        the gear professions craft, its facts and profession, for the picker (Tools/build/bis_crafts.py)
     ClassQuests.lua   the gear class quests reward, its facts, source and quest, for the picker (Tools/build/bis_class_quests.py)
     WorldDrops.lua    the rare and epic gear that drops anywhere in the world, its facts, for the picker (Tools/build/bis_world_drops.py)
     QuestLevels.lua   the level you can first take a quest that rewards a piece of gear, where above its own (Tools/build/bis_quest_levels.py)
-    Spots.lua         where the NPC with a BiS stands out in the world, and the other faction's vendor (Tools/build/bis_spots.py)
+    Spots.lua         where the NPC with a BiS stands out in the world, the other faction's vendor and who each seller sells to (Tools/build/bis_spots.py)
     Enchants.lua      every enchant, what it gives and goes on, the skill it needs (Tools/build/enchants.py)
+    SpecIcons.lua     each spec's icon, for Second List
   Rankings.lua        rankings, a level's picks, dungeon drops, crafts, class quest rewards, world drops, sources, Run Next (B.Rankings)
   Lists.lua           your lists, their old formats, the Auto list's, and the ns calls that change them (B.Lists)
+  Second.lua          Second List: another list, often your off spec's, marked beside yours (B.Second)
+  Compare.lua         your list and your Second List slot by slot, for the Compare view (B.Compare)
   Gains.lua           what your BiS gets you: Gear Score and stats over what you wear (B.Gains)
   Upgrades.lua        how much stronger each BiS makes you, in percent, by your spec's weights (B.Upgrades)
   Auto.lua            the Auto list: your best gear for your level, refreshed as you level and gear up (B.Auto)
-  Enchants.lua        the best enchant for what you wear, for your spec and the item's level (B.Enchants)
+  Enchants.lua        the best enchant for what you wear, for your spec and the item's level, and each pick's planned enchant (B.Enchants)
   Sharing.lua         export and import strings (ns.ExportBisList, ns.ImportBisList)
   MythicSim.lua       your character as MythicSim's Forever sim reads it (B.MythicSim)
-  Marks.lua           your list's rank on item tooltips, and Alt+Shift-click to add or take off an item
+  Marks.lua           your list's rank on item tooltips, the other specs' pre-raid ranks, and Alt+Shift-click to add or take off an item
   Alerts.lua          Drop Alert: which picks, chat line, sounds, and the loot events while it is on (B.Alerts)
   Quests.lua          the quests that reward your picks, by zone, as the Journal's quests (B.Quests)
   Sources.lua         where a click on an item's source goes: Journal, quest, waypoint, recipe, map, Wowhead (B.Sources)
   View/
     Style.lua         what only the BiS List draws, over Shared/Style.lua (B.Style)
-    View.lua          the list page and a slot's picker, on the shared engine (B.View)
+    View.lua          the list page, a slot's picker and the Pre-raid and Raid pages, on the shared engine (B.View)
     Cells.lua         what the rows share: the gain cell, where an item drops, the hover zones (B.View.Cells)
     Summary.lua       how many are yours, the filter, the bar of your slots, pinned over the list
-    EnchantBadge.lua  the enchant dot on a slot's icon and its advice (B.View.EnchantBadge)
+    EnchantBadge.lua  the enchant dot on a slot's icon and its advice (B.View.EnchantBadge), a pick's planned enchant and its menu
     SlotRow.lua       a slot's row: the slot, its BiS, the gain, where it drops, its picks
     PickRow.lua       a pick in the picker, and the hover, clicks and move buttons a backup shares
     BackupRow.lua     a backup pick under its slot's row, joined by a tree line
+    CompareHead.lua   the Compare view's filter and a heading per list, pinned over the rows
+    CompareRow.lua    a slot in the Compare view: both lists' BiS, or one wide cell when they match
     PlaceRow.lua      a place to run next, or a step of the Route with its move buttons
     ScoreCard.lua     the Gear Score card under the paperdoll
     Paperdoll.lua     your model in your BiS, turned and zoomed, the slots as the game lays them out
     Toast.lua         Drop Alert's alert on screen, drawn by your settings, live and in its preview (B.Toast)
     RollBadge.lua     your star and rank over the game's roll frame (B.RollBadge)
-    Bags.lua          Bag Marks: the slot marks on your bags' items, the game's, EllesmereUI's, or Baganator's
+    Bags.lua          Bag Marks: the slot marks on your bags' items, the game's, EllesmereUI's, Baganator's or Bagnon's
     QuestsPage.lua    the Quests page: the Journal's quest and item rows, on a Journal view
   UI/
     NewList.lua       the New List dialog: name, Only for, a list or Pre-raid BiS to start from (B.OpenNewList)
     Actions.lua       new, rename, delete, import, export, test: the window and page share them (B.Actions)
     Picker.lua        a slot's picker, in a side panel beside the window
     Window.lua        the window (ns.OpenBisWindow, /nfbis, its key binding)
-    AlertTest.lua     Play Test: Drop Alert with your first BiS (B.Alerts.Test)
+    AlertTest.lua     Play Test: Drop Alert with your first BiS, and your Second List's (B.Alerts.Test)
     AlertPreview.lua  Drop Alert's live preview on its settings card (B.AlertStudio)
     SettingsPage.lua  its settings page (BiS List/Settings); Stat Weights, the Character Panel and the
                       Gear Score add their cards
 ```
 
-Other modules call in through `ns`: `ns.IsBisItem` (the Journal, Bag Space, the loot feed),
+Other modules call in through `ns`: `ns.IsBisItem` (the Journal, the loot feed), `ns.OnBisLists` (your list or
+your Second List: what Bag Space, Destroy Cheapest, the Scrap Marker and Disenchant keep),
 `ns.AddBisItem`, `ns.PromoteBisItem`, `ns.RemoveBisItem` (the Journal's item menu),
 `ns.ImportBisList` (the profile import), `ns.OpenBisWindow`.
 
@@ -90,7 +98,7 @@ Other modules call in through `ns`: `ns.IsBisItem` (the Journal, Bag Space, the 
 | What | Where |
 | --- | --- |
 | A colour, a size, a font size, an icon | `View/Style.lua`, or `Shared/Style.lua` for the house look (the stars) |
-| What a class can wear or wield | `Rankings.lua` |
+| What a class can wear or wield | `Rankings.lua`; items locked to some classes, `python Tools/build/class_locks.py` with each new build |
 | A spec's ranking | `python Tools/build/bis_data.py` (daily in CI); MythicSim's picks before it and its trinket order, `python Tools/build/mythicsim_bis.py`, ForeverChanges' after it, `python Tools/build/foreverchanges_bis.py`, the pre-raid lists' votes, `python Tools/build/site_bis.py`, then `bis_data.py` |
 | A spec's gear at levels 30 to 60 (the Auto list's pool) | `python Tools/build/leveling_bis.py` |
 | The crafted gear the picker offers | `python Tools/build/bis_crafts.py`, after the Professions' recipe data changes |
@@ -108,8 +116,33 @@ Other modules call in through `ns`: `ns.IsBisItem` (the Journal, Bag Space, the 
   route = { placeName... }, bySpec = { [spec] = { slots, extra, route } } }`: `slots[slot]` is a slot's
   BiS, `extra[slot]` its next picks in order, `route` the order of the Route's steps. Each spec keeps
   its own picks and route on a list; switching parks the current ones under `bySpec`.
+- Planned Enchants (`bisPlannedEnchants`, off) gives each BiS pick an enchant: the best for that item at
+  its level by your weights (as the wand works it out for what you wear), unless one is picked from the
+  menu on the pick's enchant, or No enchant. A pick is kept in the list's `enchants[slot]` (the spell, or
+  false for none), parked per spec with the picks; nil is the best, so Best in Every Slot just clears them.
+  A picked enchant that no longer fits the slot's BiS (a new item) gives way to the best. The planned
+  enchants count in the Gear Score card's stats against the enchant on what you wear now; the score itself
+  is item levels, so enchants do not move it. The card reads `GetItemStats`, which leaves a worn item's
+  enchant out, so the worn enchant is taken off by its own stats. An enchant's weapon damage and threat have
+  no stat on the card. Shared list strings do not carry the planned enchants.
 - Picking a class list keeps the spec tab you are on, even when the list has no picks there:
   the tab is the spec you are editing, and its spec-only lists are offered beside it.
+- Second List (None until you pick one, in Lists or the list menu) is one other list and spec whose items are
+  marked too: a line with its spec's icon on the tooltip, that icon after your star in the bags, its name on
+  Drop Alert and the roll badge. `ns.IsBisItem` stays your own list's rank, so the Journal, the loot feed and the
+  roll bars read as before; `ns.OnBisLists` answers for both, for what must never be sold or destroyed.
+- It is kept per character as `bisSecond[char] = { id, spec, mainID, mainSpec }`. When you use the list it
+  names, the one you came from takes its place, so opening your off spec's tab does not leave your main spec's gear
+  unmarked and unprotected. `mainID` follows the list you use on that spec.
+- Compare, over Your List, shows your list and your Second List side by side; picking one there makes it your Second
+  List. It is kept with the Second List (`compare`), so it is as you left it next time. A heading uses its list, as a
+  spec tab does, so the paperdoll, the score card and the picker need nothing of their own and either list can be
+  changed. The two keep their columns when they swap (`leftKey`).
+- A ring or trinket on both lists but in the other slot of its pair is lined up (`Crossed`), so it shows as on both.
+- The bag icon sits by the star at the bottom left, as the item level has the bottom right.
+- Drop Alert is taller while there is a Second List, for the line that names it: `NAMED_LINES` times your font size
+  plus `NAMED_ROOM` fits the name, the tag and the line under them. An item for the second list only has no
+  gain, as that is worked out against what you wear for your own spec.
 - Lists are kept per class in the account store, so every character of a class shares them and none
   travels in an exported profile; each character remembers which one it uses.
 - A list made with "Only for <spec>" ticked is `specOnly`: it keeps one spec's picks (no
@@ -124,14 +157,16 @@ Other modules call in through `ns`: `ns.IsBisItem` (the Journal, Bag Space, the 
   source has picked is copied unless untoggled, its BiS and backups in order, as tables of the new
   list's own. The new list is made on the tab on show, ticked or not.
 - New List can also start from Pre-raid BiS: for the spec picked, each slot's pick the level-60 pre-raid
-  lists agree on and its next two as backups (`preRaid` in `Data/BiS.lua`, `R.PreRaid`), leaving out
-  what the client does not know, the other side's quest rewards and a second of the ring or trinket
+  lists agree on and its next two as backups (`preRaid` in `NaowhForever_BiSData/BiS.lua`, `R.PreRaid`), leaving out
+  what the client does not know, what only the other side can get (`R.OtherSide`) and a second of the ring or trinket
   already picked. Naowh Picks sits under it, greyed, until Naowh's own lists ship.
 - Older saved lists are moved when read: a character's own list from before lists were shared joins
   its class's (named for the character unless it had a name), a flat item list is put in slots, and
   the unordered next picks of the 0.5.12 test builds go in ranked order.
 - A level's picks are your side's (`UnitFactionGroup`), as many are quest rewards of one side.
-- Generate BiS List, beside the window's tabs, makes a spec-only list marked `auto` ("Auto <Spec>"),
+- Generate BiS List offers the same Pre-raid and Raid picks as Use This List on those tabs.
+  If the spec has no published list, its tab opens so you can review any fallback first.
+- Auto BiS makes a spec-only list marked `auto` ("Auto <Spec>"),
   uses it and shows Your List. While it is the list you use, it is refilled when you level or change gear: each slot
   gets the items worth most to your spec's weights, best first (`PICKS`, 3), from what you wear, the
   spec's ranking, its leveling lists and the Journal's drops near your level, that your class can
@@ -155,8 +190,18 @@ Other modules call in through `ns`: `ns.IsBisItem` (the Journal, Bag Space, the 
   list's pool (`R.Hidden`); picks already on a list stay. PvP gear (`R.PvP`) is what its source puts at
   PvP Rank or Alterac Valley, a PvP vendor's, or a reputation reward of a faction on the Journal's PvP
   tab, so without the Journal the battleground factions' rewards stay in.
+- Hide Gear Needing Other Professions (`bisOtherProfessions`, off) leaves gear whose tooltip says it needs a
+  profession you do not have (the game's own `ITEM_MIN_SKILL`, "Requires Engineering (225)") out of the same
+  places as PvP Gear (`R.Hidden`); picks already on a list stay, as you put them there. Crafted gear anyone can
+  wear has no such line, so it stays. Only having the profession counts, not its rank. Wowhead's item data the
+  build reads has no required skill, so it is read from the item's tooltip, once per item and only while the
+  setting is on; an item the client has not loaded is asked for and counts as wearable until it arrives, when
+  the list or picker is built again. The profession is matched by name, as the tooltip and `GetProfessionInfo`
+  both give it in your language. Your professions are read again on `SKILL_LINES_CHANGED` (what the game's own
+  profession book listens to), listened to only while the setting and the module are on, and the lists are
+  refreshed only when one was learned or dropped, not on every skill-up.
 - A slot you change on the Auto list (add, remove, move) is kept in `kept` and never refilled;
-  Generate BiS List again lets every slot go back to the Auto picks. To mix more freely, New List can
+  choosing Auto BiS again lets every slot go back to the Auto picks. To mix more freely, New List can
   start from the Auto list.
 - The Auto list is shared by every character of a class, as every list is, and is refilled for
   the character using it. Its refill waits `REFRESH_DELAY` (0.5 s) so a gear swap's burst of
@@ -180,6 +225,9 @@ Other modules call in through `ns`: `ns.IsBisItem` (the Journal, Bag Space, the 
   is cut to `NAME_MAX` letters.
 - A two-hander as the main hand's BiS leaves the off hand unused: its picks are kept, not counted,
   until the main hand's BiS is a one-hander again.
+- So does a weapon in the off hand while `CanDualWield` is false. The picker's drop, craft, quest
+  and world lists and the Auto list offer off-hand weapons only once you can dual wield (the spec's
+  ranked list stays as written), and learning it scores the Auto list's pool again.
 - Share strings are parsed as data, never run. Version 1 is a flat item list, placed as an old saved
   list is; 2 has BiS picks only; 3 has next picks unordered, put in the spec's ranked order; 4 has
   next picks in order. A spec-only list adds `only`, which older versions skip and add as a class
@@ -194,7 +242,10 @@ Other modules call in through `ns`: `ns.IsBisItem` (the Journal, Bag Space, the 
   lists some world-drop greens under bosses with no chance (Nightsky Wristbands on Grubbis), and
   naming the boss sent players to farm it there. A trash card still names its dungeon: Spirewind
   Fetter is Uldaman's trash.
-- `SOURCE_SEP` is the middle dot wowsrc puts between a boss and its place; each source is split once.
+- `SOURCE_SEP` is the middle dot wowsrc puts between a boss and its place; each source is split once. A source
+  shown whole goes through `Parts.Plain`, which shows the dot as a hyphen.
+- A place row's link column is as wide as the widest word a link can have in the player's language
+  (`LinkWidth`), so the gains line up beside it. A font not loaded yet measures 0, and is measured again.
 - A Journal drop's place is its dungeon's English name, as the list's own sources name it, so both
   are one place in any language. `R.PlaceName` shows a place in the player's language through the
   Journal's `J.PlaceName` (a dungeon by its name there, any other place by the game's), so without
@@ -217,6 +268,11 @@ Other modules call in through `ns`: `ns.IsBisItem` (the Journal, Bag Space, the 
   Dungeon Set 2) names your side's vendor and where they stand (`ns.BiSOtherSide`, `R.Spot`).
   Those two sell only to players on their Tier 0.5 quests, so `Data/QuestLevels.lua` gives what they
   sell those quests' level (58).
+- The rankings, Pre-raid BiS and the Auto list leave out what only the other side can get
+  (`R.OtherSide`): a quest, rare or world boss marked for it, a Horde or Alliance PvP vendor's piece,
+  a piece only factions of that side give (the Journal's `side`; a piece the battleground factions of
+  both sides list stays for both), and a piece only vendors friendly to that side sell
+  (`ns.BiSSellerSide`, which covers every seller, those in a redrawn city with no spot too).
 - The quests are the Journal's records (its `Data/BiSQuests.lua`), so its rules (what to do first,
   the level, the chain, the waypoint, tracking) work on them. A quest's race limit is kept aside, as
   the Journal's rules know none; a race the mask does not know of is let through. `RACE_BITS` is your
@@ -245,6 +301,13 @@ Other modules call in through `ns`: `ns.IsBisItem` (the Journal, Bag Space, the 
 - The toast's star is on a frame of its own above the icon (`STAR_LIFT` levels, over the icon's
   corner badge too): the icon is a frame, so a texture on the alert would sit under it. Live toasts
   stack under a holder you move in Unlock Mode; nothing is made before the first.
+- Gear Set Marks (`bisSetMarks`, off) put a hanger on bag items whose item ID is in one of your equipment
+  sets, read from the client's equipment manager, so a set from the character sheet counts without Gear &
+  Trinkets. The IDs are read once, on the first paint, and again after `EQUIPMENT_SETS_CHANGED`, which is
+  listened to only while the marks are on. A second copy of an item in a set is marked too: the sets keep
+  IDs, not which copy.
+- Bag Marks repaint `WEIGHTS_WAIT` (half a second) after your weights or your spec change, however many changes
+  come in that time: Healer Mana reports one with every change of your stats.
 - Bag Marks: ours is a frame over each bag button, kept in our own table (nothing stored on theirs),
   painted after the bag paints the slot. Off, nothing is hooked or made; turned off after being on,
   ours hide and EllesmereUI's overlay hook is let go. Baganator gets the same marks through the
@@ -254,12 +317,29 @@ Other modules call in through `ns`: `ns.IsBisItem` (the Journal, Bag Space, the 
   skips the callback when the slot is empty, and our marks go with it. Closing the bags hides them
   without changing that frame's shown state, so they come back when the bags reopen, which repaints
   only the slots that changed. The callback answers false, so Baganator's own item level can sit beside ours.
-  While Bag Marks is off the callback hides them and answers nothing. Your weights and what your
+  While Bag Marks is off the callback hides them and answers nothing. Bagnon's item buttons are painted
+  from a `hooksecurefunc` on its `Item.UpdateSecondary`, the empty method it keeps for plugins and calls
+  at the end of every button's update; the hook is taken once, the first time Bag Marks is on, and does
+  nothing while it is off. Our marks sit on its button, in our own table, as on the game's. A new list
+  repaints the Bagnon buttons we have marked that are on screen, never asking Bagnon to update, as its
+  buttons are secure. A button counts as on screen only while its parent belongs to its own bag window:
+  Bagnon's frame pool puts a button it lets go under UIParent, off screen but still shown. Your weights and what your
   gear is worth are read once a frame: a
   bag paints every slot in one go, EllesmereUI and Baganator one slot per call. On EllesmereUI's
   buttons its BoE word puts our star after it, Pawn's arrow our item level before it, and its own
-  item level hides while ours stands in for it. A level shows
+  item level hides while ours stands in for it. The rank and the level share the bottom line; where
+  the slot is too narrow for both (EllesmereUI's 34px slots fit a star but not a `#4` beside a `40`),
+  one goes up a line, measured on every paint since the slot size and the texts change. The rank goes
+  up, unless Forever's mark or the gear-set hanger holds the top left and no upgrade arrow holds the
+  top right: then the level does. A slot that small has no room for three rows. A level shows
   on gear only, in its quality's colour (gold for common and poor) so it never reads as a stack count.
+- Other Specs on Tooltips (`bisTooltipSpecs`, off by default) adds a line of every other spec's rank
+  for the item on its Pre-raid BiS (`preRaid` in `NaowhForever_BiSData/BiS.lua`, the level-60 lists' votes): the
+  class's icon and the rank's star, and the spec's name only where two specs of a class list it. A
+  spec's rank is its best over its slots (a ring is on both ring slots). The spec of the list you use
+  is left out, as your own line says its rank. `PER_LINE` (4) specs go on a line so a trinket many
+  specs list stays narrow. The index is built the first time a tooltip asks, and a listed item's lines once
+  per spec you use, since a tooltip refreshes while hovered; so the cache holds at most the listed items.
 - An item's card comes up over its icon and name only, so it never covers the list while the mouse
   crosses a row; the zone takes the mouse over it, not its clicks (`SetMouseClickEnabled(false)`
   after `SetScript`, as setting mouse scripts turns clicks back on).
@@ -272,6 +352,8 @@ Other modules call in through `ns`: `ns.IsBisItem` (the Journal, Bag Space, the 
   the list scrolls.
 - The paperdoll leaves the ranged slot off the model, as trying it on takes a hand. A new model frame
   starts shown, so its OnShow covers only later shows and the first dress is made at once.
+- In Now, hovering a slot tries your BiS on the model, while its tooltip shows what you wear, as the
+  icon does, with your picks under it.
 - Handing the screen to the Dungeon Journal or the world map (Run Next, a source) puts the window
   away; it comes back when that one closes, unless it was opened again meanwhile.
 - The Quests page is a Journal view, made the first time the page opens, as the Journal loads after
@@ -305,6 +387,8 @@ Other modules call in through `ns`: `ns.IsBisItem` (the Journal, Bag Space, the 
   rows), Run Next's waypoints, and enchants by spec and item level.
 - `lua Tools/regression/test-bis-mythicsim.lua`: the MythicSim export: its JSON, gear, bags, talents
   in the sim's order (off-grid and replaced nodes left out), professions, and waiting out combat.
-- `lua Tools/regression/test-bag-marks.lua`: Bag Marks in the game's bags, EllesmereUI's, and Baganator's.
+- `lua Tools/regression/test-bis-spec-marks.lua`: Other Specs on Tooltips: off by default, the specs
+  and their ranks, your own spec left out, wrapping, no garbage on a second hover.
+- `lua Tools/regression/test-bag-marks.lua`: Bag Marks in the game's bags, EllesmereUI's, Baganator's and Bagnon's, and Gear Set Marks.
 - `lua Tools/regression/test-dungeon-journal.lua`: also the Quests page, the quests that
   reward your picks, by zone, for your side, class and race.

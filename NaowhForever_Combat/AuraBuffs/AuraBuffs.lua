@@ -6,17 +6,24 @@ local F = ns.FEATURES.auraBuffs
 local S = ns.UI.ModuleSettings("auraBuffs", {
     enabled = F.enabled,
     campBuffTextSize = 16, campBuffSide = "right", campShowMissing = true,
-    consumablesWorld = false, consumablesDungeon = true, consumablesRaid = true, consumablesMinutes = 2,
+    consumablesWorld = false, consumablesDungeon = true, consumablesRaid = true, consumablesPvP = false,
+    consumablesMinutes = 2, worldConsumables = {}, displayItems = "", displaySpells = "",
+    hideSacrificeWithLink = F.hideSacrificeWithLink,
     consumablesMaxHide = false, raidBuffsMaxHide = false, personalBuffsMaxHide = false,
-    onlyIfCarried = true, carriedPicks = {}, hideResting = true,
-    consumablePicks = { food = true, flask = true, scroll = true, battle = true },
-    raidBuffsWorld = true, raidBuffsDungeon = true, raidBuffsRaid = true,
-    personalBuffsWorld = true, personalBuffsDungeon = true, personalBuffsRaid = true, personalBuffsSeconds = false, battleShoutSeconds = false,
+    onlyIfCarried = true, carriedPicks = {}, hideResting = true, buffsHideCombat = false,
+    consumablesRow = false, consumablesRowUp = false,
+    consumablePicks = { food = true, flask = true, scroll = true, battle = true }, groupPicks = {},
+    raidBuffsWorld = true, raidBuffsDungeon = true, raidBuffsRaid = true, raidBuffsPvP = true,
+    personalBuffsWorld = true, personalBuffsDungeon = true, personalBuffsRaid = true, personalBuffsPvP = true,
+    personalBuffsSeconds = false, battleShoutSeconds = false,
     raidBuffs = F.raidBuffs, raidBuffsOwn = true, raidBuffRange = F.raidBuffRange, raidBuffRangeHide = F.raidBuffRangeHide,
-    hideBlessingsOnPaladin = F.hideBlessingsOnPaladin,
+    hideBlessingsOnPaladin = F.hideBlessingsOnPaladin, raidBuffGroupVersions = F.raidBuffGroupVersions,
     raidBuffPicks = { intellect = true, stamina = true, spirit = true, wild = true, blessing = false },
     personalBuffs = F.personalBuffs, personalBuffPicks = {}, personalBuffExtra = "", thornsTankOnly = F.thornsTankOnly,
-    weaponEnhancements = F.weaponEnhancements, otherBuffs = F.otherBuffs,
+    petFoods = "",
+    weaponEnhancements = F.weaponEnhancements, otherBuffs = F.otherBuffs, consumableTimers = F.consumableTimers,
+    consumableBagCount = F.consumableBagCount,
+    personalBuffTimers = F.personalBuffTimers,
     professionCooldowns = F.professionCooldowns, professionCooldownHours = 0, professionCooldownAlts = true,
     leftClickMainHand = F.leftClickMainHand, sleepingBag = F.sleepingBag, elementalAttractor = F.elementalAttractor,
     buffGlow = false, buffGlowType = "standard", buffGlowColor = { r = 1, g = 0.82, b = 0.2 }, buffGlowLines = 8,
@@ -27,7 +34,7 @@ local S = ns.UI.ModuleSettings("auraBuffs", {
 
     campfire = F.campfire, campTimer = true, campBuffs = true,
     campSound = true, campSoundKey = "none", campIconSize = 110, campNearbyAlert = F.campNearbyAlert,
-    campSitButton = true, campBagAlways = false, campGlow = false, campGlowType = "pixel",
+    campSitButton = true, campBagAlways = false, campInInstances = false, campGlow = false, campGlowType = "pixel",
     campGlowColor = { r = 0.97, g = 0.27, b = 0.27 }, campGlowLines = 8, campGlowThickness = 2, campGlowSpeed = 5,
     campShowUnder = true, campShowUnderMinutes = 2, campNearbyMinutes = 2, campStyle = "round",
     campAlertScale = 1.4, campAlertFade = true,
@@ -89,6 +96,7 @@ function A.Migrate()
     db.consumablesWhere = nil
     if not old then return end
     db.consumablesWorld, db.consumablesDungeon, db.consumablesRaid = old.world, old.dungeon, old.raid
+    db.consumablesPvP = old.world
 end
 
 function ns.CampBuffMode()

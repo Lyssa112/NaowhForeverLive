@@ -53,6 +53,11 @@ local function Kept(dungeon)
         and QuestsNow(dungeon) == drawnQuests
 end
 
+local function EnteredWorld(here)
+    Stale()
+    if here and overlayView then overlayView.floor = nil end
+end
+
 local function OverlayHidden()
     Map.ViewHidden(overlayView)
 end
@@ -111,7 +116,8 @@ function J.ShowMapOnWorldMap(dungeon)
     if not overlay then BuildOverlay() end
     local same = overlay:IsShown() and overlayView.dungeon == dungeon
     local reopened = not same and fresh and overlayView.dungeon == dungeon
-    local keep, floor = same and overlayView.picked or nil, same and overlayView.floor or nil
+    local keep = same and overlayView.picked or nil
+    local floor = overlayView.dungeon == dungeon and overlayView.floor or nil
     overlayView:Open(dungeon)
     overlayView.picked = keep
     if floor and overlayView:FloorAt(floor) then overlayView.floor = floor end
@@ -171,5 +177,5 @@ end
 S.OnChange(OnSettingChanged)
 ns.OnApply(Stale)
 J.Kills.OnKill(Stale)
-J.Kills.OnRun(Stale)
+J.Kills.OnRun(EnteredWorld)
 hooksecurefunc(Map, "RedrawPlacing", Stale)

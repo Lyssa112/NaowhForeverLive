@@ -1,4 +1,4 @@
--- EnchantBadge.lua: the enchant dot on a slot's icon, and its advice on hover (B.View.EnchantBadge).
+-- EnchantBadge.lua: the enchant dot on a slot's icon, its advice on hover (B.View.EnchantBadge), the enchant's text beside a slot (B.View.EnchantText), and a pick's planned enchant (B.View.PlannedEnchant).
 local ns = _G.NaowhForever
 
 local T = ns.THEME
@@ -13,6 +13,8 @@ local HAVE_RGB, RED_RGB, TITLE_RGB, RIM_RGB = St.HAVE_RGB, St.RED_RGB, St.TIP_TI
 local DOT, DOT_RIM, DOT_HIT, DOT_IN = 6, 2, 14, 3
 local DOT_LIFT = 5
 local RIM_ALPHA = 0.85
+local TEXT_SIZE = 10
+local TEXT_MAX_WIDTH = 110 -- beside a slot, longer text is cut short so it stays inside the character window
 local ASK = "LF Enchanter: %s (%s), will tip"
 local TEXT_ENCHANTS = ns.L("Enchants: ")
 local TEXT_NOTHING_ON = ns.L("Nothing on it yet.")
@@ -26,7 +28,13 @@ local TEXT_ENCHANTING = ns.L("Enchanting ")
 local TEXT_ON_AVERAGE = ns.L(" on average")
 local TEXT_ENCHANT = ns.L("Enchant ")
 local TEXT_ASK_FOR = ns.L("Ask for ")
+local TEXT_ENCHANTED = ns.L("Enchanted")
+local TEXT_NO_ENCHANT = ns.L("No enchant")
 local BLANK = " "
+local TEXT_PLANNED = ns.L("Planned Enchant")
+local TEXT_BEST_FOR = ns.L("Best: %s")
+local TEXT_BEST_EVERYWHERE = ns.L("Best in Every Slot")
+local TEXT_PLAN_CLICK = ns.L("Click: pick another enchant")
 local LEARN = { trainer = ns.L("trainers teach it"), vendor = ns.L("a vendor sells the formula"),
     drop = ns.L("its formula drops"), quest = ns.L("from a quest") }
 
@@ -43,7 +51,7 @@ local function AddEnchant(spell, color)
         color.r, color.g, color.b, fg.r, fg.g, fg.b)
     local learn = LEARN[enchant.source]
     GameTooltip:AddLine(TEXT_ENCHANTING .. enchant.skill .. (learn and PLACE_DOT .. learn or ""), muted.r, muted.g, muted.b)
-    if IsPlayerSpell(spell) then GameTooltip:AddLine(TEXT_KNOWN, HAVE_RGB.r, HAVE_RGB.g, HAVE_RGB.b) end
+    if C_SpellBook.IsSpellKnown(spell) then GameTooltip:AddLine(TEXT_KNOWN, HAVE_RGB.r, HAVE_RGB.g, HAVE_RGB.b) end
 end
 
 local function Heading(text)
@@ -122,4 +130,97 @@ end
 
 function B.View.PaintEnchantBadge(badge, slot)
     badge:SetShown(Enchants.Advise(slot).todo == true)
+end
+
+local choices = {}
+
+local function PlannedText(spell)
+    return Enchants.Text(ns.BiSEnchants[spell].enchant) or SpellName(spell)
+end
+
+local function PlannedEnter(button)
+    if not Tip(button, "ANCHOR_RIGHT") then return end
+    GameTooltip:SetText(TEXT_PLANNED, TITLE_RGB.r, TITLE_RGB.g, TITLE_RGB.b)
+    if button.spell then AddEnchant(button.spell, T.fg) end
+    GameTooltip:AddLine(BLANK)
+    GameTooltip:AddLine(TEXT_PLAN_CLICK, T.accentSoft.r, T.accentSoft.g, T.accentSoft.b)
+    GameTooltip:Show()
+end
+
+local function PlannedClicked(button)
+    local slot, id = button.slot, button.item
+    local list = B.Lists.List()
+    local chosen = list.enchants and list.enchants[slot]
+    ns.ContextMenu(button, function(_, root)
+        local _, picked = Enchants.Planned(list, slot)
+        local best = Enchants.Best(id, slot)
+        root:CreateRadio(TEXT_BEST_FOR:format(best and PlannedText(best) or TEXT_NO_ENCHANT),
+            function() return not picked end, function() Enchants.Plan(slot, nil) end)
+        for _, spell in ipairs(Enchants.Choices(id, choices)) do
+            root:CreateRadio(SpellName(spell) .. PLACE_DOT .. PlannedText(spell),
+                function() return picked and chosen == spell end, function() Enchants.Plan(slot, spell) end)
+        end
+        root:CreateRadio(TEXT_NO_ENCHANT, function() return chosen == false end,
+            function() Enchants.Plan(slot, false) end)
+        root:CreateDivider()
+        root:CreateButton(TEXT_BEST_EVERYWHERE, Enchants.PlanBest)
+    end)
+end
+
+function B.View.PlannedEnchant(parent)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetHeight(TEXT_SIZE)
+    button.text = ns.Font(button, TEXT_SIZE, "OUTLINE")
+    button.text:SetPoint("RIGHT")
+    button:SetScript("OnEnter", PlannedEnter)
+    button:SetScript("OnLeave", GameTooltip_Hide)
+    button:SetScript("OnClick", PlannedClicked)
+    button:Hide()
+    return button
+end
+
+function B.View.PaintPlannedEnchant(button, list, slot)
+    local id = B.Settings.Get("bisPlannedEnchants") and list.slots[slot]
+    local spell, picked = nil, false
+    if id then spell, picked = Enchants.Planned(list, slot) end
+    button.slot, button.item, button.spell = slot, id, spell
+    if spell then
+        button.text:SetText(Enchants.Short(PlannedText(spell)))
+        button.text:SetTextColor(HAVE_RGB.r, HAVE_RGB.g, HAVE_RGB.b)
+    elseif picked then
+        button.text:SetText(TEXT_NO_ENCHANT)
+        button.text:SetTextColor(T.muted.r, T.muted.g, T.muted.b)
+    else
+        button:Hide()
+        return false
+    end
+    button:SetWidth(math.ceil(button.text:GetStringWidth()))
+    button:Show()
+    return true
+end
+
+function B.View.EnchantText(parent)
+    local text = ns.Font(parent, TEXT_SIZE, "OUTLINE")
+    text:SetWordWrap(false)
+    return text
+end
+
+local function Fit(text)
+    text:SetWidth(0)
+    if text:GetStringWidth() > TEXT_MAX_WIDTH then text:SetWidth(TEXT_MAX_WIDTH) end
+end
+
+function B.View.PaintEnchantText(text, link, enchanted, bare)
+    local can, current = false, 0
+    if link then can, current = Enchants.Enchantable(link) end
+    if current ~= 0 and enchanted then
+        text:SetText(Enchants.Short(Enchants.Text(current, link)) or TEXT_ENCHANTED)
+        text:SetTextColor(HAVE_RGB.r, HAVE_RGB.g, HAVE_RGB.b)
+    elseif can and current == 0 and bare then
+        text:SetText(TEXT_NO_ENCHANT)
+        text:SetTextColor(RED_RGB.r, RED_RGB.g, RED_RGB.b)
+    else
+        text:SetText("")
+    end
+    Fit(text)
 end

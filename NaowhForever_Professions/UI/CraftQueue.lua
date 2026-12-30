@@ -8,10 +8,12 @@ local Parts, St = Shared.Parts, Shared.Style
 local P = ns.Professions
 local S = P.Settings
 local Queue = P.CraftQueue
+local Gather = P.Gather
 local Text = P.Text
 local Style = P.Style
 local Widgets = P.Widgets
 local CancelForm = P.CancelForm
+local GatherView = P.CraftGatherView
 
 local PAGE = "Professions/Settings"
 local WIDTH, HEIGHT = 380, 320
@@ -33,6 +35,12 @@ local STEP_GAP, MINUS_GAP = 6, 2
 local CLEAR_W, START_W, ADD_MISSING_W = 68, 94, 120
 local WARNING_GAP = 2
 local BUTTON_H = 24
+local LABEL_PAD = 8
+local TAB_H, TAB_GAP = St.TAB_H, St.TAB_GAP
+local TABS = {
+    { key = "queue", label = "Queue", tip = "The crafts waiting, prerequisites first." },
+    { key = "gather", label = "Gather", tip = "Where each missing material is and how to get it." },
+}
 
 local TEXT_TITLE = ns.L("Crafting Queue")
 local TEXT_SUBTITLE = ns.L("Prerequisites first, then crafts.")
@@ -65,6 +73,8 @@ local View = {}
 P.CraftQueueView = View
 
 local window, scroll, content, empty, start, clear, addMissing, events
+local tabs, gatherScroll
+local tab = "queue"
 local dragged
 local heads = {}
 local pools = { prerequisites = {}, crafts = {} }
@@ -235,8 +245,77 @@ local function PlaceSection(prerequisite, y, ordered)
     return y, #entries
 end
 
+local function LabelWidth(button)
+    return math.ceil(button.label:GetStringWidth()) + LABEL_PAD * 2
+end
+
+local function Fit(button)
+    local need = LabelWidth(button)
+    if need > button:GetWidth() then button:SetWidth(need) end
+end
+
+local function FitSubtitle()
+    local subtitle = window.subtitle
+    local need = math.ceil(window:GetWidth() - subtitle:GetWidth() + subtitle:GetUnboundedStringWidth())
+    window:SetResizeBounds(math.max(MIN_W, need), MIN_H)
+    if window:GetWidth() < need then window:SetWidth(need) end
+end
+
+local function LayoutFooter()
+    Fit(clear)
+    Fit(start)
+    local room = window:GetWidth() - INSET * 2 - clear:GetWidth() - start:GetWidth() - PAD * 2
+    local wrap = LabelWidth(addMissing) > room
+    addMissing:ClearAllPoints()
+    if wrap then
+        addMissing:SetPoint("BOTTOMLEFT", clear, "TOPLEFT", 0, PAD)
+        addMissing:SetPoint("BOTTOMRIGHT", start, "TOPRIGHT", 0, PAD)
+    else
+        addMissing:SetPoint("LEFT", clear, "RIGHT", PAD, 0)
+        addMissing:SetPoint("RIGHT", start, "LEFT", -PAD, 0)
+    end
+    scroll:SetPoint("BOTTOMRIGHT", -SCROLLBAR - SCROLL_GAP,
+        FOOTER + PAD + BOTTOM_H + (wrap and BUTTON_H + PAD or 0))
+end
+
+local function PickTab(key)
+    tab = key
+    View.Render()
+end
+
+local function LayoutTabs()
+    local gather = S.Get("craftGather") and true or false
+    if not gather then tab = "queue" end
+    if gather and not tabs then
+        tabs = Parts.Tabs(window, window:GetWidth() - INSET * 2, TABS, PickTab)
+        tabs:SetPoint("TOPLEFT", INSET, -(HEADER + PAD))
+    end
+    if tabs then
+        tabs:SetShown(gather)
+        Parts.PaintTabs(tabs, tab)
+    end
+    scroll:SetPoint("TOPLEFT", INSET, -(HEADER + PAD + (gather and TAB_H + TAB_GAP or 0)))
+    local gathering = tab == "gather"
+    if gathering and not gatherScroll then
+        gatherScroll = ns.UI.SlimScroll(window)
+        gatherScroll:SetPoint("TOPLEFT", scroll)
+        gatherScroll:SetPoint("BOTTOMRIGHT", scroll)
+        gatherScroll:SetScrollChild(GatherView.Build(gatherScroll, content:GetWidth()))
+    end
+    scroll:SetShown(not gathering)
+    if gatherScroll then gatherScroll:SetShown(gathering) end
+    if gathering then
+        events:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+    else
+        events:UnregisterEvent("ITEM_DATA_LOAD_RESULT")
+    end
+    return gathering
+end
+
 function View.Render()
     if not (window and window:IsShown()) then return end
+    FitSubtitle()
+    local gathering = LayoutTabs()
     local ordered = Queue.Ordered()
     local y, prerequisites = PlaceSection(true, -2, ordered)
     local crafts
@@ -244,7 +323,8 @@ function View.Render()
     local count = prerequisites + crafts
     local contentHeight = count > 0 and (-y + SECTION_GAP) or 1
     content:SetHeight(math.max(1, contentHeight))
-    empty:SetShown(count == 0)
+    empty:SetShown(count == 0 and not gathering)
+    if gathering then GatherView.Render() end
     local active = Queue.Active()
     local running = Queue.Running()
     local crafting = running and active and active.started
@@ -254,6 +334,7 @@ function View.Render()
     end
     ns.SetButtonText(start, startText)
     start._tipTitle = startText
+    LayoutFooter()
     Widgets.EnableButton(start, count > 0 and (not running or (active and not active.started)))
     Widgets.EnableButton(clear, count > 0 and not crafting)
     Widgets.EnableButton(addMissing, count > 0 and not crafting)
@@ -299,11 +380,18 @@ end
 
 local function OnSized(_, width)
     content:SetWidth(width - INSET - SCROLLBAR - SCROLL_GAP)
+    GatherView.SetWidth(width - INSET - SCROLLBAR - SCROLL_GAP)
+    if tabs then
+        tabs:SetWidth(width - INSET * 2)
+        Parts.SetTabs(tabs, TABS)
+    end
     ns.SetButtonText(addMissing, width < WIDTH and TEXT_ADD_MISSING_SHORT or TEXT_ADD_MISSING)
+    LayoutFooter()
 end
 
 local function OnShow()
     Queue.EnableRuntime()
+    events:UnregisterAllEvents()
     events:RegisterEvent("BAG_UPDATE_DELAYED")
     events:RegisterEvent("TRADE_SKILL_SHOW")
     events:RegisterEvent("TRADE_SKILL_CLOSE")
@@ -314,8 +402,14 @@ local function OnHide()
     events:UnregisterAllEvents()
 end
 
+local function OnEvent(_, event, itemID)
+    if event == "ITEM_DATA_LOAD_RESULT" and not Gather.Waiting(itemID) then return end
+    View.Render()
+end
+
 local function Build()
-    window = Parts.Window(WIDTH, HEIGHT, "craftQueueWindow")
+    window = Parts.Window(WIDTH, HEIGHT, "craftQueueWindow", nil, true)
+    Parts.KeysLayer(window)
     window.backdrop:Card(CARD_INSET, HEADER + CARD_INSET, CARD_INSET, FOOTER + CARD_INSET)
     Parts.TitleBar(window, TEXT_TITLE, TEXT_SUBTITLE, PAGE)
     Parts.FooterBrand(window, PAGE)
@@ -324,7 +418,7 @@ local function Build()
     Parts.Resizable(window, "craftQueue", MIN_W, MIN_H, OnSized)
     OnSized(window, window:GetWidth())
     events = CreateFrame("Frame")
-    events:SetScript("OnEvent", View.Render)
+    events:SetScript("OnEvent", OnEvent)
     window:HookScript("OnShow", OnShow)
     window:HookScript("OnHide", OnHide)
 end
@@ -333,7 +427,7 @@ function ns.OpenCraftQueue()
     if not On() then return ns.Print(TEXT_OFF) end
     if not window then Build() end
     window:SetScale(ns.UIScale())
-    window:Show()
+    P.Window.ShowFloating(window)
     window.backdrop:Paint(1)
 end
 
@@ -346,3 +440,7 @@ function View.Hide()
 end
 
 Queue.Render = View.Render
+
+S.OnChange(function(key)
+    if key == "craftGather" and window and window:IsShown() then OnShow() end
+end)

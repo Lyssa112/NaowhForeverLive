@@ -6,6 +6,7 @@ local S = J.Settings
 local Loot = J.Loot
 local Quests = J.Quests
 local Settings = ns.Shared and ns.Shared.Settings
+local Sounds = ns.Shared.Sounds
 
 local OPACITY_RANGE, SCALE_RANGE = J.Style.OPACITY_RANGE, J.Style.SCALE_RANGE
 local PIN_SIZE_RANGE = ns.Shared.Style.PIN_SIZE_RANGE
@@ -15,12 +16,14 @@ local PERCENT = J.C.PERCENT
 local ROUND_HALF = J.C.ROUND_HALF
 local ORDER_FIRST, ORDER_SECOND, ORDER_THIRD, ORDER_FOURTH, ORDER_LAST = 10, 15, 20, 30, 90
 local MAP_SIZE_RANGE = { 100, 200, 10 }
+local HORN = "file:gruntlinghorn"
 
 local TEXT_JOURNAL_OFF = ns.L("Turn on the Dungeon Journal")
 local TEXT_AUTO_OFF = ns.L("Needs %s", ns.L("Open Tracker in Dungeons"))
 local TEXT_NEW_LAYOUT_OFF = ns.L("Needs %s", ns.L("New Layout"))
 local TEXT_BIS_OFF = ns.L("Needs the BiS List")
 local TEXT_ENTRANCES_OFF = ns.L("Turn on Dungeon and Raid Entrances")
+local TEXT_SOUND_OFF = ns.L("Needs Play a Sound")
 local TEXT_EVERY_DUNGEON = ns.L("Every dungeon and raid: what drops, your quests, and more.")
 local TEXT_YOU_ARE_IN = ns.L("You are in %s.")
 local TEXT_FOR_YOUR_LEVEL = ns.L("%s is for your level (%s).")
@@ -34,6 +37,7 @@ local TEXT_OPACITY = ns.L("%d%% opacity")
 local TEXT_OFF = ns.L("Off")
 local FACTION_VALUES = { both = "Both Factions", Alliance = "Alliance Ground", Horde = "Horde Ground" }
 local FACTION_ORDER = { "both", "Alliance", "Horde" }
+local GROW = { { auto = "Automatic", DOWN = "Down", UP = "Up" }, { "auto", "DOWN", "UP" } }
 local MAP_SUMMARY = { both = ns.L("Dungeons and zones"), panel = ns.L("In dungeons"), factions = ns.L("In zones"), none = ns.L("Nothing beside the map") }
 local SHARE_SUMMARY = { both = ns.L("Asks and accepts shared quests"), ask = ns.L("Asks for shared quests"),
     accept = ns.L("Accepts shared quests") }
@@ -101,6 +105,23 @@ end
 
 local function PadWhy()
     return ns.GamepadWhy() or TEXT_JOURNAL_OFF
+end
+
+local function SoundOn()
+    return JournalOn() and S.Get("rareAlertSound") == true
+end
+
+local function SoundWhy()
+    return JournalOn() and TEXT_SOUND_OFF or TEXT_JOURNAL_OFF
+end
+
+local function GetSound()
+    return S.Get("rareAlertSoundKey")
+end
+
+local function SetSound(key)
+    S.Set("rareAlertSoundKey", key)
+    Sounds.Play(key, HORN)
 end
 
 local function EntrancesOn()
@@ -230,6 +251,20 @@ local function Toggle(key, label, help, search)
         search = search }
 end
 
+local SPLITS_WIDTH = { 280, 520, 10 }
+local SPLITS_TITLE = { 10, 20, 1 }
+local SPLITS_TIMER = { 16, 42, 1 }
+local SPLITS_ROW = { 10, 22, 1 }
+
+local function SplitText(prefix, label, range)
+    return {
+        Settings.Group(label, true),
+        { key = prefix .. "Font", label = "Font", font = true, search = label },
+        { key = prefix .. "FontSize", label = "Font Size", slider = range, search = label },
+        { key = prefix .. "Outline", label = "Outline", choice = ns.Shared.Parts.HUD_OUTLINES, search = label },
+    }
+end
+
 local function DeclareJournal()
     local page = Settings.Page("Dungeon Journal/Journal", S)
     page:Window({ text = "Open Dungeon Journal", open = OpenJournal, headline = Headline, detail = Detail })
@@ -254,16 +289,23 @@ local function DeclareJournal()
                 "search find item slot armor stat resistance"),
             Toggle("crafting", "Crafting", "A hammer on the title bar lists every profession's recipes, with their skill and source.",
                 "profession recipe craft enchant consumable gear"),
+            Toggle("itemSets", "Item Sets", "A hanger on the title bar lists every item set, its pieces, where they drop and its bonuses.",
+                "set tier bonus pieces armor pvp"),
             Toggle("questHelp", "Quest Help", "Warns before a quest is lost, and shows what quests and summons need."),
+            Toggle("showBreadcrumbs", "Breadcrumb Quests", "Lists the optional quests that lead you to a dungeon's quests."),
+            Toggle("undermineReals", "Undermine Reals", "Marks bosses that still drop a Real today and lists what Reals buy.",
+                "real undermine trader currency booty bay"),
+            Toggle("pvpGuide", "PvP Guide", "Adds Premier gear, Field of Honor, Legacy Points and battleground levels to the PvP tab.",
+                "pvp honor marks premier seal field arena legacy battleground bracket"),
         },
     })
     page:Card({
         id = "tooltips", name = "Item Tooltips", order = ORDER_THIRD,
         help = "What the Journal adds to an item's tooltip anywhere in the game.",
-        search = "drops from source boss dungeon chance",
+        search = "drops from source boss dungeon chance quest reward reputation faction",
         rows = {
             Toggle("itemSources", "Where It Drops",
-                "Adds the bosses that drop an item, their dungeon and the chance, to its tooltip."),
+                "Adds where an item comes from to its tooltip: its boss and chance, quest, faction or source."),
         },
     })
     page:Card({
@@ -280,6 +322,9 @@ local function DeclareJournal()
         rows = {
             { key = "rareAlertSound", label = "Play a Sound", toggle = true,
               help = "Chimes now and then until you target the rare or close the toast." },
+            { key = "rareAlertSoundKey", label = "Sound", choice = Sounds.Choices, needs = SoundOn, why = SoundWhy,
+              help = "The game's own alert sounds first, then the addon's. Each plays as you pick it.",
+              get = GetSound, set = SetSound },
         },
     })
     page:Card({
@@ -289,10 +334,47 @@ local function DeclareJournal()
         summary = OpacitySummary("runAlpha"),
         rows = {
             { key = "runCompact", label = "Compact", toggle = true, help = "Shows the run on one line." },
+            { key = "runLocked", label = "Lock Window", toggle = true, help = "The Run Panel cannot be dragged." },
             { key = "runAlpha", label = "Opacity", slider = OPACITY_RANGE, unit = "%", scale = TO_FRACTION,
               help = "How solid the Run Panel is." },
             { key = "runScale", label = "Window Scale", slider = SCALE_RANGE, unit = "%",
               scale = TO_FRACTION, help = "How big the Run Panel is." },
+            { key = "runsTab", label = "Runs Tab", toggle = true,
+              help = "The Journal's tab of your past runs. Off, the Run Panel's Open in Journal button still shows a run." },
+            { label = "Show or Hide Run Panel", binding = "NAOWHFOREVER_RUNPANEL",
+              help = "Press it to show or hide the Run Panel in a dungeon." },
+            { key = "runSharing", label = "Run Sharing", toggle = true,
+              help = "Export and import runs, and pick the run the Run Panel compares against, on the Runs tab.",
+              search = "export import string share compare against picked run" },
+            { key = "runSync", label = "Follow the Group Leader's Run", toggle = true,
+              help = "Your run starts with the group leader's first pull and ends when they reset the dungeon.",
+              search = "sync group leader start reset timer" },
+        },
+    })
+    page:Card({
+        id = "speedrunSplits", name = "Speedrun Splits", order = ORDER_THIRD, switch = "speedrunSplits",
+        switchWhy = JournalWhy,
+        help = "A raid timer you start yourself, with each boss kill against your best.",
+        search = "raid speedrun timer splits best time boss kill clear",
+        summary = OpacitySummary("splitsAlpha"),
+        studio = J.SplitsDisplay and J.SplitsDisplay.studio,
+        rows = {
+            { key = "splitsEveryRaid", label = "Show in Every Raid", toggle = true,
+              help = "Off, the panel only opens in Hyjal Summit." },
+            { key = "splitsWidth", label = "Width", slider = SPLITS_WIDTH },
+            { key = "splitsAlpha", label = "Opacity", slider = OPACITY_RANGE, unit = "%", scale = TO_FRACTION,
+              help = "How solid the Speedrun Splits panel is." },
+            { key = "splitsScale", label = "Window Scale", slider = SCALE_RANGE, unit = "%",
+              scale = TO_FRACTION, help = "How big the Speedrun Splits panel is." },
+            { key = "splitsHideBest", label = "Hide Personal Best", toggle = true },
+            { key = "splitsHideDelta", label = "Hide Time Differences", toggle = true },
+            { key = "splitsHidePending", label = "Hide Remaining Bosses", toggle = true },
+            SplitText("splitsTitle", "Raid Title", SPLITS_TITLE),
+            SplitText("splitsTimer", "Total Timer", SPLITS_TIMER),
+            SplitText("splitsBest", "Personal Best and Progress", SPLITS_ROW),
+            SplitText("splitsBoss", "Boss Names", SPLITS_ROW),
+            SplitText("splitsTime", "Boss Timestamps", SPLITS_ROW),
+            SplitText("splitsDelta", "Time Differences", SPLITS_ROW),
         },
     })
     page:Card({
@@ -320,6 +402,9 @@ local function DeclareTracker()
               help = "Leaves the quest tracker closed in dungeons once you are max level." },
             Toggle("trackerLogOnlyMaxLevel", "Only My Quests at Max Level",
                 "Once you are max level, the quest tracker lists only the dungeon's quests in your log."),
+            Toggle("trackerByZone", "Group Quests by Zone",
+                "Sorts the quest tracker's quests under a heading for the zone where each one is picked up.",
+                "category sort zone pickup pick up start"),
             Toggle("trackerOutside", "Show Outside Dungeons",
                 "Opens the quest tracker out in the world, on the dungeon your quests are for."),
             { key = "hideGameTracker", label = "Hide the Game's Quest Tracker", toggle = true, needs = PadFree,
@@ -329,6 +414,12 @@ local function DeclareTracker()
             Toggle("acceptShared", "Accept Shared Dungeon Quests",
                 "Accepts dungeon quests your group shares with you straight away.",
                 "hold skip modifier qol accept quests"),
+            Toggle("partyQuests", "Party Quest Grid",
+                "Shows which of a dungeon's quests each member of your group has, has done or can pick up.",
+                "group party member grid who needs sync"),
+            Toggle("pickUpRoute", "Pick Up All",
+                "Adds Pick Up All to Dungeon Quests: a waypoint route to every quest giver, nearest first.",
+                "route giver waypoint pick up all quests"),
         },
     })
     tracker:Card({
@@ -340,6 +431,9 @@ local function DeclareTracker()
               help = "How solid the Dungeon Quest Tracker is." },
             { key = "trackerScale", label = "Window Scale", slider = SCALE_RANGE, unit = "%",
               scale = TO_FRACTION, help = "How big the Dungeon Quest Tracker is." },
+            { key = "trackerGrow", label = "Growth Direction", choice = GROW,
+              help = "Which way the Dungeon Quest Tracker grows as its list gets longer. Down keeps its top edge "
+                  .. "in place, Up its bottom edge. Automatic picks by where you drop it." },
         },
     })
 end

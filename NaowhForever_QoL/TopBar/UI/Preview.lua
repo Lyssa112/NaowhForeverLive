@@ -218,7 +218,7 @@ local function CollectAddable(layout, ldb)
     if ldb then
         for name, obj in ldb:DataObjectIterator() do
             local key = LDB_PREFIX .. name
-            if obj.icon and not Layout.InLayoutOf(layout, key) then
+            if obj.icon and not Layout.InLayoutOf(layout, key) and not TB.Texts.Off(key) then
                 addBrokers[#addBrokers + 1] = key
                 addLabels[key] = obj.label or name
             end
@@ -416,6 +416,7 @@ local function PlaceSample(preview, side, key, texture, glyph, coords)
     b.icon:SetDesaturated(not glyph)
     b.icon:SetTexCoord(b.coords[1], b.coords[2], b.coords[3], b.coords[4])
     PaintBadge(b, key)
+    Buttons.SetText(b, TB.Texts.Text(key))
     local list = preview.lists[side]
     list[#list + 1] = b
 end
@@ -436,9 +437,11 @@ local function PaintSystem(preview)
     local sys = preview.sys
     Look.SystemFont(sys)
     Look.SystemText(sys, SAMPLE_FPS, SAMPLE_MS)
+    preview.sysHit.under = nil
     if not Look.PlaceClock(preview, preview.clock, sys) then
         sys:ClearAllPoints()
         sys:SetPoint("TOP", preview, "BOTTOM", 0, -SYS_DROP)
+        preview.sysHit.under = preview
     end
     sys:SetShown(S.Get("showSystem"))
     preview.sysHit:SetShown(S.Get("showSystem"))

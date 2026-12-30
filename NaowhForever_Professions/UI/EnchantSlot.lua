@@ -120,6 +120,7 @@ local function OpenPicker(info)
     pickerRecipe, offset, picker.dismissed = info.recipeID, 0, nil
     LoadItems(info.recipeID)
     FillRows()
+    picker:SetFrameStrata(P.Window.NextStrata(win:GetFrameStrata()))
     picker:ClearAllPoints()
     picker:SetPoint("TOPLEFT", slot, "BOTTOMLEFT", 0, -PICKER_DROP)
     picker:Show()
@@ -152,6 +153,8 @@ function EnchantSlot.Render(info, below)
     return SLOT_GAP + d.enchantTitle:GetStringHeight() + LABEL_GAP + SLOT
 end
 
+EnchantSlot.Valid = Valid
+
 -- The chosen item's location for this recipe, or nil to cast with the targeting cursor.
 function EnchantSlot.Location(recipeID)
     if not Valid(recipeID) then
@@ -161,12 +164,18 @@ function EnchantSlot.Location(recipeID)
     return C_Item.GetItemLocation(chosen.guid)
 end
 
+-- Yes on the Replace Enchant prompt casts once and drops the rest of the batch.
+function EnchantSlot.Enchanted(recipeID)
+    local link = Valid(recipeID) and C_Item.GetItemLinkByGUID(chosen.guid)
+    return link and link:find("item:%d+:[1-9]") ~= nil
+end
+
 function EnchantSlot.Build(frame, d)
     win = frame
-    d.enchantTitle = ns.Font(d, Style.FONT, nil, Style.GOLD_RGB)
+    d.enchantTitle = ns.Font(d.body, Style.FONT, nil, Style.GOLD_RGB)
     d.enchantTitle:SetText(TEXT_LABEL)
     d.enchantTitle:Hide()
-    slot = CreateFrame("Button", nil, d)
+    slot = CreateFrame("Button", nil, d.body)
     slot:SetSize(SLOT, SLOT)
     slot:SetPoint("TOPLEFT", d.enchantTitle, "BOTTOMLEFT", 0, -LABEL_GAP)
     slot:RegisterForClicks("LeftButtonUp", "RightButtonUp")

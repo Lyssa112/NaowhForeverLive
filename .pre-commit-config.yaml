@@ -24,7 +24,7 @@ repos:
     hooks:
       - id: actionlint
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: 06a39750ec31860bb44f2acf67182c40016cd1e7 # frozen: v1.32.0
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8 # frozen: v1.33.1
     hooks:
       - id: zizmor
 
@@ -51,13 +51,13 @@ repos:
         files: \.(lua|toc|xml)$
         exclude: ^Tools/|^Core/Locales/|^NaowhForever_([a-zA-Z]{4}|Locales)/[a-zA-Z]{4}\.lua$
 
-      # Translations and the generated BiS source names are the exceptions.
+      # Translations and the generated BiS source names (in BiS.lua and the Journal's ItemSources.lua) are the exceptions.
       - id: addon-ascii
         name: addon files are ASCII
         language: pygrep
         entry: '[^\x00-\x7F]'
         files: \.(lua|toc|xml)$
-        exclude: ^Core/Locales/|^NaowhForever_([a-zA-Z]{4}|Locales)/[a-zA-Z]{4}\.lua$|^NaowhForever_BiS/BiS/Data/BiS\.lua$
+        exclude: ^Core/Locales/|^NaowhForever_([a-zA-Z]{4}|Locales)/[a-zA-Z]{4}\.lua$|^NaowhForever_BiSData/BiS\.lua$|^NaowhForever_DungeonJournal/Data/ItemSources\.lua$
 
       # The release builds the search index; git keeps only its empty placeholder.
       - id: search-index-placeholder

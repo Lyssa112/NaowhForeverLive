@@ -23,7 +23,7 @@ NaowhForever_Utilities/InstanceTracker/
 - On Forever `UnitName` is the first name and `UnitFullName` the whole one ("Glyadin Skywolf");
   both stop at a hyphen, and `UnitFullName` has been seen handing back "Name-Realm" in its first
   return, so a realm glued on is stripped. Nova's messages arrive under the first name.
-- The cap is the account's: 10 new dungeons or raids in a rolling hour, summed over every
+- The cap is the account's: `HOURLY_CAP` (5, lowered by Blizzard from 10) new dungeons or raids in a rolling hour, summed over every
   character's list (Track Alts only changes what is listed). A login or reload inside does not
   count; a different group zoning in does (one shared name keeps the visit, and an empty roster
   while grouped has not loaded yet); a later matching zone id takes the count back. The warning
@@ -42,6 +42,10 @@ NaowhForever_Utilities/InstanceTracker/
 - Durability is its own scan, on UPDATE_INVENTORY_DURABILITY, so a kill does not walk every
   equipped slot. The sheet is written at once and the open page follows a second later, so a bag
   update does not rebuild it slot by slot.
+- Logging out saves only the time you left. The game no longer reports experience or rested at
+  `PLAYER_LOGOUT`: reading the sheet there saved zeros, and both disappeared from your other characters.
+  Rested is saved on `UPDATE_EXHAUSTION` instead, and a level up saves the event's level, since `UnitLevel` is
+  still the old one on `PLAYER_LEVEL_UP`.
 - A leave summary in group chat is one message up to 255 characters, else a second complete one
   split between facts. It goes to raid chat only with Send to Raid Chat on; alone, nothing is sent.
 - Nova Instance Tracker talks on the `NIT` prefix: `<command> <version> <instance>` (the name keeps

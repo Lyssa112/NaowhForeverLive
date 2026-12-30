@@ -50,6 +50,10 @@ NaowhForever_Combat/ConsumableBar/
   global cooldown.
 - A weapon enhancement goes straight on a weapon (`ItemBar.SetWeapon`): a click on the hand its
   Tracks choice names (the main hand unless it tracks the off hand), a right-click on the other.
+- Poisons and warlock stones are imbues; sharpening stones and oils are temporary enchants. A weapon
+  can hold one of each, so Hide After Use reads the enchant of the item's own type, not the first one
+  listed. Which items are imbues comes from Aura Buffs' data (`ns.BuffReminderData`), which loads
+  after the bar, so it is read on first use, never at load.
 - Hide After Use reads auras and weapon enchants out of combat only, and never a secret value: a
   value handed back secret keeps what was shown. Food's use spell is the eating; what it leaves is
   Well Fed, read from Shared's lists (`ns.FOOD_SPELLS`, `ns.WELL_FED`), so it works with Aura Buffs
@@ -60,8 +64,9 @@ NaowhForever_Combat/ConsumableBar/
 - A cooldown counts only when it started with the item's own cast, seen as `UNIT_SPELLCAST_SUCCEEDED`
   (within `CAST_SLOP`, 1 s): potions share one cooldown, and drinking a healing potion must not hide
   a mana potion. A cooldown from before a reload is not seen, so the item shows until its next use.
-- Only the six stat scrolls count as scrolls (`SCROLLS`): the game files other items as Scrolls too,
-  and only a scroll that gives a buff belongs on the bar.
+- Only the six stat scrolls and a mage's familiar and Comprehension scrolls count as scrolls (`SCROLLS`):
+  the game files other items as Scrolls too, and only a scroll that gives a buff belongs on the bar. The
+  Scrolls of Imbue are Weapon Enhancements (`WEAPON`), since they go on a weapon.
 - A cooldown of `GCD` (1.5 s) or less is the global cooldown, not the item's own.
 - A setting is applied as far as it reaches: the bar's look (fonts, offsets, background, an item's
   own text) restyles the icons, what the bar does not show (filters, declined items, tooltips)
@@ -97,6 +102,11 @@ NaowhForever_Combat/ConsumableBar/
   items and the like there, and Scan Bags would fill the bar with them.
 - Remove Empty takes off the items you have none of in your bags; Smart Macros stay, since they
   pick whatever you carry.
+- Edit Items widens Scan Bags, Remove Empty and Remove All to their labels and lines them up on every
+  render, not when they are made: a font the game has not loaded yet measures 0 wide then, so
+  translated labels ran past their buttons into the next one.
+- The hint above the bar in Edit Items wraps at the panel's edge, and the bar moves down under it, so a
+  long translation stays inside the window instead of running past its right edge.
 - Counts, keys, the grey icon, NONE and cooldowns are plain text and textures, and update in combat.
 - NONE follows the icon's size, not the count's font: as large as fits between the edges, and no
   taller than a rectangular icon's shorter side.
@@ -144,6 +154,8 @@ NaowhForever_Combat/ConsumableBar/
   NF Drink drinks, NF Bandage bandages. Scan Bags and Ask to Add skip what is covered; adding one
   by hand asks first. A food that is a drink too (`ns.IsFoodAndDrink`, an Enriched Manna Biscuit) is
   covered by the food button and by the drink button and NF Drink, which can use it.
+- Rumsey Rum and Gordok Green Grog give a Stamina buff. Scan Bags and Ask to Add group them
+  under Elixirs so they can sit beside food and water on the bar.
 - Either Food & Drink button on the bar counts as the buttons being there (`CB.HasFoodButtons`), so
   one left alone still keeps the Food & Drink Bar aside and its keys working. The drink button
   counts only for a class with mana: a warrior on a caster's profile does not see it, so it does not

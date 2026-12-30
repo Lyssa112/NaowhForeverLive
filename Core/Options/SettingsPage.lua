@@ -46,6 +46,7 @@ local NONE = {}
 local TEXT_ON_ITS_OWN, TEXT_ITS_SETTINGS = ns.L("%s on its own"), ns.L("%s's settings")
 local TEXT_GAME_LANGUAGE = ns.L("Game Language")
 local TEXT_LANGUAGE_RELOAD = ns.L("Reload UI to switch the language.")
+local TEXT_SCREEN_RELOAD = ns.L("Reload UI to apply Keep Windows on Screen.")
 
 local colorsPending = false
 local rxpPending = false
@@ -168,9 +169,11 @@ local function MinimapSection(W, parent, y)
           setValue = function(v) ns.AccountSettings().gameMenuButton = v and true or false end },
     }
     for _, mod in ipairs(MODULES) do
-        if mod.command and Loaded(mod) then rows[#rows + 1] = ModuleButtonRow(mod) end
+        if mod.command and Loaded(mod) and O.ModuleOn(mod) then rows[#rows + 1] = ModuleButtonRow(mod) end
     end
-    for _, feature in ipairs(ns.MinimapFeatures) do rows[#rows + 1] = FeatureButtonRow(feature) end
+    for _, feature in ipairs(ns.MinimapFeatures) do
+        if ns.MinimapFeatureLive(feature) then rows[#rows + 1] = FeatureButtonRow(feature) end
+    end
     return FoldedRows(W, parent, y, "MINIMAP ICONS", rows)
 end
 
@@ -201,6 +204,16 @@ local function WindowSection(W, parent, y)
               ns.AccountSettings().language = v ~= AUTO and v or nil
               ns.ConfirmReload(TEXT_LANGUAGE_RELOAD)
           end }
+    ); y = y - h
+    _, h = W:DualRow(parent, y,
+        { type = "toggle", text = "Keep Windows on Screen",
+          tooltip = "The addon's windows stop at the edge of your screen when you drag them.",
+          getValue = ns.WindowsOnScreen,
+          setValue = function(v)
+              ns.AccountSettings().windowsOnScreen = v
+              ns.ConfirmReload(TEXT_SCREEN_RELOAD)
+          end },
+        Empty()
     )
     return y - h
 end
@@ -352,10 +365,22 @@ local function ThemeRow(themes, themeOrder)
         end }
 end
 
+local function PolestarColorsRow(W, parent, y)
+    if not (ns.PolestarSkinAvailable and ns.PolestarSkinAvailable()) then return y end
+    local _, h = W:DualRow(parent, y,
+        { type = "toggle", text = "Naowh Colors for Polestar",
+          tooltip = "Polestar's windows in your theme's colors; off puts the skin you wore back.",
+          getValue = ns.PolestarSkinOn,
+          setValue = function(v) ns.SetPolestarSkin(v) end },
+        Empty())
+    return y - h
+end
+
 local function ColorsSection(W, parent, y)
     local _, h = W:SectionHeader(parent, "COLORS", y); y = y - h
     _, h = W:DualRow(parent, y, SkinRow(), ThemeRow(ThemeChoices())); y = y - h
     if ns.ThemePresetKey() == CUSTOM and not SkinColors() then y = CustomRows(W, parent, y) end
+    y = PolestarColorsRow(W, parent, y)
     if colorsPending then
         _, h = W:Note(parent, TEXT_COLORS_RELOAD, y); y = y - h
     end
@@ -521,6 +546,14 @@ local function IconStyleRow()
         end }
 end
 
+local function FlightTimerRow()
+    if not ns.RXPFlightTimersAvailable() then return Empty() end
+    return { type = "toggle", text = "Show Flight Timers",
+        tooltip = "RestedXP's flight timer bar and map tooltip time, off to start when the Naowh Flight Timer shows them.",
+        getValue = ns.RXPFlightTimers,
+        setValue = function(v) ns.SetRXPFlightTimers(v) end }
+end
+
 local function WindowThemeRow()
     local values, order = { [""] = TEXT_WINDOW_THEME_CURRENT }, { "" }
     for _, key in ipairs(ns.THEME_PRESET_ORDER) do
@@ -610,7 +643,7 @@ local function RxpWindowRows(W, parent, y)
           getValue = ns.RXPWindowScale,
           setValue = function(v) ns.SetRXPWindowScale(v) end }
     ); y = y - h
-    _, h = W:DualRow(parent, y, IconStyleRow(), Empty()); y = y - h
+    _, h = W:DualRow(parent, y, IconStyleRow(), FlightTimerRow()); y = y - h
     y = RxpArrowRows(W, parent, y)
     y = RxpWindowStyleRows(W, parent, y)
     W:EndFold(parent)
@@ -644,13 +677,40 @@ local function RestedXPSection(W, parent, y)
     return y
 end
 
+local function Preference(key, text, tooltip)
+    return { type = "toggle", text = text, tooltip = tooltip,
+        getValue = function() return ns.Planning.On(key) end,
+        setValue = function(value) ns.Planning.Set(key, value) end }
+end
+
 local function Sections(W, parent, y)
+    if ns.Planning then
+        local _, h = W:SectionHeader(parent, "Experience Editor", y)
+        y = y - h
+        _, h = W:DualRow(parent, y,
+            Preference("todayHome", "Today in Azeroth", "Show gear, raid supplies, mail, crafts and session gold on Home."),
+            Empty())
+        y = y - h
+        _, h = W:DualRow(parent, y,
+            Preference("smartHome", "Smart Home", "Suggest one action based on gear, raid supplies and character progress."),
+            Preference("recentWindows", "Recent windows", "Remember your last three supported windows across characters."))
+        y = y - h
+        _, h = W:DualRow(parent, y,
+            Preference("smartAlerts", "Smart notifications", "Show out-of-combat reminders for repairs, raid supplies, owned upgrades and crafting cooldowns."),
+            Preference("lootInsights", "Loot Intelligence", "Show weighted upgrades, sources and crafting uses on item tooltips."))
+        y = y - h
+        _, h = W:DualRow(parent, y,
+            Preference("compactHome", "Compact Home", "Use smaller rows for Home launchers."),
+            Preference("reduceMotion", "Reduce motion", "Skip the hover fade on cards and tabs."))
+        y = y - h
+    end
     y = ModulesSection(W, parent, y)
     y = MinimapSection(W, parent, y)
     y = WindowSection(W, parent, y)
     y = FontSection(W, parent, y)
     y = ColorsSection(W, parent, y)
-    return RestedXPSection(W, parent, y)
+    y = RestedXPSection(W, parent, y)
+    return ns.EUIPaletteSection(W, parent, y)
 end
 
 local function OffNotes(W, parent, y)

@@ -8,18 +8,23 @@ local W = P.State
 local Filters = P.Filters
 local SkillUps = P.SkillUps
 local Prices = P.Prices
+local Favorites = P.Favorites
 
 local OTHER_ORDER = 999
 local TEXT_OTHER = OTHER or ns.L("Other")
 
+local FAVORITES = { name = ns.L("Favorites"), key = "profFavoritesCollapsed", closed = false }
 local LEARNED = { name = ns.L("Learned"), key = "profLearnedCollapsed", closed = false }
 local UNLEARNED = { name = ns.L("Unlearned"), key = "profUnlearnedCollapsed", closed = false }
 local BEST = { name = ns.L("Best for Skill-ups"), key = LEARNED.key, closed = false }
 local PROFIT = { name = ns.L("Highest Profit"), key = LEARNED.key, closed = false }
+local ROI = { name = ns.L("Highest ROI"), key = LEARNED.key, closed = false }
+local FREE_ROI = math.huge
 local UNLEARNED_GROUPS = {
     { status = "ready", name = ns.L("Learnable now"), key = "profUnlearnedReadyCollapsed", closed = false, sub = true },
     { status = "later", name = ns.L("Needs more skill"), key = "profUnlearnedLaterCollapsed", closed = true, sub = true },
     { status = "rank", name = ns.L("Needs next rank"), key = "profUnlearnedRankCollapsed", closed = true, sub = true },
+    { status = "spec", name = ns.L("Needs a specialization"), key = "profUnlearnedSpecCollapsed", closed = true, sub = true },
 }
 
 local EMPTY = {}
@@ -27,8 +32,9 @@ local categories, entries, unlearned = {}, {}, EMPTY
 local collapsed = {}
 local catPool, byID, learned, entryPool = {}, {}, {}, {}
 local shown, shownUnlearned, inGroup, status = {}, {}, {}, {}
-local chanceOf, costOf, profitOf = {}, {}, {}
-local skillNow
+local favs, pinned = {}, {}
+local chanceOf, costOf, profitOf, roiOf, rankOf = {}, {}, {}, {}, {}
+local skillNow, rankBy
 local recipeCount = 0
 
 local function ByOrder(a, b)
@@ -58,6 +64,30 @@ local function ByProfit(a, b)
     local na, nb = a.name or "", b.name or ""
     if na ~= nb then return na < nb end
     return a.recipeID < b.recipeID
+end
+
+local function ByROI(a, b)
+    local ra, rb = roiOf[a], roiOf[b]
+    if ra and rb then
+        if ra ~= rb then return ra > rb end
+    elseif ra or rb then
+        return ra ~= false
+    end
+    local na, nb = a.name or "", b.name or ""
+    if na ~= nb then return na < nb end
+    return a.recipeID < b.recipeID
+end
+
+local function ByRank(a, b)
+    local ra, rb = rankOf[a], rankOf[b]
+    if ra and rb then
+        if ra ~= rb then return ra > rb end
+    elseif ra or rb then
+        return ra ~= false
+    end
+    local na, nb = C_Spell.GetSpellName(a.spell) or "", C_Spell.GetSpellName(b.spell) or ""
+    if na ~= nb then return na < nb end
+    return a.spell < b.spell
 end
 
 local function Category(catID, used)
@@ -153,15 +183,45 @@ local function Add(kind, value)
     entries[n] = e
 end
 
-local function AddLearned()
+local function PinFavorites()
+    return S.Get("favoritesOnTop") and not W.linked
+end
+
+local function AddFavorites()
+    FAVORITES.count = #favs
+    if #favs == 0 then return end
+    Add("cat", FAVORITES)
+    local open = not IsCollapsed(FAVORITES)
     local first, found
+    for _, info in ipairs(favs) do
+        first = first or info.recipeID
+        if info.recipeID == W.selectedID then found = true end
+        if open then Add("recipe", info) end
+    end
+    return first, found
+end
+
+local function PinLearned()
+    for _, cat in ipairs(categories) do
+        for _, info in ipairs(cat.recipes) do
+            if Favorites.Is(info) and Matches(info) and Filters.Passes(info) then
+                favs[#favs + 1] = info
+                pinned[info] = true
+            end
+        end
+    end
+end
+
+local function AddLearned()
+    if PinFavorites() then PinLearned() end
+    local first, found = AddFavorites()
     local learnedAt, learnedCount = #entries + 1, 0
     Add("cat", LEARNED)
     local learnedOpen = not IsCollapsed(LEARNED)
     for _, cat in ipairs(categories) do
         wipe(shown)
         for _, info in ipairs(cat.recipes) do
-            if Matches(info) and Filters.Passes(info) then shown[#shown + 1] = info end
+            if not pinned[info] and Matches(info) and Filters.Passes(info) then shown[#shown + 1] = info end
         end
         if #shown > 0 then
             learnedCount = learnedCount + #shown
@@ -187,6 +247,11 @@ local function SortProfit()
     return S.Get("craftProfit") and S.Get("craftProfitList") and not W.linked and Filters.Get("sortProfit") and Prices.ProfitShown()
 end
 
+local function SortROI()
+    return S.Get("craftProfit") and S.Get("craftProfitList") and S.Get("craftROI") and not W.linked
+        and Filters.Get("sortROI") and Prices.ProfitShown()
+end
+
 local function KeepSkillUp(info)
     local chance = SkillUps.ForRecipe(info, skillNow)
     if chance == 0 then return false end
@@ -195,24 +260,52 @@ local function KeepSkillUp(info)
     return true
 end
 
+local function ProfitValue(id, output, made)
+    return Prices.RecipeProfit(id, output, made) or false
+end
+
+local function ROIValue(id, output, made)
+    local roi = Prices.RecipeROI(id, output, made)
+    if not roi and (Prices.RecipeProfit(id, output, made) or 0) > 0 then roi = FREE_ROI end
+    return roi or false
+end
+
 local function KeepProfit(info)
-    profitOf[info] = Prices.RecipeProfit(info.recipeID, R.OutputItem(info.recipeID)) or false
+    profitOf[info] = ProfitValue(info.recipeID, R.OutputItem(info.recipeID))
     return true
 end
 
+local function KeepROI(info)
+    roiOf[info] = ROIValue(info.recipeID, R.OutputItem(info.recipeID))
+    return true
+end
+
+local function RankUnlearned(r)
+    local read, made = R.OutputItem(r.spell)
+    rankOf[r] = rankBy(r.spell, r.item or read, made)
+end
+
 local function AddSorted(head, Keep, By)
-    local at = #entries + 1
-    Add("cat", head)
+    local pin = PinFavorites()
     wipe(shown)
     for _, cat in ipairs(categories) do
         for _, info in ipairs(cat.recipes) do
-            if Matches(info) and Filters.Passes(info) and Keep(info) then shown[#shown + 1] = info end
+            if Matches(info) and Filters.Passes(info) and Keep(info) then
+                if pin and Favorites.Is(info) then
+                    favs[#favs + 1] = info
+                else
+                    shown[#shown + 1] = info
+                end
+            end
         end
     end
+    table.sort(favs, By)
     table.sort(shown, By)
+    local first, found = AddFavorites()
+    local at = #entries + 1
+    Add("cat", head)
     head.count = #shown
     local open = not IsCollapsed(head)
-    local first, found
     for _, info in ipairs(shown) do
         first = first or info.recipeID
         if info.recipeID == W.selectedID then found = true end
@@ -234,12 +327,18 @@ local function AddByProfit()
     return AddSorted(PROFIT, KeepProfit, ByProfit)
 end
 
+local function AddByROI()
+    wipe(roiOf)
+    return AddSorted(ROI, KeepROI, ByROI)
+end
+
 local function AddGroup(group, open)
     local found = false
     wipe(inGroup)
     for _, r in ipairs(shownUnlearned) do
         if status[r] == group.status then inGroup[#inGroup + 1] = r end
     end
+    if rankBy then table.sort(inGroup, ByRank) end
     group.count = #inGroup
     if open and #inGroup > 0 then Add("cat", group) end
     local groupOpen = open and not IsCollapsed(group)
@@ -257,6 +356,7 @@ local function AddUnlearned()
         if MatchesUnlearned(r) and Filters.Passes(nil, r) then
             shownUnlearned[#shownUnlearned + 1] = r
             status[r] = ns.RecipeFinder.Status(r)
+            if rankBy then RankUnlearned(r) end
         end
     end
     if #shownUnlearned == 0 then return false end
@@ -271,8 +371,16 @@ end
 
 local function Build()
     wipe(entries)
+    wipe(favs)
+    wipe(pinned)
+    wipe(rankOf)
+    rankBy = nil
     local first, found
-    if SortProfit() then
+    if SortROI() then
+        rankBy = ROIValue
+        first, found = AddByROI()
+    elseif SortProfit() then
+        rankBy = ProfitValue
         first, found = AddByProfit()
     elseif SortSkillUps() then
         first, found = AddBest()

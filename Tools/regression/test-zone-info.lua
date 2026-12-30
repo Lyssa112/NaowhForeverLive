@@ -11,7 +11,8 @@ local function Fixture(runtime)
     local secret = setmetatable({}, { __index = function() error("secret inspected") end })
     local state = { level = 16, herb = 100, fish = 75, frames = {}, loads = 0, queries = 0,
         combat = false, mouse = true, x = 0.5, y = 0.5, target = 1, map = 100, enabled = {} }
-    local defaults = { enabled = true, zoneInfo = false, zoneInfoCurrent = false, zoneInfoDungeons = false,
+    local defaults = { enabled = true, biomeText = false, biomeTextFontSize = 16,
+        biomeTextPos = { point = "TOP", relPoint = "TOP", x = 0, y = -120 }, zoneInfo = false, zoneInfoCurrent = false, zoneInfoDungeons = false,
         zoneInfoFishing = false, zoneInfoTravel = false, zoneInfoGathering = false, zoneInfoHideCombat = false,
         zoneInfoOnlyProfessions = false, zoneInfoPinned = 0, zoneInfoScale = 1,
         zoneInfoPos = { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -24, y = -220 } }
@@ -45,6 +46,13 @@ local function Fixture(runtime)
         state.frames[#state.frames + 1] = f
         return f
     end
+    -- Westfall (40) is Forest and Wasteland; its Sentinel Hill (41) adds Haunted. A second Sentinel Hill (51)
+    -- lies in Arathi (50), so a name alone would add Snowy. The Dead Acre (61) has no biome of its own.
+    local biomeNames = { "Forest and Grassland", "Haunted", "Snowy", "Wasteland" }
+    local biomeAreas = { [40] = { 0, 1, 4 }, [41] = { 40, 2 }, [50] = { 0 }, [51] = { 50, 3 },
+        [60] = { 0, 3 }, [61] = { 40 } }
+    local areaNames = { [40] = "Westfall", [41] = "Sentinel Hill", [50] = "Arathi Highlands", [51] = "Sentinel Hill",
+        [60] = "Alterac Mountains", [61] = "The Dead Acre" }
     local canvas = {}
     local map = { shown = false }
     function map:IsShown() return self.shown end
@@ -64,7 +72,18 @@ local function Fixture(runtime)
     local ns = { GamepadStandDown = function() return false end, QoLSettings = S, THEME = T, UI = {}, ZoneLevels = { [1] = { 9, 18 }, [2] = { 30, 40 } },
         FishingLevels = { [1] = { 1, 75 } }, Shared = { Style = { HAVE_RGB = {}, TIME_OUT_RGB = {} },
             Places = { SameMap = function(id) return id end }, OpenMap = openMap } }
+    ns.IsUnlockModeActive = function() return state.editing == true end
+    ns.Shared.Parts = { HudFont = function(text, _, size) text.size = size end }
+    ns.Font = function(parent)
+        state.label = parent
+        local text = Frame("Font", parent)
+        function text:SetText(value) self.value = value end
+        function text:GetStringWidth() return #self.value * 8 end
+        return text
+    end
     ns.L = function(text) return text end
+    ns.BiomeNames, ns.BiomeAreas = biomeNames, biomeAreas
+    ns.TownName = function(npc) return npc[4] end
     ns.Apply, ns.ShowUnlockMode, ns.HideUnlockMode = function() end, function() end, function() end
     ns.UIScale = function() return state.uiScale or 1 end
     ns.Tooltip = function() end
@@ -94,7 +113,8 @@ local function Fixture(runtime)
         InCombatLockdown = function() return state.combat end,
         UnitLevel = function() assert(not state.combat, "live level read in combat"); return state.secretLevel and secret or state.level end,
         UnitFactionGroup = function() return "Alliance" end,
-        GetSubZoneText = function() return "Sentinel Hill" end,
+        GetSubZoneText = function() return state.subzone or "Sentinel Hill" end,
+        GetRealZoneText = function() return state.zone or "Westfall" end,
         C_PvP = { GetZonePVPInfo = function() return "friendly" end },
         GetProfessions = function() return state.secretSkill and secret or 1, nil, nil, state.secretFish and secret or 2 end,
         GetProfessionInfo = function(index)
@@ -104,7 +124,8 @@ local function Fixture(runtime)
         end,
         GetQuestDifficultyColor = function() return T.fg end,
         C_Map = { GetMapInfo = function(id) return maps[id] end,
-            GetBestMapForUnit = function() assert(not state.combat); return 1 end,
+            GetAreaInfo = function(id) state.areaReads = (state.areaReads or 0) + 1; return areaNames[id] end,
+            GetBestMapForUnit = function() assert(not state.combat); return state.secretMap and secret or state.currentMap or 1 end,
             GetMapInfoAtPosition = function() state.queries = state.queries + 1; return maps[state.target] end },
         WorldMapFrame = map, UIParent = {}, MapCanvasDataProviderMixin = base,
         CreateFrame = function(kind, _, parent) return Frame(kind, parent) end,
@@ -118,6 +139,7 @@ local function Fixture(runtime)
     env._G = env
     local function Load(name) local fn = assert(loadstring(Read(name), name)); setfenv(fn, env); fn() end
     Load("Model.lua")
+    Load("Biomes.lua")
     local Z = ns.ZoneInfo
     Z.Character()
     state.out = { rows = {} }
@@ -133,6 +155,7 @@ local function Fixture(runtime)
         function Z.RefreshPanels() state.refreshes = (state.refreshes or 0) + 1 end
         function Z.HUD() state.hud = state.hud or Frame("HUD"); return state.hud end
         function Z.PaintHUD(_, id) state.hudMap = id end
+        Load("BiomeText.lua")
         Load("Runtime.lua")
         function state.Event(event, arg)
             for _, f in ipairs(state.frames) do if f.events[event] then f.scripts.OnEvent(f, event, arg) end end
@@ -181,6 +204,36 @@ do
     Check(out.count == 1 and not Find(out, "Friendly flight"), "unknown zone clears old details")
 end
 
+-- Biomes: the zone's own, joined with the subzone's where you stand, matched by the client's area names.
+do
+    local f = Fixture(); local Z, S, out = f.Z, f.S, f.out
+    local function Names(list) return table.concat(list, ",") end
+    Check(Names(Z.Biomes("Westfall")) == "Forest and Grassland,Wasteland", "a zone's biomes, in the data's order")
+    Check(Names(Z.Biomes("Westfall", "Sentinel Hill")) == "Forest and Grassland,Haunted,Wasteland",
+        "a subzone adds its own biome to its zone's")
+    Check(Names(Z.Biomes("Arathi Highlands", "Sentinel Hill")) == "Snowy", "a subzone name shared by another zone counts only there")
+    Check(Names(Z.Biomes("Westfall", "The Dead Acre")) == "Forest and Grassland,Wasteland", "a subzone with none keeps the zone's")
+    Check(Names(Z.Biomes("Westfall", "Westfall")) == "Forest and Grassland,Wasteland", "no subzone is read as the zone")
+    Check(#Z.Biomes("Stormwind City") == 0 and #Z.Biomes(nil) == 0 and #Z.Biomes("") == 0, "an unknown or empty zone has none")
+    Check(Names(Z.Biomes("Sentinel Hill")) == "", "a subzone is never taken for a zone")
+    local reads = f.areaReads
+    Z.Biomes("Westfall", "Sentinel Hill")
+    Check(f.areaReads == reads, "area names are read from the client once")
+    Z.current = 1
+    Check(Z.MapBiomeText(1) == "Forest and Grassland, Haunted, Wasteland", "the current zone includes where you stand")
+    Check(Z.MapBiomeText(2) == "", "another zone is read by its name only")
+    Check(Z.MapBiomeText(999) == "", "an unknown map has none")
+    Z.Fill(out, 1, false)
+    Check(not Find(out, "Biomes"), "off by default")
+    S.Set("zoneInfoBiomes", true)
+    Z.Fill(out, 1, false)
+    Check(Find(out, "Biomes").kind == "section" and Find(out, "Haunted").kind == "entry"
+        and Find(out, "Includes Sentinel Hill, where you are."), "the details list them and say the subzone counts")
+    Z.Fill(out, 2, false)
+    Check(Find(out, "This zone is in no biome.") and not Find(out, "Includes Sentinel Hill, where you are."),
+        "a zone in none says so, and another zone never claims your subzone")
+end
+
 -- Gathering loads lazily, deduplicates object variants and remains independent of Glimmer's switches.
 do
     local f = Fixture(); local Z, S, out = f.Z, f.S, f.out
@@ -210,6 +263,57 @@ do
     f.S.Set("zoneInfoOnlyProfessions", true)
     f.Z.Fill(f.out, 1, true)
     Check(Find(f.out, "Profession information is unavailable."), "unknown skills are not labeled missing or ready")
+end
+
+do
+    local f = Fixture(true)
+    local S = f.S
+    Check(not f.label and not f.areaReads, "standalone text costs no frames or area lookups when off")
+    S.Set("biomeText", true)
+    local label = f.label
+    Check(label.shown and label.text.value == "Forest and Grassland, Haunted, Wasteland", "zone and subzone together")
+    Check(not f.map.provider and not f.hud and not f.Z.Enabled() and not f.Z.current, "no Zone Info side effects")
+    Check(not label.scripts.OnUpdate and not label.mover.shown, "no polling or mover in normal play")
+    f.currentMap, f.subzone = 3, "The Dead Acre"
+    f.Event("ZONE_CHANGED_INDOORS")
+    Check(label.text.value == "Forest and Grassland, Wasteland", "uses the parent zone indoors")
+    f.combat, f.currentMap = true, 2
+    f.Event("ZONE_CHANGED_NEW_AREA")
+    Check(label.shown, "keeps the last label during combat")
+    f.combat = false
+    f.Event("PLAYER_REGEN_ENABLED")
+    Check(not label.shown, "hides where no biome applies")
+    f.editing = true
+    f.ns.ShowUnlockMode()
+    Check(label.shown and label.mover.shown and label.text.value ~= "", "editor preview in an unmapped area")
+    Check(not label.text.shown, "the biome does not overlap the mover caption")
+    f.save({ point = "CENTER", relPoint = "CENTER", x = 12, y = 34 })
+    f.editing = false
+    f.ns.HideUnlockMode()
+    Check(not label.shown and not label.mover.shown, "preview clears on lock")
+    f.subzone = "Sentinel Hill"
+    f.Event("ZONE_CHANGED")
+    Check(label.shown and label.text.value == "Snowy", "hidden label still follows subzone changes")
+    f.editing = true
+    f.ns.ShowUnlockMode()
+    Check(label.mover.shown and not label.text.shown, "only the mover caption is visible in a mapped area")
+    f.editing = false
+    f.ns.HideUnlockMode()
+    Check(label.shown and label.text.shown and label.text.value == "Snowy", "locking restores the live biome")
+    S.Set("biomeTextFontSize", 20)
+    Check(label.text.size == 20 and label.point[4] == 12 and label.point[5] == 34, "restyles and restores the saved position")
+    S.Set("zoneInfo", true)
+    S.Set("zoneInfo", false)
+    Check(label.shown and label.text.value == "Snowy", "independent of Zone Info toggles")
+    f.secretMap = true
+    f.Event("PLAYER_ENTERING_WORLD")
+    Check(not label.shown, "restricted map data clears stale text")
+    S.Set("biomeText", false)
+    Check(not next(label.events) and not label.shown, "disabling unregisters the label")
+    f.secretMap = false
+    S.Set("biomeText", true)
+    S.Set("enabled", false)
+    Check(not label.shown and not next(label.events), "QoL master switch also disables the label")
 end
 
 -- Provider and HUD lifecycle use real runtime code, with only drawing stubs.

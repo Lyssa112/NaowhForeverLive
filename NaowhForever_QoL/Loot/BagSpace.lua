@@ -1,5 +1,6 @@
 -- BagSpace.lua: Bag Space, the cheapest things in your bags on a card, to delete, sell or ignore.
 local ns = _G.NaowhForever
+local BagGUID = ns.Shared.Items and ns.Shared.Items.BagGUID
 
 local GetContainerItemID = C_Container.GetContainerItemID
 local GetContainerNumSlots = C_Container.GetContainerNumSlots
@@ -56,14 +57,15 @@ local COLOR_MAX = 255
 local FULL_SLACK = 0.1
 local DEFAULT_Y = 180
 local PLAIN_BAG = ns.QoLConstants.PLAIN_BAG
-local COUNT_RANGE, FREE_BELOW_RANGE, ICON_RANGE = { 1, 8, 1 }, { 0, 30, 1 }, { 16, 56, 1 }
-local TEXT_RANGE = St.HUD_TEXT_RANGE
+local RANGE = { COUNT = { 1, 8, 1 }, FREE_BELOW = { 0, 30, 1 }, ICON = { 16, 56, 1 }, SHARDS = { 1, 60, 1 },
+    TEXT = St.HUD_TEXT_RANGE }
 local MOVER_LABEL = "Bag Space"
 local SETTINGS_PAGE, SETTINGS_CARD = "QoL/Loot & Items", "QoL/Loot & Items:bagSpace"
 local ITEM_CLASS = { CONSUMABLE = 0, WEAPON = 2, REAGENT = 5, PROJECTILE = 6, TRADE_GOODS = 7, QUIVER = 11, QUEST = 12,
     KEY = 13 }
 local FISHING_POLE = 20
 local ENCHANTING = 12
+local SHARD = { ITEM = 6265, PAUSE = 2 }
 local NEED_PATTERNS = { "^(.-):%s*%d+%s*/%s*%d+", "^%d+%s*/%s*%d+%s+(.+)$" }
 local TEXT = {
     HOLDING = ns.L("put down what you are holding first."),
@@ -74,6 +76,8 @@ local TEXT = {
     ON_CURSOR = ns.L("%s (%s) is on your cursor: click the ground to delete it, or a bag slot to put it back."),
     QUEST_DELETE = ns.L("%s is needed for %s. Ctrl-click it again within %d seconds to delete it anyway."),
     DELETED = ns.L("deleted %s (%s)."),
+    SHARDS = ns.L("You carry %d and keep %d."),
+    AFTER_SHARDS = ns.L("kept %s: wait %d seconds after your last Soul Shard before deleting anything else."),
     IGNORED = ns.L("%s is ignored and will not be offered again. Manage it under Bags, Loot & Mail > Bags & Junk > "
         .. "Bag Space > Ignore List."),
     COUNT = " x",
@@ -149,22 +153,26 @@ local function RebuildSets()
     end
 end
 
-local scanIgnored, scanProtect, scanAuction, scanMaxQuality, scanMaxValue, scanScrap
+local scanIgnored, scanProtect, scanAuction, scanMaxQuality, scanMaxValue, scanScrap, extraShards
 
 local function Protected(itemID, classID, subclassID)
     if scanIgnored[itemID] then return true end
+    if ns.ItemLocked and ns.ItemLocked(itemID) then return true end
     if not scanProtect then return false end
     if PROTECTED_CLASS[classID] or TOOLS[itemID] or setItems[itemID] then return true end
     if classID == ITEM_CLASS.WEAPON and subclassID == FISHING_POLE then return true end
     if classID == ITEM_CLASS.TRADE_GOODS and subclassID == ENCHANTING then return true end
-    return ns.IsBisItem and ns.IsBisItem(itemID) and true or false
+    return ns.OnBisLists ~= nil and ns.OnBisLists(itemID)
 end
 
 local function AuctionEach(itemID, link)
     local ah = ns.AuctionPrice and ns.AuctionPrice(itemID)
-    if not ah and TSM_API and TSM_API.GetCustomPriceValue then
-        local ok, value = pcall(TSM_API.GetCustomPriceValue, "dbminbuyout", TSM_API.ToItemString(link))
-        if ok then ah = value end
+    if not ah and TSM_API and TSM_API.GetCustomPriceValue and type(TSM_API.ToItemString) == "function" then
+        local converted, item = pcall(TSM_API.ToItemString, link)
+        if converted and item then
+            local ok, value = pcall(TSM_API.GetCustomPriceValue, "dbminbuyout", item)
+            if ok then ah = value end
+        end
     end
     return ah
 end
@@ -240,6 +248,7 @@ local function RebuildQuestNeeds()
 end
 
 local function Cheaper(a, b)
+    if (a.itemID == SHARD.ITEM) ~= (b.itemID == SHARD.ITEM) then return a.itemID == SHARD.ITEM end
     if (a.quest ~= nil) ~= (b.quest ~= nil) then return b.quest ~= nil end
     if junkFirst and (a.quality == 0) ~= (b.quality == 0) then return a.quality == 0 end
     if oldFirst and a.old ~= b.old then return a.old end
@@ -290,6 +299,7 @@ local function Offer(n, bag, slot, info, quality, classID, name, minLevel, vendo
     pool[n] = e
     e.bag, e.slot, e.itemID, e.link = bag, slot, info.itemID, info.hyperlink
     e.icon, e.count, e.quality = info.iconFileID, count, quality
+    e.guid = BagGUID and BagGUID(bag, slot)
     e.vendor = vendor
     e.value = value
     e.old = classID == ITEM_CLASS.CONSUMABLE and (minLevel or 0) > 0 and scanLevel - minLevel >= OUTLEVEL
@@ -303,11 +313,14 @@ local function ScanSlot(n, bag, slot)
     if not itemID then return n end
     local info, here = slotInfo, slotInfo.location
     here:SetBagAndSlot(bag, slot)
+    local count = C_Item.GetStackCount(here)
+    local extra = itemID == SHARD.ITEM and count <= extraShards
+    if extra then extraShards = extraShards - count end
     if C_Item.IsLocked(here) then
         anyLocked = true
         return n
     end
-    info.itemID, info.stackCount, info.quality = itemID, C_Item.GetStackCount(here), C_Item.GetItemQuality(here)
+    info.itemID, info.stackCount, info.quality = itemID, count, C_Item.GetItemQuality(here)
     info.iconFileID, info.hyperlink = C_Item.GetItemIcon(here), C_Container.GetContainerItemLink(bag, slot)
     local _, _, _, _, _, classID, subclassID = GetItemInfoInstant(info.itemID)
     local quality = info.quality or 1
@@ -319,8 +332,7 @@ local function ScanSlot(n, bag, slot)
     NotePartial(bag, slot, info.itemID, info.stackCount or 1, maxStack)
     local scrap = scanScrap ~= nil and vendor > 0 and scanScrap(info.itemID)
     if scrap then scrapSlots = scrapSlots + 1 end
-    local extraShard = ns.SoulShards.Over(info.itemID, info.stackCount or 1) and not scanIgnored[info.itemID]
-    if extraShard or (vendor > 0 and quality <= scanMaxQuality and not Protected(info.itemID, classID, subclassID)) then
+    if extra or (vendor > 0 and quality <= scanMaxQuality and not Protected(info.itemID, classID, subclassID)) then
         n = Offer(n, bag, slot, info, quality, classID, name, minLevel, vendor)
     end
     return n
@@ -334,9 +346,10 @@ local function StartScan()
     if setsDirty then RebuildSets() end
     if questDirty then RebuildQuestNeeds() end
     scanIgnored, scanProtect = Ignored(), S.Get("bagSpaceProtect")
-    ns.SoulShards.Begin()
     scanAuction, scanMaxQuality = S.Get("bagSpaceAuction"), S.Get("bagSpaceMaxQuality")
     scanMaxValue = S.Get("bagCleanupMaxValue")
+    extraShards = S.Get("bagSpaceShards") and not Protected(SHARD.ITEM)
+        and C_Item.GetItemCount(SHARD.ITEM) - S.Get("bagSpaceShardsKeep") or 0
     local scrapper = ns.ScrapMarker
     scanScrap = scrapper and scrapper.On() and scrapper.IsScrap or nil
     scanLevel = UnitLevel("player")
@@ -364,11 +377,13 @@ local RequestScan, Update
 local function StillThere(p)
     local info = C_Container.GetContainerItemInfo(p.bag, p.slot)
     return info and info.itemID == p.itemID and (info.stackCount or 1) == p.count and not info.isLocked
+        and not (ns.ItemLocked and ns.ItemLocked(p.itemID)) and info.hyperlink == p.link
+        and (not BagGUID or (p.guid and p.guid == BagGUID(p.bag, p.slot)))
 end
 
 local function Snapshot(e)
     return { bag = e.bag, slot = e.slot, itemID = e.itemID, link = e.link, count = e.count, value = e.value,
-        quest = e.quest, quality = e.quality, vendor = e.vendor }
+        quest = e.quest, quality = e.quality, guid = e.guid }
 end
 
 local function Label(p)
@@ -404,13 +419,24 @@ local function GroundHint(p)
 end
 
 local armedItem, armedUntil = nil, 0
+local shardsUntil = 0
 
-local function ConfirmQuestDelete(p)
-    if not p.quest or (armedItem == p.itemID and GetTime() < armedUntil) then
+local function ConfirmDelete(p)
+    local shard, now = p.itemID == SHARD.ITEM, GetTime()
+    if shard or now < shardsUntil then
+        shardsUntil = now + SHARD.PAUSE
+        if not shard then
+            ns.Print(TEXT.AFTER_SHARDS:format(p.link, SHARD.PAUSE))
+            return false
+        end
+    end
+    if not p.quest or (armedItem and armedItem.itemID == p.itemID and armedItem.count == p.count
+        and armedItem.bag == p.bag and armedItem.slot == p.slot and armedItem.guid == p.guid
+        and now < armedUntil) then
         armedItem = nil
         return true
     end
-    armedItem, armedUntil = p.itemID, GetTime() + QUEST_CONFIRM
+    armedItem, armedUntil = Snapshot(p), now + QUEST_CONFIRM
     ns.Print(TEXT.QUEST_DELETE:format(p.link, QuestText(p.quest), QUEST_CONFIRM))
     return false
 end
@@ -426,11 +452,11 @@ local function Delete(p)
         GroundHint(p)
         return
     end
-    ns.Print(TEXT.DELETED:format(Label(p), Coins(p.value)))
+    if p.itemID ~= SHARD.ITEM then ns.Print(TEXT.DELETED:format(Label(p), Coins(p.value))) end
 end
 
 local function Sell(p)
-    if InCombatLockdown() or p.vendor <= 0 or not StillThere(p) then return end
+    if InCombatLockdown() or not StillThere(p) then return end
     C_Container.UseContainerItem(p.bag, p.slot)
 end
 
@@ -514,8 +540,8 @@ local function OnClick(self, button)
     elseif button == "MiddleButton" then
         Ignore(p)
     elseif IsControlKeyDown() then
-        if ConfirmQuestDelete(p) then Delete(p) end
-    elseif atMerchant then
+        if ConfirmDelete(p) then Delete(p) end
+    elseif atMerchant and e.vendor > 0 then
         Sell(p)
     end
 end
@@ -543,9 +569,7 @@ local function AddHints(e, deleteHint, ignoreHint)
         else
             GameTooltip:AddLine(ns.Color("accent", "Ctrl-click") .. ns.L("  delete now"), 1, 1, 1)
         end
-        if atMerchant and e.vendor > 0 then
-            GameTooltip:AddLine(ns.Color("accent", ns.L("Click")) .. ns.L("  sell"), 1, 1, 1)
-        end
+        if atMerchant and e.vendor > 0 then GameTooltip:AddLine(ns.Color("accent", ns.L("Click")) .. ns.L("  sell"), 1, 1, 1) end
     end
     if ignoreHint then GameTooltip:AddLine(ns.Color("accent", ns.L("Middle-click")) .. ns.L("  ignore this item"), 1, 1, 1) end
 end
@@ -558,6 +582,9 @@ local function AddTipLines(e, ah)
     if vendor then GameTooltip:AddDoubleLine(TEXT.VENDOR, Worth(e.vendor, e.count), 1, 1, 1, 1, 1, 1) end
     if auction then
         GameTooltip:AddDoubleLine(TEXT.AUCTION, ah and Worth(ah, e.count) or ns.Color("muted", ns.L("unknown")), 1, 1, 1, 1, 1, 1)
+    end
+    if e.itemID == SHARD.ITEM then
+        GameTooltip:AddLine(TEXT.SHARDS:format(C_Item.GetItemCount(SHARD.ITEM), S.Get("bagSpaceShardsKeep")), 1, 1, 1)
     end
     if e.old then GameTooltip:AddLine(oldLine, St.WARN_RGB.r, St.WARN_RGB.g, St.WARN_RGB.b) end
     if e.quest then
@@ -798,6 +825,7 @@ local function Layout(view, shown, headW)
     card:SetSize(w, h)
     view.cardX, view.cardY, view.cardW, view.cardH = x + w / 2, y - h / 2, w, h
     view:SetClampRectInsets(x + half, x + w - half, y - half, y - h + half)
+    if view == frame and ns.Bags and ns.Bags.Window then ns.Bags.Window.UpdateDock() end
 end
 
 local function Fill(b, e, icon, price, count, quality, old, quest)
@@ -1000,7 +1028,7 @@ local boot = CreateFrame("Frame")
 boot:RegisterEvent("PLAYER_LOGIN")
 boot:SetScript("OnEvent", Apply)
 
-ns.BagSpace = { Ignored = Ignored, RequestScan = RequestScan }
+ns.BagSpace = { Ignored = Ignored, RequestScan = RequestScan, Tools = TOOLS }
 
 local Settings = ns.Shared and ns.Shared.Settings
 if not Settings then return end
@@ -1103,7 +1131,7 @@ Settings.Page("QoL/Loot & Items", S):Card({
     studio = { height = STAGE_H, states = STATES, new = NewPreview, paint = PaintPreview },
     rows = {
         Group("Offered"),
-        { key = "bagSpaceCount", label = "Items Shown", slider = COUNT_RANGE },
+        { key = "bagSpaceCount", label = "Items Shown", slider = RANGE.COUNT },
         { key = "bagSpaceMaxQuality", label = "Highest Quality Offered", choice = QUALITY,
           help = "Items above this quality are never offered." },
         { key = "bagSpaceJunkFirst", label = "Grey Items First", toggle = true,
@@ -1116,11 +1144,15 @@ Settings.Page("QoL/Loot & Items", S):Card({
         { key = "bagSpaceProtect", label = "Protect Needed Items", toggle = true,
           help = "Never offers reagents, ammo, quest items, keys, profession tools, enchanting materials, items in an "
               .. "equipment set or items on your BiS list." },
+        { key = "bagSpaceShards", label = "Extra Soul Shards First", toggle = true,
+          help = "Offers a warlock's Soul Shards over the number to keep, before anything else." },
+        { key = "bagSpaceShardsKeep", label = "Soul Shards to Keep", slider = RANGE.SHARDS, needs = "bagSpaceShards",
+          help = "Shards in a soul bag count too, but are never offered." },
         { label = "Ignore List", button = ShowIgnoreList, buttonText = "Ignore List", always = true,
           help = "Items Bag Space never offers. Search for one, drag one in, or middle-click an icon "
               .. "on the row." },
         Group("Showing"),
-        { key = "bagSpaceFreeBelow", label = "Only With Free Slots Below", slider = FREE_BELOW_RANGE,
+        { key = "bagSpaceFreeBelow", label = "Only With Free Slots Below", slider = RANGE.FREE_BELOW,
           help = "Shows the row only once your bags are this full. 0 shows it all the time." },
         { key = "bagSpaceOnFull", label = "Show When Bags Are Full", toggle = true,
           help = "An \"Inventory is full\" error brings the row up for 20 seconds, even with more free "
@@ -1147,13 +1179,13 @@ Settings.Page("QoL/Loot & Items", S):Card({
           help = "The Ctrl-click line, and Click to sell while a vendor is open." },
         { key = "bagSpaceTipIgnore", label = "Tooltip: Ignore Hint", toggle = true, help = "The Middle-click line." },
         Group("Size"),
-        { key = "bagSpaceSize", label = "Icon Size", slider = ICON_RANGE },
+        { key = "bagSpaceSize", label = "Icon Size", slider = RANGE.ICON },
         { key = "bagSpaceGrow", label = "Direction", choice = DIRECTION },
         { key = "bagSpaceReverse", label = "Reverse Order", toggle = true,
           help = "Puts the cheapest item at the far end of the row instead of next to its anchor." },
         { key = "bagSpaceBigCheapest", label = "Larger Cheapest Icon", toggle = true,
           help = "Draws the cheapest item's icon a size up, so it stands out from the rest." },
-        Settings.Look("bagSpace", { text = true, size = TEXT_RANGE, background = "card" }),
+        Settings.Look("bagSpace", { text = true, size = RANGE.TEXT, background = "card" }),
         Group("Visibility"),
         { key = "bagSpaceHideCombat", label = "Hide in Combat", toggle = true },
     },

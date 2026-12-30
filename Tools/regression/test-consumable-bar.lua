@@ -33,6 +33,8 @@ local KNOWN = {
     [4359] = { 133594, 7, nil, 1 },   -- Handful of Bronze Bolts: Trade Goods, Parts
     [10307] = { 134937, 0, 12178, 4 }, -- Scroll of Stamina IV
     [7146] = { 134939, 0, 8902, 4 },   -- a Scroll that gives no buff
+    [277502] = { 4549172, 0, 1302310, 4 }, -- Scroll of Imbue Precision
+    [277493] = { 4549169, 0, 1302303, 4 }, -- Scroll of Cat Familiar
     [8932] = { 133948, 0, 433, 5 },   -- Alterac Swiss
     [14530] = { 133690, 0, 18610, 7 }, -- Heavy Runecloth Bandage
     [2862] = { 135248, 7, 2828, 0 },  -- Rough Sharpening Stone, filed as a trade good here
@@ -40,16 +42,25 @@ local KNOWN = {
     [21023] = { 134021, 0, 24869, 5 }, -- Dirge's Kickin' Chimaerok Chops: eating, then Well Fed
     [17202] = { 132387, 0, 21343, 8 }, -- Snowball, Other Consumables
     [5514] = { 134104, 4, 5405, 0 },  -- Mana Agate, filed as Armor, Miscellaneous
+    [9449] = { 133041, 2, 13494, 5 }, -- Manual Crowd Pummeler, a two-handed mace with charges
     [12662] = { 134417, 7, 16666, 11 }, -- Demonic Rune, filed as Trade Goods, Other
     [20520] = { 136192, 7, 27869, 11 }, -- Dark Rune, filed as Trade Goods, Other
+    [10646] = { 133581, 0, 13241, 0 }, -- Goblin Sapper Charge: Consumable, Explosives and Devices
+    [12451] = { 134309, 12, 16323, 0 }, -- Juju Power, filed as a Quest item
+    [11566] = { 135229, 15, 15235, 0 }, -- Crystal Charge, not filed as a Consumable
 }
 
 -- Food and drink by the spell they cast, as Shared/Game/Consumables.lua reads them.
 local SPELL_NAMES = { [8932] = 'Food', [21023] = 'Food', [8766] = 'Drink', [1179] = 'Drink',
-    [13724] = 'Enriched Manna Biscuit', [249866] = 'Nutritious Drink' }
+    [13724] = 'Enriched Manna Biscuit', [249866] = 'Nutritious Drink',
+    [13810] = 'Blessed Sunfruit', [13813] = 'Blessed Sunfruit Juice' }
 local SPELL_IDS = { [430] = 'Drink', [433] = 'Food', [1249500] = 'Nutritious Food', [1249920] = 'Nutritious Drink' }
+KNOWN[21151] = { 132794, 0, 25804, 5 } -- Rumsey Rum Black Label
+KNOWN[227286] = { 132794, 0, 460332, 5 } -- Warmed Rumsey Rum with Cream
 KNOWN[8766] = { 132794, 0, 1135, 5 }   -- Morning Glory Dew
 KNOWN[13724] = { 133989, 0, 1226814, 5 } -- Enriched Manna Biscuit, food and drink in one
+KNOWN[13810] = { 134062, 0, 18124, 5 } -- Blessed Sunfruit
+KNOWN[13813] = { 132799, 0, 18140, 8 } -- Blessed Sunfruit Juice, filed under Other
 KNOWN[1179] = { 132794, 0, 430, 5 }    -- Ice Cold Milk
 KNOWN[249866] = { 132794, 0, 1249920, 5 } -- Royal Tea, a Drink and Well Fed
 KNOWN[286152] = { 133890, 0, 1319311, 5 } -- Plated Armorfish: Nutritious Food, then its own Well Fed
@@ -100,6 +111,7 @@ local function fixture(settings, noMacros, class)
         function f:IsVisible() return self.shown end
         function f:SetSize(w, h) assert(type(w) == 'number' and type(h) == 'number'); self.w, self.h = w, h end
         function f:SetHeight(h) self.h = h end
+        function f:SetWidth(w) self.w = w end
         function f:GetWidth() return self.w or 0 end
         function f:GetPoint() return unpack(rawget(self, 'point') or {}) end
         function f:GetFrameLevel() return self.level end
@@ -152,6 +164,7 @@ local function fixture(settings, noMacros, class)
         function f:SetTextColor(r, g, b) self.color = { r, g, b } end
         function f:SetFont(path, size) assert(type(path) == 'string' and type(size) == 'number'); self.fontSize = size; self.font = path end
         function f:GetStringWidth() return #tostring(self.text or '') * (self.fontSize or 10) * 0.6 end
+        function f:GetStringHeight() return self.textHeight or self.fontSize or 10 end
         function f:SetJustifyH(v) self.justify = v end
         function f:SetTexture(t) self.texture = t end
         function f:SetColorTexture() self.texture = 'color' end
@@ -188,7 +201,13 @@ local function fixture(settings, noMacros, class)
         end,
         Border = function() return frame('Border') end,
         Tooltip = function() end,
-        Button = function(parent, text, _, _, fn) local b = frame('Button', nil, parent); b.label = text; b.onClick = fn; return b end,
+        Button = function(parent, text, w, _, fn)
+            local b = frame('Button', nil, parent)
+            b.text, b.w, b.onClick = text, w, fn
+            b.label = frame('FontString', nil, b)
+            b.label.text = text
+            return b
+        end,
         PromptText = function(_, _, _, accept) s.prompt = accept end,
         Confirm = function(text, yes) s.confirm, s.confirmText = yes, text end,
         PixelInset = function() end,
@@ -206,6 +225,7 @@ local function fixture(settings, noMacros, class)
         -- The Shared kit: a window's parts, and the settings pages a file declares.
         Shared = {
             Parts = {
+                BACK_BUTTON = 'Button4',
                 Press = function(button) button.pressed = true end,
                 -- The kit's panel: its title and its x, as Parts.Panel makes them.
                 Panel = function(title)
@@ -346,7 +366,7 @@ local function fixture(settings, noMacros, class)
         GetBindingKey = function(command) return s.bindings[command] end,
         GetBindingText = function(key, short) return short and ('*' .. key) or key end,
         GetMacroInfo = function(index) return s.macros[index] end,
-        GetActionText = function(slot) return s.actionText[slot] end,
+        C_ActionBar = { GetActionText = function(slot) return s.actionText[slot] end },
         GetMacroBody = function(name) return s.macroBodies[name] end,
         GetCursorInfo = function() if s.cursor then return s.cursor[1], s.cursor[2] end end,
         ClearCursor = function() s.cursor = nil end,
@@ -358,14 +378,18 @@ local function fixture(settings, noMacros, class)
         ActionBarButtonEventsFrame = { frames = s.actionButtons },
         GetActionInfo = function(slot) local a = s.actions[slot]; if a then return a[1], a[2] end end,
         IsMouseButtonDown = function() return s.mouseDown end,
-        GetWeaponEnchantInfo = function()
-            local e = s.enchant
-            return e.main ~= nil, e.main, 0, 1, e.off ~= nil, e.off, 0, 2
-        end,
+        Enum = { ItemEnchantType = { Temporary = 1, Imbue = 2 } },
         C_Secrets = { ShouldAurasBeSecret = function() return s.secretAuras end },
         C_UnitAuras = { GetPlayerAuraBySpellID = function(id) s.auraReads = s.auraReads + 1; return s.auras[id] end },
         C_Timer = { After = function(delay, fn) s.timers[#s.timers + 1] = { at = s.now + delay, fn = fn } end },
         C_Item = { GetItemInfoInstant = function(id) local k = KNOWN[id]; if k then return id, nil, nil, nil, k[1], k[2], k[4] end end,
+            -- The imbue is listed first, so reading only the first entry would miss a stone.
+            GetWeaponEnchantInfo = function(slot)
+                local e = s.enchant
+                local temporary, imbue = e[slot == 0 and 'main' or 'off'], e[slot == 0 and 'mainImbue' or 'offImbue']
+                return { { hasEnchant = imbue ~= nil, enchantType = 2, timeLeft = imbue or 0 },
+                    { hasEnchant = temporary ~= nil, enchantType = 1, timeLeft = temporary or 0 } }
+            end,
             GetItemIconByID = function(id) return KNOWN[id] and KNOWN[id][1] end,
             GetItemNameByID = function(id) return 'Item' .. id end,
             GetItemSpell = function(id)
@@ -399,7 +423,7 @@ local function fixture(settings, noMacros, class)
     -- The feature switches, the shared parts the bar is built on, then the addon's files in its
     -- XML's order.
     local paths = { 'Core/Features.lua', 'Shared/Game/Consumables.lua', 'Shared/Game/ActionKeys.lua',
-        'Shared/UI/ItemBar.lua', 'Shared/UI/Anchor.lua' }
+        'Shared/UI/ItemBar.lua', 'Shared/UI/Anchor.lua', 'NaowhForever_Combat/AuraBuffs/Data/BuffReminders.lua' }
     local xml = assert(io.open('NaowhForever_Combat/ConsumableBar/ConsumableBar.xml', 'rb'))
     for file in xml:read('*a'):gmatch('<Script file="([^"]+)"') do
         paths[#paths + 1] = 'NaowhForever_Combat/ConsumableBar/' .. file:gsub('\\', '/')
@@ -652,6 +676,10 @@ do
     s.advance(1801)
     check('it comes back when the buff runs out', elixir.shown)
 
+    s.enchant.mainImbue = 1800 * 1000
+    s.fire('UNIT_INVENTORY_CHANGED', 'player')
+    check('an imbue such as Windfury does not hide a sharpening stone', stone.shown)
+    s.enchant.mainImbue = nil
     s.enchant.main = 1800 * 1000
     s.fire('UNIT_INVENTORY_CHANGED', 'player')
     check('a sharpening stone hides while the weapon is enchanted', not stone.shown)
@@ -910,13 +938,20 @@ do
     check('a stone is a weapon enhancement, whatever class the game gives it', cat(s, 2862) == 'weapon')
     check('a healthstone has its own kind', cat(s, 5509) == 'healthstone')
     check('a scroll that gives no buff is not one either', cat(s, 7146) == nil)
+    check('a Scroll of Imbue is a weapon enhancement', cat(s, 277502) == 'weapon')
+    check('a familiar scroll is a scroll', cat(s, 277493) == 'scroll')
     check('cloth is no consumable', cat(s, 2589) == nil)
     check('Mana Agate is one, though the game files it as Armor', cat(s, 5514) == 'other')
+    check('Manual Crowd Pummeler is one, though the game files it as a Weapon', cat(s, 9449) == 'other')
     check('explosives and devices count, filed as Trade Goods', cat(s, 18641) == 'explosive'
         and cat(s, 10587) == 'device')
     check('other Trade Goods do not', cat(s, 4359) == nil)
+    check('Forever files bombs as Consumable, Explosives and Devices', cat(s, 10646) == 'explosive')
+    check('Jujus are other consumables, though the game files them as Quest items', cat(s, 12451) == 'other')
     check('Demonic and Dark Runes are potions, though the game files them as Trade Goods',
         cat(s, 12662) == 'potion' and cat(s, 20520) == 'potion')
+    check('Crystal Charge is an explosive, though the game does not file it as a Consumable',
+        cat(s, 11566) == 'explosive')
     local caster = fixture({ consumableBar = true })
     caster.bags[0] = { 12662, 20520 }
     caster.CB.ScanBags()
@@ -950,7 +985,7 @@ do
     end
     check('the potion asks', ask and ask.shown and ask.itemID == 13446)
     for _, f in ipairs(s.frames) do
-        if f.parent == ask and f.label == 'Add' then f.onClick() end
+        if f.parent == ask and f.text == 'Add' then f.onClick() end
     end
     check('a kind switched off is never asked about', not ask.shown and #s.settings.consumableBarItems == 1)
 end
@@ -1148,6 +1183,8 @@ do
     local items = function() return table.concat(s.settings.consumableBarItems, ',') end
     check('the box takes a drop', box.mouse == true and box.scripts.OnReceiveDrag ~= nil)
     s.cursor = { 'item', 20007 }
+    box.scripts.OnMouseUp(box, 'Button4')
+    check("the mouse's Back button drops nothing", items() == '13446,5512' and s.cursor ~= nil)
     box.scripts.OnReceiveDrag(box)
     check('an item dropped on the box goes to the end', items() == '13446,5512,20007' and s.cursor == nil)
     s.cursor = { 'item', 8932 }
@@ -1407,8 +1444,8 @@ do
     check('in the Shared kit\'s panel', s.panels[1] == ask)
     local add, no
     for _, f in ipairs(s.frames) do
-        if f.parent == ask and f.label == 'Add' then add = f end
-        if f.parent == ask and f.label == 'No' then no = f end
+        if f.parent == ask and f.text == 'Add' then add = f end
+        if f.parent == ask and f.text == 'No' then no = f end
     end
     add.onClick()
     check('Add puts it on the bar', s.settings.consumableBarItems[2] == 5512 and not ask.shown)
@@ -1457,7 +1494,7 @@ do
     s.counts[20007] = 0
     s.fire('BAG_UPDATE_DELAYED')
     for _, f in ipairs(s.frames) do
-        if f.parent == ask and f.label == 'Add' then f.onClick() end
+        if f.parent == ask and f.text == 'Add' then f.onClick() end
     end
     check('the one used up meanwhile is not asked about', not ask.shown)
     s.bags[0] = { 5512, 20007 }
@@ -1882,7 +1919,7 @@ do
     local ask = s.panels[1]
     check('declined or gone in the fight, it is not asked about after it', ask and ask.shown and ask.itemID == 5512)
     for _, f in ipairs(s.frames) do
-        if f.parent == ask and f.label == 'No' then f.onClick() end
+        if f.parent == ask and f.text == 'No' then f.onClick() end
     end
     s.fight(true)
     s.bags[1] = { 12404, 10307 }
@@ -2150,6 +2187,44 @@ do
         and warrior.pageRow('adding', 'NF Drink').needs() == false)
 end
 
+-- Stamina rum can be used alongside ordinary drinks, including on non-mana classes.
+do
+    local s = fixture({ consumableBar = true, consumableBarItems = { 'macro:food', 'macro:drink' } })
+    s.bags[0] = { 8766, 21151, 21151 }
+    s.CB.ScanBags()
+    check('scan adds Black Label once alongside NF Drink',
+        table.concat(s.settings.consumableBarItems, ',') == 'macro:food,macro:drink,21151')
+    s.bags[0] = { 227286 }
+    s.CB.ScanBags()
+    check('and Warmed Rumsey Rum with Cream beside it',
+        table.concat(s.settings.consumableBarItems, ',') == 'macro:food,macro:drink,21151,227286')
+    local warrior = fixture({ consumableBar = true, consumableBarItems = { 'smart:food' } }, false, 'WARRIOR')
+    local box = warrior.editor()
+    warrior.cursor = { 'item', 21151 }
+    box.scripts.OnReceiveDrag(box)
+    check('manual rum needs neither a duplicate warning nor mana', not warrior.confirm
+        and warrior.CB.Has(warrior.settings.consumableBarItems, 21151))
+    local drink = fixture({ consumableBar = true, consumableBarItems = { 'smart:food', 'smart:drink' } })
+    SPELL_NAMES[21151] = 'Drink'
+    drink.bags[0] = { 21151, 8766 }
+    local _, best = drink.ns.BestFoodAndDrink()
+    check('rum cannot take the water slot even with a Drink spell', best == 8766 and drink.CB.Wanted(21151))
+    SPELL_NAMES[21151] = nil
+    local ask = fixture({ consumableBar = true, consumableBarAskNew = true,
+        consumableBarItems = { 'macro:food', 'macro:drink' }, consumableBarSkip = { food = true } })
+    ask.bags[0], ask.counts[8766] = { 8766 }, 1
+    ask.fire('BAG_UPDATE_DELAYED')
+    ask.bags[1], ask.counts[21151] = { 21151 }, 1
+    ask.fire('BAG_UPDATE_DELAYED')
+    local offered
+    for _, f in ipairs(ask.frames) do
+        if f.itemID == 21151 and f.shown and rawget(f, 'icon') then offered = true end
+    end
+    check('Ask to Add offers the rum even when skipping regular food', offered)
+    ask.set('consumableBarSkip', { elixir = true })
+    check('the elixir filter can still exclude rum', not ask.CB.Wanted(21151))
+end
+
 -- What a Smart Macro covers: Scan Bags and Ask to Add skip it, adding it by hand asks first
 do
     local s = fixture({ consumableBar = true, consumableBarAskNew = true, consumableBarItems = { 'macro:health' } })
@@ -2258,6 +2333,28 @@ do
     row.set(false)
     check('switched off, both go', table.concat(s.settings.consumableBarItems, ',') == '13446'
         and not food.shown and not drink.shown and s.ns.ConsumableBarUsesFood() == false)
+end
+
+-- The Argent Dawn fruit and juice each have a use spell of their own.
+do
+    local s = fixture({ consumableBar = true, consumableBarItems = { 'smart:food', 'smart:drink' } })
+    s.levels[13810], s.levels[13813], s.levels[8932], s.levels[8766] = 45, 45, 45, 45
+    s.bags[0] = { 13810, 13813, 8932, 8766 }
+    s.fire('BAG_UPDATE_DELAYED')
+    check('plain food and drink of the same level are used first',
+        s.CB.Resolve('smart:food') == 8932 and s.CB.Resolve('smart:drink') == 8766)
+    check('Well Fed First prefers the fruit', s.ns.BestFoodAndDrink(true) == 13810)
+    s.bags[0] = { 13810, 13813 }
+    s.fire('BAG_UPDATE_DELAYED')
+    check('the buttons switch to the fruit and juice when the plain stacks run out',
+        s.CB.Resolve('smart:food') == 13810 and s.CB.Resolve('smart:drink') == 13813)
+    check('the bar knows which smart button already covers each item',
+        s.CB.CoveredBy(13810) == 'smart:food' and s.CB.CoveredBy(13813) == 'smart:drink')
+    local warrior = fixture({ consumableBar = true, consumableBarItems = { 'smart:food' } }, false, 'WARRIOR')
+    warrior.bags[0] = { 13813 }
+    warrior.fire('BAG_UPDATE_DELAYED')
+    check('a warrior gets no juice on the food button or from a bag scan',
+        warrior.CB.Resolve('smart:food') == nil and not warrior.CB.Wanted(13813))
 end
 
 -- The Food & Drink buttons share the Food & Drink Bar's keys: one key, shown in both places
@@ -2415,6 +2512,34 @@ do
     local waiting = 0
     for _, t in ipairs(s.timers) do if t.at <= s.now then waiting = waiting + 1 end end
     check('and it runs on the next frame', waiting == 0)
+end
+-- Edit Items' buttons fit labels longer than they were made for
+do
+    local s = fixture({ consumableBar = true })
+    s.editor()
+    local row = {}
+    for _, f in ipairs(s.frames) do
+        if f.kind == 'Button' and (f.text == 'Scan Bags' or f.text == 'Remove Empty' or f.text == 'Remove All') then
+            row[#row + 1] = f
+        end
+    end
+    row[1].label.text = string.rep('x', 30)
+    s.CB.OpenEditor()
+    local first, second = row[1].points.BOTTOMLEFT[2], row[2].points.BOTTOMLEFT[2]
+    check('a long label widens its button', row[1].w > 120)
+    check('and the next button moves past it', second >= first + row[1].w)
+end
+
+-- A hint that wraps pushes the bar down instead of running over it
+do
+    local s = fixture({ consumableBar = true })
+    local preview = s.editor()
+    local top, height = preview.view.points.TOPLEFT[3], preview.h
+    preview.hint.textHeight = 40
+    s.CB.OpenEditor()
+    check('a one-line hint keeps the bar where it was', top == -30)
+    check('a wrapped hint moves the bar below it', preview.view.points.TOPLEFT[3] == -56)
+    check('and the preview grows by as much', preview.h == height + 26)
 end
 
 print(checks .. ' consumable-bar checks passed')

@@ -10,6 +10,7 @@ local Style = Training.Style
 local Rows = Training.Rows
 local Place = Training.Place
 local Spells = Training.Spells
+local Beasts = Training.BeastsView
 local V = Training.View
 local Parts = ns.Shared.Parts
 
@@ -21,7 +22,7 @@ local CARD_INSET = 6
 local INSET = Style.CONTENT_INSET
 local BODY_PAD = 14
 local TOOL_GAP = 10
-local SWITCH_W = 180
+local TAB_W = 90
 local TOP = HEADER + TOOL_GAP + Style.TAB_H + TOOL_GAP
 local GAP = 6
 local HERO_H = 140
@@ -55,6 +56,12 @@ local TIP_MINI = ns.L("Swap the window for a small bar with your next visit and 
     .. "Move it by dragging.")
 local TEXT_SPELLS, TIP_SPELLS = "Spells", ns.L("What you can train now and what each level brings.")
 local TEXT_BUILDS, TIP_BUILDS = "Builds", ns.L("Talent builds, level by level.")
+local TEXT_BEASTS, TIP_BEASTS = "Beasts", ns.L("Which beasts teach each rank of a pet ability, and where they are.")
+local TABS = {
+    { key = "spells", label = TEXT_SPELLS, tip = TIP_SPELLS },
+    { key = "builds", label = TEXT_BUILDS, tip = TIP_BUILDS },
+}
+local HUNTER_TABS = { TABS[1], TABS[2], { key = "beasts", label = TEXT_BEASTS, tip = TIP_BEASTS } }
 local TEXT_SEARCH = ns.L("Search spells")
 local TEXT_SHOW_LEARNED, TEXT_HIDE_LEARNED = ns.L("Show Learned"), ns.L("Hide Learned")
 local TEXT_ALL_LEVELS = ns.L("All Levels")
@@ -107,7 +114,8 @@ local function DrawSpells(plan)
     if query ~= "" then return Spells.DrawSearch(plan, query, 0) end
     if V.selected then return Spells.DrawLevel(plan, 0) end
     if Nothing(plan) then
-        return Spells.DrawBooks(Rows.Header(0, TEXT_NOTHING_LEFT, nil, TEXT_NOTHING_NOTE) - Style.SECTION_GAP)
+        local y = Rows.Header(0, TEXT_NOTHING_LEFT, nil, TEXT_NOTHING_NOTE) - Style.SECTION_GAP
+        return Spells.DrawPetAbilities(Spells.DrawBooks(y))
     end
     return Spells.DrawAll(plan, 0)
 end
@@ -122,6 +130,10 @@ local function Render()
         plan.level))
     if V.tab == "builds" then
         V.body:SetHeight(math.max(1, -Training.BuildsView.Draw(plan.level, 0)))
+        return
+    end
+    if V.tab == "beasts" then
+        V.body:SetHeight(math.max(1, -Beasts.Draw(0)))
         return
     end
     V.body:SetHeight(math.max(1, -DrawSpells(plan)))
@@ -214,12 +226,20 @@ local function SetTab(key)
     window.search:SetShown(spells)
     window.learned:SetShown(spells)
     window.back:SetShown(spells and V.selected ~= nil)
-    window.import:SetShown(not spells)
-    window.save:SetShown(not spells)
-    window.new:SetShown(not spells)
+    local builds = key == "builds"
+    window.import:SetShown(builds)
+    window.save:SetShown(builds)
+    window.new:SetShown(builds)
     local top = spells and BODY_TOP or TOP
     window.bodyCard[1]:SetPoint("TOPLEFT", CARD_INSET, -top)
     V.scroll:SetPoint("TOPLEFT", CARD_INSET + BODY_PAD, -(top + BODY_PAD))
+end
+
+local function SetTabList()
+    local items = Beasts.On() and HUNTER_TABS or TABS
+    window.switch:SetWidth(TAB_W * #items)
+    Parts.SetTabs(window.switch, items)
+    if V.tab == "beasts" and not Beasts.On() then SetTab("spells") end
 end
 
 local function RedrawTop()
@@ -273,10 +293,7 @@ local function OnSearch()
 end
 
 local function BuildTools()
-    window.switch = Parts.Tabs(window, SWITCH_W, {
-        { key = "spells", label = TEXT_SPELLS, tip = TIP_SPELLS },
-        { key = "builds", label = TEXT_BUILDS, tip = TIP_BUILDS },
-    }, OnTab)
+    window.switch = Parts.Tabs(window, TAB_W * #TABS, TABS, OnTab)
     window.switch:SetPoint("TOPLEFT", CARD_INSET, -(HEADER + TOOL_GAP))
     local toolMiddle = -(HEADER + TOOL_GAP + Style.TAB_H / 2)
     window.search = Parts.SearchBox(window, TEXT_SEARCH, OnSearch)
@@ -288,6 +305,7 @@ local function BuildTools()
     window.learned:SetPoint("RIGHT", window.search, "LEFT", -TOOL_SPACE, 0)
     window.back = ns.Button(window, TEXT_ALL_LEVELS, BACK_W, Style.SEARCH_H, function() Spells.Select(nil) end)
     window.back:SetPoint("RIGHT", window.learned, "LEFT", -TOOL_SPACE, 0)
+    Parts.MouseBack(window.back)
     window.import = Parts.BarButton(window, Style.IMPORT, TEXT_IMPORT, TIP_IMPORT, Import, TEXT_IMPORT_LABEL)
     window.import:SetPoint("RIGHT", window, "TOPRIGHT", -CARD_INSET, toolMiddle)
     window.save = Parts.BarButton(window, Style.WAND, TEXT_SAVE, TIP_SAVE, SaveTalents, TEXT_SAVE)
@@ -351,6 +369,7 @@ local function Build()
     window:HookScript("OnHide", OnHide)
     window:SetScript("OnEvent", OnEvent)
     SetTab(V.tab)
+    SetTabList()
     window:Hide()
 end
 
@@ -364,7 +383,7 @@ function ns.OpenTrainingWindow(level, tab)
     if not window then Build() end
     V.selected = level
     if level then SetTab("spells") elseif tab then SetTab(tab) end
-    window:SetScale(ns.UIScale())
+    window:SetScale(ns.UIScale(window))
     Place.Snap(window, WIDTH, HEIGHT)
     PaintLearned()
     if window:IsShown() then Render() else window:Show() end
@@ -383,6 +402,9 @@ local function OnSettingChanged(key)
         if not S.Get("enabled") and window then window:Hide() end
     elseif key == "showLearned" and window then
         PaintLearned()
+        Render()
+    elseif key == "beastAbilities" and window then
+        SetTabList()
         Render()
     end
 end

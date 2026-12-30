@@ -133,6 +133,20 @@ for i = 3, #across, 2 do walked = walked + math.sqrt((across[i] - across[i - 2])
 local line = math.sqrt((GOLDSHIRE.x - EASTVALE.x) ^ 2 + (GOLDSHIRE.y - EASTVALE.y) ^ 2)
 Check(walked >= line and walked <= line * 1.17, ("a walk across tiles is cut straight: %.0f yards for %.0f"):format(walked, line))
 
+-- A search held to a limit (Farm's loops) walks anything inside it the same, over far less of the map.
+local goldshire, eastvale = Walk.From(GOLDSHIRE), Walk.From(EASTVALE)
+local full = Walk.Cost(EK, goldshire, eastvale)
+local held = Walk.From(GOLDSHIRE, nil, full * 1.2)
+local function Count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+Check(held and Walk.Cost(EK, held, eastvale) == full, "a walk inside the limit costs the same")
+Check(Walk.Cost(EK, Walk.From(GOLDSHIRE, nil, full / 2), eastvale) == false,
+    "and one past it is no walk, not a long way round")
+Check(Count(held.far) * 10 < Count(goldshire.far), ("searching %d crossings, not %d"):format(Count(held.far),
+    Count(goldshire.far)))
+local own = Walk.Path(held, eastvale, Walk.Scratch())
+local common = Walk.Path(held, eastvale)
+Check(own and #own == #common and own[3] == common[3], "a path traced in the caller's own tables is the same path")
+
 -- Orgrimmar's west road and the Valley of Strength join in the walking maps only the long way round; the
 -- Walk link between them brings the road's walk to the Drag close to the straight line.
 for file in Read("NaowhForever_JourneysData/JourneysData.xml"):gmatch('file="Data\\(Map1[^"]*)"') do
@@ -149,6 +163,41 @@ local viaLink, around = toLink + fromLink, Walk.Cost(KALIMDOR, road, drag)
 local roadLine = math.sqrt((ROAD.x - DRAG.x) ^ 2 + (ROAD.y - DRAG.y) ^ 2)
 Check(viaLink < roadLine * 2 and around and around > viaLink * 1.2,
     ("the west road walks to the Drag over the link: %.0f yards for %.0f, not %s round"):format(viaLink, roadLine, tostring(around)))
+
+-- Every lift's ends walk out on their own level, and never to each other short of the long way round:
+-- Thunder Bluff's mesa walks nowhere but over its lifts, Freewind Post's and the Great Lift's foot is a long
+-- climb or a continent round from the top, Undercity's top hall only joins the city through the sewers.
+local BLOODHOOF, THUNDER_BLUFF, FREEWIND, UNDERCITY = { c = KALIMDOR, x = -2340, y = -380 }, "f22", "f30", "f11"
+local bloodhoof = Walk.From(BLOODHOOF)
+Check(bloodhoof, "Bloodhoof stands on the walking map")
+local LIFTS = {
+    ["Thunder Bluff"] = { up = false, head = THUNDER_BLUFF, headNear = 800, foot = bloodhoof, footNear = 2500 },
+    ["Freewind Post"] = { up = 1000, head = FREEWIND, headNear = 150 },
+    ["The Barrens"] = { up = 5000 },
+    ["Ruins of Lordaeron"] = { up = 2000, foot = UNDERCITY, footNear = 300 },
+}
+local seen = {}
+for l, link in ipairs(ns.JourneyNetwork.links) do
+    local want = link[1] == "Lift" and LIFTS[link[5][4]]
+    if want then
+        local c, name = link[4][1], link[5][4]
+        local foot, head = "l" .. l .. ".1", "l" .. l .. ".2"
+        seen[name] = (seen[name] or 0) + 1
+        local up = Walk.Cost(c, foot, head)
+        Check(want.up == false and up == false or want.up and up and up > want.up,
+            ("%s's lift %d: its foot and top walk apart only the long way round (%s)"):format(name, l, tostring(up)))
+        if want.head then
+            local near = Walk.Cost(c, head, want.head)
+            Check(near and near < want.headNear, ("%s's lift %d: its top walks to the flight master (%s)"):format(name, l, tostring(near)))
+        end
+        if want.foot then
+            local near = Walk.Cost(c, foot, want.foot)
+            Check(near and near < want.footNear, ("%s's lift %d: its foot walks out below (%s)"):format(name, l, tostring(near)))
+        end
+    end
+end
+Check(seen["Thunder Bluff"] == 2 and seen["Freewind Post"] == 1 and seen["The Barrens"] == 1 and seen["Ruins of Lordaeron"] == 3,
+    "the seven lifts are in the network")
 
 -- Idle for a minute, the built tiles, crossings and walks are let go: a journey or estimate builds them again.
 local before = Walk.Tile(EK, Walk.TileOf(CITY.x, CITY.y))

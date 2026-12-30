@@ -5,13 +5,17 @@ local St = ns.Shared.Style
 
 local ROW_H, PAD = 20, 6
 local MARK, DOT, ARROW_SIZE = 12, 6, 10
+local NESTED_MARK = 10
 local DIVIDER_H, COLUMN_GAP, MAX_COLUMNS = 9, 4, 3
 local SCREEN_SHARE = 0.8
 local DROP = 2
+local SIDE_LEVEL = 10
 local STRATA = "FULLSCREEN_DIALOG"
 local HOVER_ALPHA = 0.08
+local SEARCH_H, SEARCH_W, SEARCH_INSET = 22, 220, 6
 local TEXT_BACK = ns.L("Back")
 local TEXT_MORE = ns.L("More")
+local TEXT_SEARCH = ns.L("Search")
 local RESPONSE_DEFAULT = { checkbox = "refresh" }
 
 local function Response(value)
@@ -47,8 +51,10 @@ function Element:CreateCheckbox(text, isSelected, setSelected, data)
     return self:Add("checkbox", text, setSelected, isSelected, data)
 end
 function Element:SetEnabled(enabled) self.enabled = enabled end
+function Element:SetNested() self.nested = true end
 function Element:SetTooltip(fn) self.tooltip = fn end
 function Element:SetScrollMode(height) self.height = height end
+function Element:SetFlyout() self.flyout = true end
 
 function Element:IsEnabled()
     local on = self.enabled
@@ -60,7 +66,13 @@ function Element:IsSelected()
     return self.b and self.b(self.data) and true or false
 end
 
-local list, rows, open
+local list, rows, open, search
+local side, sideRows, sideOwner
+
+local function LegendAt()
+    local window = list:GetParent()
+    return window ~= UIParent and window or nil
+end
 
 local function TopWindow(owner)
     local frame = owner
@@ -72,7 +84,12 @@ local function TopWindow(owner)
     return UIParent
 end
 
-local Render
+local Render, OpenSide
+
+local function CloseSide()
+    sideOwner = nil
+    if side then side:Hide() end
+end
 
 local function Close()
     if list then list:Hide() end
@@ -83,6 +100,7 @@ local function Respond(row, button)
     if not e or not e:IsEnabled() then return end
     if e.page then open.page = e.page; return Render() end
     if e.back then open.level, open.page = e.back, nil; return Render() end
+    if e.flyout and not ns.PadPressFocus() then return OpenSide(row) end
     if e.kind == "button" and #e.children > 0 then open.level, open.page = e, nil; return Render() end
     if e.kind == "title" or e.kind == "divider" then return end
     local response = RESPONSE_DEFAULT[e.kind] or "all"
@@ -102,7 +120,11 @@ end
 
 local function RowEnter(row)
     local e = row.element
-    if not (e and e.tooltip) then return end
+    if not e then return end
+    if row.owner == list then
+        if e.flyout and e:IsEnabled() then OpenSide(row) else CloseSide() end
+    end
+    if not e.tooltip then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     e.tooltip(GameTooltip, e)
     GameTooltip:Show()
@@ -112,9 +134,10 @@ local function RowLeave()
     GameTooltip:Hide()
 end
 
-local function MakeRow()
+local function MakeRow(owner)
     local row = CreateFrame("Button")
-    row:SetParent(list)
+    row:SetParent(owner)
+    row.owner = owner
     row:SetHeight(ROW_H)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.hover = ns.Solid(row, "HIGHLIGHT", T.fg, HOVER_ALPHA)
@@ -122,8 +145,6 @@ local function MakeRow()
     row.text = ns.Font(row, St.TEXT_SIZE)
     row.text:SetJustifyH("LEFT")
     row.mark = row:CreateTexture(nil, "ARTWORK")
-    row.mark:SetSize(MARK, MARK)
-    row.mark:SetPoint("LEFT", PAD, 0)
     row.box = CreateFrame("Frame")
     row.box:SetParent(row)
     row.box:SetAllPoints(row.mark)
@@ -161,7 +182,13 @@ local function ShowRow(row, e)
     end
     if kind == "radio" then row.box:Show() end
     row:SetHeight(kind == "divider" and DIVIDER_H or ROW_H)
-    local left = (kind == "radio" or kind == "checkbox") and PAD + MARK + PAD or PAD
+    local inset = e.nested and PAD + MARK or 0
+    local mark = e.nested and NESTED_MARK or MARK
+    row.mark:SetSize(mark, mark)
+    row.mark:ClearAllPoints()
+    row.mark:SetPoint("LEFT", PAD + inset, 0)
+    row.text:SetFont(ns.UIFontPath(), e.nested and St.SMALL_SIZE or St.TEXT_SIZE, "")
+    local left = inset + ((kind == "radio" or kind == "checkbox") and PAD + mark + PAD or PAD)
     row.text:ClearAllPoints()
     row.text:SetPoint("LEFT", left, 0)
     row.text:SetText(e.text or "")
@@ -171,6 +198,52 @@ local function ShowRow(row, e)
     if row.arrow:IsShown() then width = width + ARROW_SIZE + PAD end
     row:Show()
     return width
+end
+
+local function BuildFrame()
+    local frame = CreateFrame("Frame")
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    frame.bg = ns.Solid(frame, "BACKGROUND", T.bg, St.BACKDROP_ALPHA)
+    frame.bg:SetAllPoints()
+    frame.edge = ns.Border(frame, T.line)
+    frame:Hide()
+    return frame
+end
+
+local function PlaceSide(width)
+    local room = (UIParent:GetRight() or 0) * UIParent:GetEffectiveScale()
+    local left = ((list:GetRight() or 0) + width) * list:GetEffectiveScale() > room
+    side:ClearAllPoints()
+    if left then
+        side:SetPoint("TOPRIGHT", sideOwner, "TOPLEFT", -PAD, PAD)
+    else
+        side:SetPoint("TOPLEFT", sideOwner, "TOPRIGHT", PAD, PAD)
+    end
+end
+
+function OpenSide(row)
+    if not side then
+        side, sideRows = BuildFrame(), {}
+        side:SetParent(list)
+        side:SetFrameLevel(list:GetFrameLevel() + SIDE_LEVEL)
+    end
+    sideOwner = row
+    local children, width, y = row.element.children, 0, PAD
+    for i, e in ipairs(children) do
+        local r = sideRows[i] or MakeRow(side)
+        sideRows[i] = r
+        width = math.max(width, ShowRow(r, e))
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", PAD, -y)
+        y = y + r:GetHeight()
+    end
+    for i = 1, #sideRows do
+        if i > #children then sideRows[i]:Hide() else sideRows[i]:SetWidth(width) end
+    end
+    side:SetSize(width + 2 * PAD, y + PAD)
+    PlaceSide(width + 2 * PAD)
+    side:Show()
 end
 
 local function PageOf(children, size)
@@ -184,13 +257,24 @@ function Render()
     if not open then return end
     local level = open.level
     local maxH = open.root.height or (UIParent:GetHeight() * SCREEN_SHARE)
-    local perColumn = math.max(1, math.floor((maxH - 2 * PAD) / ROW_H))
     local shown = {}
     if level.parent then
         shown[1] = NewElement("button", TEXT_BACK)
         shown[1].back = level.parent
     end
     local children = level.children
+    local searching = open.root.search and level == open.root
+    if search then search:SetShown(searching) end
+    local top = searching and PAD + SEARCH_H + PAD or PAD
+    local perColumn = math.max(1, math.floor((maxH - top - PAD) / ROW_H))
+    local filter = searching and search:GetText():lower() or ""
+    if filter ~= "" then
+        local found = {}
+        for _, e in ipairs(children) do
+            if (e.text or ""):lower():find(filter, 1, true) then found[#found + 1] = e end
+        end
+        children = found
+    end
     local first, last, more = 1, #children
     local room = perColumn * MAX_COLUMNS - #shown
     if #children > room then
@@ -206,15 +290,15 @@ function Render()
     if more then shown[#shown + 1] = more end
     local widths, columns = {}, math.ceil(#shown / perColumn)
     for i, e in ipairs(shown) do
-        rows[i] = rows[i] or MakeRow()
+        rows[i] = rows[i] or MakeRow(list)
         local w = ShowRow(rows[i], e)
         local c = math.ceil(i / perColumn)
         widths[c] = math.max(widths[c] or 0, w)
     end
     for i = #shown + 1, #rows do rows[i]:Hide() end
-    local x, tallest = PAD, 0
+    local x, tallest = PAD, top
     for c = 1, columns do
-        local y = PAD
+        local y = top
         for i = (c - 1) * perColumn + 1, math.min(c * perColumn, #shown) do
             local row = rows[i]
             row:ClearAllPoints()
@@ -225,12 +309,16 @@ function Render()
         tallest = math.max(tallest, y)
         x = x + widths[c] + COLUMN_GAP
     end
-    list:SetSize(x - COLUMN_GAP + PAD, tallest + PAD)
+    local width = x - COLUMN_GAP + PAD
+    if searching then width = math.max(width, SEARCH_W + 2 * PAD) end
+    list:SetSize(width, tallest + PAD)
+    if not sideOwner then return end
+    if sideOwner:IsShown() and sideOwner.element.flyout then OpenSide(sideOwner) else CloseSide() end
 end
 
 local function OnGlobalMouseDown()
     if not open then return end
-    if list:IsMouseOver() then return end
+    if list:IsMouseOver() or (sideOwner and side:IsMouseOver()) then return end
     if open.owner and open.owner ~= UIParent and open.owner.IsMouseOver and open.owner:IsMouseOver() then return end
     Close()
 end
@@ -252,6 +340,8 @@ end
 
 local function OnHide()
     list:Hide()
+    CloseSide()
+    if search then search:ClearFocus() end
     list:UnregisterEvent("GLOBAL_MOUSE_DOWN")
     GameTooltip:Hide()
     open = nil
@@ -261,25 +351,45 @@ local function OnShow(self)
     if not InCombatLockdown() then
         self:EnableKeyboard(true)
         self:SetPropagateKeyboardInput(true)
+    elseif not self:GetPropagateKeyboardInput() then
+        ns.KeysAfterCombat(self)
     end
 end
 
 local function Build()
-    list = CreateFrame("Frame")
+    list = BuildFrame()
     list:SetFrameStrata(STRATA)
     list:SetToplevel(true)
-    list:SetClampedToScreen(true)
-    list:EnableMouse(true)
-    list.bg = ns.Solid(list, "BACKGROUND", T.bg, St.BACKDROP_ALPHA)
-    list.bg:SetAllPoints()
-    list.edge = ns.Border(list, T.line)
-    list:Hide()
     list:SetScript("OnShow", OnShow)
     list:SetScript("OnHide", OnHide)
     list:SetScript("OnKeyDown", ns.UI.CloseOnEscape)
     list:SetScript("OnEvent", OnGlobalMouseDown)
     rows = {}
-    ns.PadWindow(list, { initial = PadFirst, back = PadBack })
+    ns.PadWindow(list, { initial = PadFirst, back = PadBack, legendAt = LegendAt })
+end
+
+local function BuildSearch()
+    search = CreateFrame("EditBox", nil, list)
+    search:SetPoint("TOPLEFT", PAD, -PAD)
+    search:SetPoint("TOPRIGHT", -PAD, -PAD)
+    search:SetHeight(SEARCH_H)
+    search:SetAutoFocus(false)
+    search:SetFont(ns.UIFontPath(), St.TEXT_SIZE, "")
+    search:SetTextColor(T.fg.r, T.fg.g, T.fg.b, 1)
+    search:SetTextInsets(SEARCH_INSET, SEARCH_INSET, 0, 0)
+    ns.Solid(search, "BACKGROUND", T.panel, 1):SetAllPoints()
+    ns.Border(search, T.line)
+    search.hint = ns.Font(search, St.TEXT_SIZE)
+    search.hint:SetPoint("LEFT", SEARCH_INSET, 0)
+    search.hint:SetTextColor(T.muted.r, T.muted.g, T.muted.b, 1)
+    search.hint:SetText(TEXT_SEARCH)
+    search:SetScript("OnTextChanged", function(self)
+        self.hint:SetShown(self:GetText() == "")
+        if open then open.page = nil; Render() end
+    end)
+    search:SetScript("OnEscapePressed", Close)
+    search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    search:Hide()
 end
 
 local function Show(owner, root, place)
@@ -288,10 +398,13 @@ local function Show(owner, root, place)
     list:SetParent(TopWindow(owner))
     list:SetFrameStrata(STRATA)
     open = { owner = owner, root = root, level = root }
+    if root.search and not search then BuildSearch() end
+    if search then search:SetText("") end
     list:ClearAllPoints()
     place(list)
     Render()
     list:Show()
+    if root.search then search:SetFocus() end
     list:RegisterEvent("GLOBAL_MOUSE_DOWN")
     local token = {}
     open.handle = token
@@ -308,15 +421,29 @@ local function AtCursor(frame)
     frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
 end
 
-function ns.ContextMenu(owner, generator)
+function ns.ContextMenu(owner, generator, toggle)
+    if toggle and open and open.toggle and open.owner == owner then
+        Close()
+        return
+    end
     local root = NewElement("root")
     generator(owner, root)
-    return Show(owner, root, AtCursor)
+    if not toggle then return Show(owner, root, AtCursor) end
+    local handle = Show(owner, root, function(frame)
+        frame:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -DROP)
+    end)
+    open.toggle = true
+    if (owner:GetBottom() or 0) < list:GetHeight() + DROP then
+        list:ClearAllPoints()
+        list:SetPoint("BOTTOMLEFT", owner, "TOPLEFT", 0, DROP)
+    end
+    return handle
 end
 
-function ns.DropdownMenu(owner, fill, height)
+function ns.DropdownMenu(owner, fill, height, searchable)
     local root = NewElement("root")
     root.height = height
+    root.search = searchable
     fill(root)
     return Show(owner, root, function(frame) frame:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -DROP) end)
 end

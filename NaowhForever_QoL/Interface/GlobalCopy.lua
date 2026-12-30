@@ -121,6 +121,7 @@ local TYPES = {
     [Enum.TooltipDataType.Quest] = QUEST,
 }
 local QUEST_ENTER = "QuestMapLogTitleButton.OnEnter"
+local MACRO = Enum.TooltipDataType.Macro
 
 local questOn, questButton, questShown = false, nil, nil
 
@@ -137,11 +138,35 @@ local function NpcID(data)
     return tonumber(entry), false
 end
 
-local function Resolve(data)
+local function ActionSlot(owner)
+    local action = owner.action
+    if Accessible(action) and type(action) == "number" then return action end
+    action = owner.GetAttribute and owner:GetAttribute("action")
+    if Accessible(action) and type(action) == "number" then return action end
+end
+
+local function MacroData(tooltip)
+    local owner = tooltip:GetOwner()
+    local action = owner and ActionSlot(owner)
+    if not action then return end
+    local kind, id, subType = GetActionInfo(action)
+    if not (Accessible(kind) and Accessible(subType)) or kind ~= "macro" then return end
+    if subType == "spell" then return { type = Enum.TooltipDataType.Spell, id = id } end
+    if subType == "item" then return { type = Enum.TooltipDataType.Item, id = id } end
+    if not (Accessible(id) and id and id > 0) then return end
+    local spellID = GetMacroSpell(id)
+    if not Accessible(spellID) or spellID then return { type = Enum.TooltipDataType.Spell, id = spellID } end
+    local _, link = GetMacroItem(id)
+    if not (Accessible(link) and link) then return end
+    return { type = Enum.TooltipDataType.Item, id = C_Item.GetItemInfoInstant(link) }
+end
+
+local function Resolve(data, tooltip)
     if not Accessible(data) or (issecrettable and issecrettable(data)) then return end
     if type(data) ~= "table" then return end
     local dataType = data.type
     if not Accessible(dataType) then return end
+    if dataType == MACRO and tooltip then return Resolve(MacroData(tooltip)) end
     local info = TYPES[dataType]
     if not info then return end
     local id
@@ -206,7 +231,7 @@ end
 local function Decorate(tooltip, data)
     if not DisplayOn() or tooltip:IsForbidden() then return end
     if not Decorates(tooltip) then return end
-    local info, id, hidden = Resolve(data)
+    local info, id, hidden = Resolve(data, tooltip)
     if not info or not S.Get(info.setting) then return end
     if hidden and S.Get("tooltipRestricted") ~= "hidden" then return end
     if AlreadyDecorated(tooltip, info) then return end
@@ -268,7 +293,7 @@ local function OnKeyDown(self, key)
     if QuestLogTooltip(tooltip) then
         info, id = QUEST, questShown
     else
-        info, id = Resolve(tooltip:GetPrimaryTooltipData())
+        info, id = Resolve(tooltip:GetPrimaryTooltipData(), tooltip)
     end
     if not info or not id or (modern and not S.Get(info.setting)) then return end
     local title = titleLine and titleLine:GetText()
@@ -310,6 +335,7 @@ local function SyncShortcut()
 end
 
 for dataType in pairs(TYPES) do TooltipDataProcessor.AddTooltipPostCall(dataType, Decorate) end
+TooltipDataProcessor.AddTooltipPostCall(MACRO, Decorate)
 hooksecurefunc(S, "Set", OnSettingChanged)
 ns.OnApply(Apply)
 local boot = CreateFrame("Frame")
@@ -340,6 +366,8 @@ local EFFICIENCY_STYLES = { { long = "Long", short = "Short" }, { "long", "short
 local EFFICIENCY_SHOW = { { all = "All Mana Spells", heal = "Heals Only", damage = "Damage Only" },
     { "all", "heal", "damage" } }
 local DECIMALS_RANGE = { 0, 2, 1 }
+local POSITIONS = { { default = "Default", cursor = "At Cursor", hybrid = "Hybrid" }, { "default", "cursor", "hybrid" } }
+local HOLD_KEYS = { { none = "None", shift = "Shift", ctrl = "Ctrl", alt = "Alt" }, { "none", "shift", "ctrl", "alt" } }
 
 local Shortcut = {
     Get = function(key) return S.Get(key) end,
@@ -358,6 +386,10 @@ end
 
 local function ShortcutOn()
     return S.Get("tooltipCopy") and CopyReachable()
+end
+
+local function Hybrid()
+    return S.Get("tooltipPosition") == "hybrid"
 end
 
 local function TooltipSummary(store)
@@ -407,6 +439,15 @@ Settings.Page("QoL/Interface", S):Card({
           help = "/copy puts the text of whatever is under your cursor in a box you can copy from. "
               .. "/copy followed by a frame name copies that frame's text instead.",
           search = "/ncopy ncopy" },
+        Group("Position"),
+        { key = "tooltipPosition", label = "Tooltip Position", choice = POSITIONS, always = true,
+          needs = ns.GamepadFree, why = ns.GamepadWhy,
+          help = "Default leaves tooltips where the game puts them; At Cursor puts them at the mouse; Hybrid puts "
+              .. "them at the mouse out of combat and at your Edit Mode spot in combat.",
+          search = "anchor cursor mouse edit mode" },
+        { key = "tooltipHoldKey", label = "Hold for Default Position", choice = HOLD_KEYS, always = true,
+          needs = Hybrid, why = "Needs Hybrid",
+          help = "Out of combat, hold this key to move the tooltip to its Edit Mode spot; it does nothing in combat." },
         Group("Spell Efficiency"),
         { key = "spellEfficiency", label = "Mana Efficiency", toggle = true, always = true,
           help = "Adds a mana spell's healing or damage per mana and per second to its tooltip.",

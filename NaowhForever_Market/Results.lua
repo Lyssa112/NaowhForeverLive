@@ -13,7 +13,7 @@ local Results = { list = list }
 Market.Results = Results
 
 local function Scan()
-    return ns.AuctionScanBrowsed ~= nil and ns.AuctionScanBrowsed()
+    return ns.AuctionScanBrowsed ~= nil and ns.AuctionScanBrowsed() or Market.Sniper.Running()
 end
 
 local function OnEvent(_, event, added)
@@ -44,6 +44,14 @@ function Results.More()
     if C_AuctionHouse.HasFullBrowseResults() then return end
     moreAsked = true
     C_AuctionHouse.RequestMoreBrowseResults()
+end
+
+function Results.Sync()
+    wipe(list)
+    Results.searching, Results.searched, moreAsked = false, false, false
+    if Scan() then return end
+    for i, result in ipairs(C_AuctionHouse.GetBrowseResults() or {}) do list[i] = result end
+    Results.searched = #list > 0
 end
 
 function Results.Start()

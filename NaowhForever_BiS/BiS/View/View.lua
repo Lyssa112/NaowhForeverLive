@@ -7,7 +7,7 @@ local Shared = ns.Shared
 local Items = Shared.Items
 local St = B.Style
 
-local OFF_HAND = B.C.OFF_HAND
+local MAIN_HAND, OFF_HAND = B.C.MAIN_HAND, B.C.OFF_HAND
 local SECTION_SPACE = St.SECTION_SPACE
 local JOURNAL = "NaowhForever_DungeonJournal"
 local TEXT_TURN_ON_JOURNAL = ns.L("Turn On Dungeon Journal")
@@ -17,6 +17,7 @@ local TEXT_ROUTE = ns.L("Route")
 local TEXT_NEXT_STOP, TEXT_AFTER_THAT = ns.L("Next stop"), ns.L("After that")
 local TEXT_ROUTE_EMPTY = ns.L("Nothing left to get: every pick you can go and get is yours.")
 local TEXT_OFF_HAND_IDLE = ns.L("Unused while your main hand's BiS is a two-hander.")
+local TEXT_NO_DUAL_WIELD = ns.L("Unused until you can dual wield.")
 local TEXT_YOUR_PICKS = ns.L("Your picks")
 local TEXT_NO_PICKS = ns.L("Nothing picked yet. Click an item below: the first is your BiS.")
 local TEXT_RANKED = ns.L("Ranked")
@@ -42,9 +43,20 @@ local TEXT_WORLD_NEAR = ns.L("World drops near your level")
 local TEXT_NO_WORLD = ns.L("No world drops for this slot that you can use.")
 local TEXT_NO_WORLD_NEAR = ns.L("No world drops for this slot within 10 levels of yours.")
 local TEXT_QUESTS = ns.L("Quests for your BiS")
+local TEXT_USE_LIST = ns.L("Use This List")
+local READY = {
+    preRaid = { read = "PreRaid", title = ns.L("Pre-raid BiS for %s"),
+        about = ns.L("The best gear you can get before you raid, best first. Click one to add it to your list."),
+        none = ns.L("No pre-raid list for this spec yet.") },
+    raid = { read = "Raid", title = ns.L("Raid BiS for %s"),
+        about = ns.L("The best gear once you raid, best first. Click one to add it to your list."),
+        weighted = ns.L("No raid list is out for this spec yet: these are the raid drops and pre-raid picks your stat weights rank best. Click one to add it to your list."),
+        none = ns.L("No raid list for this spec yet.") },
+}
 local TEXT_QUESTS_OFF = ns.L("Turn on the Dungeon Journal to see the quests that reward your picks, "
     .. "with their chains and waypoints.")
-local EVENTS = { "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP" }
+local EVENTS = { "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_LEVEL_UP", "TRAIT_CONFIG_UPDATED",
+    "ACTIVE_TALENT_GROUP_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE" }
 local GROUPS = {
     { title = ns.L("Armor"), slots = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8 } },
     { title = ns.L("Jewelry"), slots = { 11, 12, 13, 14 } },
@@ -55,6 +67,13 @@ local NOTHING_LEFT = {
     wear = "Nothing to put on: you wear every BiS you have.",
     enchant = "Everything you wear has the best enchant for your level.",
 }
+
+local NOTHING_COMPARED = {
+    get = ns.L("Every BiS on both lists is yours."),
+    both = ns.L("No slot has the same BiS on both lists."),
+}
+
+local NONE = {}
 
 local function KeepAll() return true end
 local function KeepToGet(_, bis) return bis ~= nil and not Items.Owned(bis) end
@@ -114,7 +133,7 @@ local ViewMixin = {}
 
 function ViewMixin:Begin()
     self:Clear()
-    self.playerLevel = UnitLevel("player")
+    self.playerLevel = ns.StatWeights.Level()
     self.striped = false
 end
 
@@ -137,7 +156,10 @@ function ViewMixin:DrawSlot(slot)
     if open then
         for rank = 2, #picks do self:Add("backup", slot, picks[rank], rank, #picks) end
     end
-    if slot == OFF_HAND and picks[1] and B.OffHandIdle(self.list) then self:Note(TEXT_OFF_HAND_IDLE) end
+    if slot == OFF_HAND and picks[1] and B.OffHandIdle(self.list) then
+        local main = self.list.slots[MAIN_HAND]
+        self:Note(main and Items.IsTwoHand(main) and TEXT_OFF_HAND_IDLE or TEXT_NO_DUAL_WIELD)
+    end
 end
 
 function ViewMixin:DrawGroup(group, keep)
@@ -166,7 +188,7 @@ function ViewMixin:DrawGroup(group, keep)
 end
 
 function ViewMixin:DrawRunNext()
-    local places = (self.filter == "all" or self.filter == "get") and R.RunNext(self.list, self.gains)
+    local places = (self.filter == "all" or self.filter == "get") and R.RunNext(self.list, self.wholeGains)
     if not (places and places[1]) then return end
     self.mostPlaceGain = places[1].gain
     if ns.Journal then
@@ -178,19 +200,40 @@ function ViewMixin:DrawRunNext()
     self:Space(SECTION_SPACE)
 end
 
-function ViewMixin:DrawList()
-    self.page = "list"
-    self:Begin()
-    wipe(self.rows)
-    self.list = L.List()
+function ViewMixin:DrawCompare()
+    B.Compare.Read()
+    local filter, shown = self.compareFilter, 0
+    B.View.PaintCompareHead(self.compareHead, filter)
+    for _, entry in ipairs(B.Compare.entries) do
+        if filter == "all" or entry[filter] then
+            shown = shown + 1
+            self.striped = shown % 2 == 1
+            local slot = entry.slots[B.Compare.used]
+            self.rowTops[slot] = self.cursor
+            self.rows[slot] = self:Add("compare", entry)
+        end
+    end
+    self.striped = false
+    if shown == 0 then self:Note(NOTHING_COMPARED[filter]) end
+end
+
+function ViewMixin:DrawSlots()
     self:Count()
-    self.gains = B.Upgrades.Read(self.list)
+    self.gains, self.wholeGains = B.Upgrades.Read(self.list)
     self.mostGain = Most(self.gains)
     if self.summary then B.View.PaintSummary(self.summary, self.list, self.filter, self.counts) end
     self:DrawRunNext()
     local keep, shown = FILTERS[self.filter], 0
     for _, group in ipairs(GROUPS) do shown = shown + self:DrawGroup(group, keep) end
     if shown == 0 then self:Note(NOTHING_LEFT[self.filter]) end
+end
+
+function ViewMixin:DrawList()
+    self.page = "list"
+    self:Begin()
+    wipe(self.rows)
+    self.list = L.List()
+    if B.Second.Comparing() then self:DrawCompare() else self:DrawSlots() end
     self:Fit(EVENTS)
     self:Light(self.lit)
     if self.onDrawn then self.onDrawn() end
@@ -220,6 +263,11 @@ end
 
 function ViewMixin:SetFilter(key)
     self.filter = key
+    self:Redraw()
+end
+
+function ViewMixin:SetCompareFilter(key)
+    self.compareFilter = key
     self:Redraw()
 end
 
@@ -341,6 +389,46 @@ function ViewMixin:DrawPicker(slot)
     self:Fit(EVENTS)
 end
 
+local function UseReady(view)
+    ns.LoadBisReady(view.page)
+    if view.onReadyUsed then view.onReadyUsed() end
+end
+
+function ViewMixin:DrawReady(field)
+    self.page = field
+    self:Begin()
+    self.list = L.List()
+    local ready, spec = READY[field], L.CurrentSpec()
+    local slots, extra, loading = R[ready.read](spec and spec.key)
+    if not slots or not next(slots) then
+        self:Note(ready.none)
+        self:Fit(EVENTS)
+        if self.onDrawn then self.onDrawn() end
+        return
+    end
+    self:SectionLink(ready.title:format(spec.name), TEXT_USE_LIST, UseReady, self)
+    self:Note(ready.weighted and not spec[field] and ready.weighted or ready.about)
+    for _, id in ipairs(loading or NONE) do
+        self.waiting, self.waitingFor[id] = true, true
+    end
+    self:Space(SECTION_SPACE)
+    for _, group in ipairs(GROUPS) do
+        for _, slot in ipairs(group.slots) do
+            if slots[slot] then
+                local ids = { slots[slot] }
+                for _, id in ipairs(extra[slot] or NONE) do ids[#ids + 1] = id end
+                local mine, picked = B.Picks(self.list, slot, self.picks), wipe(self.picked)
+                for rank = 1, #mine do picked[mine[rank]] = rank end
+                self:Section(Items.SlotName(slot))
+                self:DrawItems(slot, ids, "add", nil, true)
+                self:Space(SECTION_SPACE)
+            end
+        end
+    end
+    self:Fit(EVENTS)
+    if self.onDrawn then self.onDrawn() end
+end
+
 function ViewMixin:DrawQuestsOff()
     self.page = "questsOff"
     self:Begin()
@@ -356,6 +444,8 @@ function ViewMixin:Redraw()
         self:DrawQuestsOff()
     elseif self.page == "route" then
         self:DrawRoute()
+    elseif READY[self.page] then
+        self:DrawReady(self.page)
     else
         self:DrawList()
     end
@@ -369,12 +459,12 @@ function View.New(parent)
     local view = Shared.View.New(parent, View.Kinds, ViewMixin)
     view.picks, view.picked, view.counts, view.open = {}, {}, {}, {}
     view.rankedNow, view.nowRanks, view.rankedLater, view.laterRanks = {}, {}, {}, {}
-    view.rows, view.rowTops, view.filter = {}, {}, "all"
+    view.rows, view.rowTops, view.filter, view.compareFilter = {}, {}, "all", "all"
     view.inset = St.STATUS_W
     B.OnListChange(view.redrawFn)
     ns.StatWeights.OnChange(view.redrawFn)
     B.Settings.OnChange(function(key)
-        if key == "bisAutoAhead" or key == "bisPvP" then view:Redraw() end
+        if key == "bisAutoAhead" or key == "bisPvP" or key == "bisOtherProfessions" then view:Redraw() end
     end)
     return view
 end

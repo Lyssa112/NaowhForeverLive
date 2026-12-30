@@ -1,4 +1,5 @@
--- Setups.lua: Naowh's setups applied to your profile and compared with it (ns.ApplyPreset, ns.UsePreset, ns.PresetChanges).
+-- Setups.lua: Naowh's setups applied to your profile and compared with it (ns.ApplyPreset, ns.UsePreset, ns.PresetChanges),
+-- and a profile emptied down to what a setup keeps (ns.EmptyProfile).
 local ns = _G.NaowhForever
 
 local S = ns.QoLSettings
@@ -10,22 +11,35 @@ local DONE = ns.L("Every setting now follows %s. Reload now to finish?")
 local ON, OFF, SAME = ns.L("%s turns on: %s"), ns.L("%s turns off: %s"), ns.L("%s is what you have now.")
 local RIVALS = { "characterPanel", "inspectPanel" }
 local KEEP = {
-    qol = { "questRewards", "bagSpaceIgnore" },
+    qol = { "questRewards", "bagSpaceIgnore", "destroyCheapestIgnore", "watchListItems", "consumableBarItems",
+        "consumableBarItemFlags", "consumableBarDeclined", "lootRollBarsEuiWas" },
+    bags = { "catOrder", "catHidden", "catFolded", "catNames", "catCustom", "catPins", "catBreak", "catSpots",
+        "catChecks", "catGroups", "catGroup", "catSplit", "bagSections", "bagPins", "bagChecks" },
+    professions = { "shopFavorites", "craftFavorites" },
     auraBuffs = { "campHiddenBonuses" },
     unlockMode = { "layouts" },
+    journal = { "hiddenQuests" },
+}
+local MARKS = {
+    qol = { "consumableBarDockHeld" },
+    unlockMode = { "lootFeedOffAlerts" },
+    macros = { "barOnly" },
 }
 local APPLY = ns.L("Apply")
 local KEEP_ROOT = "tankReminder"
 local LINE_BREAK, LIST_JOIN = "\n", ", "
 
+local function Keep(kept, root, db, keys)
+    local values = type(root[db]) == "table" and root[db]
+    for _, k in ipairs(keys) do
+        if values and values[k] ~= nil then kept[db] = kept[db] or {}; kept[db][k] = values[k] end
+    end
+end
+
 local function Kept(root)
     local kept = {}
-    for db, keys in pairs(KEEP) do
-        local values = type(root[db]) == "table" and root[db]
-        for _, k in ipairs(keys) do
-            if values and values[k] ~= nil then kept[db] = kept[db] or {}; kept[db][k] = values[k] end
-        end
-    end
+    for db, keys in pairs(KEEP) do Keep(kept, root, db, keys) end
+    Keep(kept, root, "qol", ns.PROFILE_OWN.qol)
     return kept
 end
 
@@ -44,38 +58,62 @@ local function Replace(root, profile)
     if type(root.qol) ~= "table" then root.qol = {} end
 end
 
-function ns.ApplyPreset(key)
-    local root = ns.SettingsRoot()
-    local qol = type(root.qol) == "table" and root.qol or {}
-    local own, was = {}, {}
-    for _, k in ipairs(ns.PROFILE_OWN.qol) do own[k] = qol[k] end
-    local kept = Kept(root)
+local function RivalSwitches()
+    local was = {}
     for _, k in ipairs(RIVALS) do was[k] = S.Get(k) end
-    Replace(root, P[key].profile)
-    if ns.Setup then ns.Setup.PresetSwitches(P[key]) end
-    for k, value in pairs(own) do root.qol[k] = value end
-    PutBack(root, kept)
-    root.qol.preset = key
+    return was
+end
+
+local function TellRivals(was)
     for _, k in ipairs(RIVALS) do
         if S.Get(k) ~= was[k] then S.Set(k, S.Get(k)) end
     end
 end
 
+function ns.ApplyPreset(key, skip)
+    local root = ns.SettingsRoot()
+    local restore = skip and ns.Profiles.KeepModules(root, skip)
+    local kept, was = Kept(root), RivalSwitches()
+    Replace(root, P[key].profile)
+    if ns.Setup then ns.Setup.PresetSwitches(P[key]) end
+    PutBack(root, kept)
+    if restore then restore(root) end
+    root.qol.preset = skip and "custom" or key
+    TellRivals(was)
+end
+
+function ns.EmptyProfile(root)
+    local kept, was = Kept(root), RivalSwitches()
+    for db, keys in pairs(MARKS) do Keep(kept, root, db, keys) end
+    wipe(root)
+    PutBack(root, kept)
+    TellRivals(was)
+end
+
+local function ModuleSkips()
+    return ns.Profiles and ns.Profiles.ModuleSkips and ns.Profiles.ModuleSkips()
+end
+
 function ns.UsePreset(key, ask)
     local name = P[key].name
+    local skip = ModuleSkips()
+    local askText = skip and ns.L("Apply %s to selected modules? Unchecked modules keep their settings. Cannot be undone.") or ASK
+    local doneText = skip and ns.L("Selected modules now follow %s. Reload now to finish?") or DONE
     local function Go()
-        ns.ApplyPreset(key)
+        ns.ApplyPreset(key, skip)
         if ns.Setup then
             local want = ns.Setup.ModuleDefaults(key)
             for _, m in ipairs(ns.Setup.Modules()) do
-                if want[m.id] then C_AddOns.EnableAddOn(m.host or m.addon) end
+                if want[m.id] and not (skip and skip[m.id]) then
+                    C_AddOns.EnableAddOn(m.host or m.addon)
+                end
             end
             ns.ReconcileModules(true)
         end
-        ns.ConfirmReload(DONE:format(name))
+        ns.ConfirmReload(doneText:format(name))
     end
     if ask == false then return Go() end
-    ns.Confirm(ASK:format(name), Go, nil, APPLY)
+    ns.Confirm(askText:format(name), Go, nil, APPLY)
 end
 
 local function ByName(a, b) return a < b end
@@ -87,8 +125,10 @@ local function Listed(list, value)
     return false
 end
 
-local function Compare(preset, on, off, seen, name, store, switch, addon)
+local function Compare(preset, on, off, seen, skip, required, name, store, switch, addon)
     if seen[name] or not (store and store.key) then return end
+    if skip and skip[ns.Profiles.UpdateOwner(store.key, switch)] then return end
+    if required and required[store.key] and required[store.key][switch] then return end
     local values = preset.profile[store.key]
     local want = values and values[switch]
     if want == nil then want = store.Default(switch) end
@@ -101,16 +141,17 @@ local function Compare(preset, on, off, seen, name, store, switch, addon)
     end
 end
 
-local function CompareAll(preset, on, off, seen)
+local function CompareAll(preset, on, off, seen, skip)
+    local required = skip and ns.Profiles.RequiredSwitches(ns.SettingsRoot(), skip)
     if ns.ModuleSwitches then
         for _, mod in ipairs(ns.ModuleSwitches()) do
-            Compare(preset, on, off, seen, mod.name, mod.store, mod.key, mod.addon)
+            Compare(preset, on, off, seen, skip, required, mod.name, mod.store, mod.key, mod.addon)
         end
     end
     for _, page in pairs(Settings.pages) do
         for _, card in pairs(page.cards) do
             if type(card.switch) == "string" then
-                Compare(preset, on, off, seen, card.name, card.store, card.switch)
+                Compare(preset, on, off, seen, skip, required, card.name, card.store, card.switch)
             end
         end
     end
@@ -118,11 +159,12 @@ end
 
 function ns.PresetChanges(key)
     local on, off, seen = {}, {}, {}
-    CompareAll(P[key], on, off, seen)
+    local skip = ModuleSkips()
+    CompareAll(P[key], on, off, seen, skip)
     if ns.Setup then
         local want = ns.Setup.ModuleDefaults(key)
         for _, m in ipairs(ns.Setup.Modules()) do
-            if want[m.id] and not m.store and not seen[m.name] then on[#on + 1], seen[m.name] = m.name, true end
+            if want[m.id] and not (skip and skip[m.id]) and not m.store and not seen[m.name] then on[#on + 1], seen[m.name] = m.name, true end
         end
     end
     table.sort(on, ByName)

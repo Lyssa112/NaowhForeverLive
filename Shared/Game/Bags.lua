@@ -1,9 +1,11 @@
--- Bags.lua: the item buttons in your bags, the game's, EllesmereUI's and Baganator's, for the marks modules paint on them (ns.Shared.Bags).
+-- Bags.lua: the item buttons in your bags, the game's, NF Bags', EllesmereUI's, Baganator's and Bagnon's, for the marks modules paint on them (ns.Shared.Bags).
 local ns = _G.NaowhForever
 
 local ELLESMERE_ADDON = "EllesmereUIBags"
 local ELLESMERE_WINDOWS = { "EUI_Bags", "EUI_BagsReagent" }
 local BAGANATOR_ADDON = "Baganator"
+local BAGNON_ADDON = "Bagnon"
+local OTHER_BAG_ADDONS = { "Baganator", "Bagnon", "EllesmereUIBags", "BetterBags", "AdiBags", "ArkInventory" }
 local UPDATE_METHOD = "UpdateItems"
 
 local frames = {}
@@ -38,10 +40,45 @@ end
 local Bags = {}
 ns.Shared.Bags = Bags
 
+function ns.ItemLocked(id)
+    local list = ns.AccountSettings().bagsLocked
+    return id ~= nil and type(list) == "table" and list[id] == true
+end
+
+function Bags.IsQuest(quest, classID)
+    return (quest and (quest.isQuestItem or quest.questID ~= nil)) or classID == Enum.ItemClass.Questitem
+end
+
+function Bags.KeepsJunk(bag)
+    if bag == BACKPACK_CONTAINER then return C_Container.GetBackpackSellJunkDisabled() end
+    return C_Container.GetBagSlotFlag(bag, Enum.BagSlotFlags.ExcludeJunkSell)
+end
+
+function ns.LockedJunk()
+    local list = ns.AccountSettings().bagsLocked
+    if type(list) ~= "table" or not next(list) then return false end
+    for bag = BACKPACK_CONTAINER, Enum.BagIndex.ReagentBag do
+        for slot = 1, Bags.KeepsJunk(bag) and 0 or C_Container.GetContainerNumSlots(bag) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info and list[info.itemID] and not info.hasNoValue
+                and (info.quality == nil or info.quality == Enum.ItemQuality.Poor) then return true end
+        end
+    end
+    return false
+end
+
 function Bags.OnGameUpdate(painter)
     if ns.GamepadStandDown() then return end
     if #painters == 0 then HookGameBags() end
     painters[#painters + 1] = painter
+end
+
+function Bags.AddOwn(frame)
+    frames[#frames + 1] = frame
+end
+
+function Bags.OwnUpdated(frame)
+    if #painters > 0 then Painted(frame) end
 end
 
 function Bags.RepaintGame(painter)
@@ -57,7 +94,18 @@ end
 
 function Bags.Baganator()
     local api = _G.Baganator and _G.Baganator.API
-    return C_AddOns.IsAddOnLoaded(BAGANATOR_ADDON) and api and api.RegisterCornerWidget and api or nil
+    return C_AddOns.IsAddOnLoaded(BAGANATOR_ADDON) and type(api) == "table" and api or nil
+end
+
+function Bags.Bagnon()
+    local addon = _G.Bagnon
+    return C_AddOns.IsAddOnLoaded(BAGNON_ADDON) and addon and addon.Item and addon.Item.UpdateSecondary and addon or nil
+end
+
+function Bags.OtherAddon()
+    for _, name in ipairs(OTHER_BAG_ADDONS) do
+        if C_AddOns.IsAddOnLoaded(name) then return name end
+    end
 end
 
 function Bags.RefreshEllesmere()

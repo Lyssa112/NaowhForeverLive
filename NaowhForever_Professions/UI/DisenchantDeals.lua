@@ -15,6 +15,7 @@ local Text = P.Text
 local Widgets = P.Widgets
 
 local MAX_ROWS = Style.SIDE_PANEL_ROWS
+local COLLAPSED_H, FOLD_SIZE = 34, 20
 local ROW_TOP = 62
 local FILTER_TOP = -36
 local FILTER_H = 18
@@ -233,9 +234,15 @@ local function BuyRow(row)
     Search(row.entry)
 end
 
+local function PickRow(row)
+    if ns.MarketSearchItem then return ns.MarketSearchItem(row.item) end
+    P.AH.Search(row.entry.name)
+end
+
 local function FillRow(index, entry)
     local row = Popup.Row(market, index, TEXT_BUY, BuyRow, ROW_TOP)
     row.entry, row.item, row.spell, row.onTooltip = entry, entry.item, nil, nil
+    row.onPick = PickRow
     row.icon:SetTexture(entry.icon)
     row.name:SetText(entry.name)
     local color = ITEM_QUALITY_COLORS[entry.quality] or T.fg
@@ -364,7 +371,6 @@ local function Status(job)
 end
 
 local function UpdateFooter(job)
-    BuildFooter()
     local pages = math.max(1, math.ceil(#(job and job.visible or {}) / MAX_ROWS))
     market.footer.page:SetText(TEXT_PAGE:format(page, pages))
     SetEnabled(market.footer.previous, page > 1)
@@ -408,7 +414,7 @@ Place = function()
     elseif favorite and favorite:IsVisible() then
         market:SetPoint("TOPLEFT", favorite, "BOTTOMLEFT", 0, -Style.SIDE_PANEL_GAP)
     else
-        market:SetPoint("TOPLEFT", P.AH.Edge(), "TOPLEFT", Style.SIDE_PANEL_GAP, 0)
+        market:SetPoint("TOPLEFT", P.AH.Edge(market), "TOPLEFT", Style.SIDE_PANEL_GAP, 0)
     end
 end
 
@@ -424,11 +430,35 @@ Render = function()
     if not market then
         market = Popup.New(TEXT_TITLE)
         market:HookScript("OnHide", MarketHidden)
+        market.fold = ns.Button(market, "-", FOLD_SIZE, FOLD_SIZE, function()
+            S.Set("disenchantDealsCollapsed", not S.Get("disenchantDealsCollapsed"))
+            Render()
+            Reflow()
+        end)
+        market.fold:SetPoint("RIGHT", market.close, "LEFT", -PAGE_BUTTON_GAP, 0)
+        ns.Tooltip(market.fold, "Collapse or expand Disenchant Deals")
     end
     if market.dismissed then return end
     BuildMode()
     BuildGuarantee()
     BuildSkillFilter()
+    BuildFooter()
+    local collapsed = S.Get("disenchantDealsCollapsed")
+    ns.SetButtonText(market.fold, collapsed and "+" or "-")
+    market.modeControl:SetShown(not collapsed)
+    market.footer:SetShown(not collapsed)
+    market.note:SetShown(not collapsed)
+    market:EnableMouseWheel(not collapsed)
+    if collapsed then
+        market.guaranteeControl:Hide()
+        market.skillControl:Hide()
+        Popup.Fit(market, 0)
+        market:SetHeight(COLLAPSED_H)
+        market:Show()
+        Place()
+        return
+    end
+    PaintMode()
     local job = Deals.Job()
     local list = job and job.visible or {}
     local pages = math.max(1, math.ceil(#list / MAX_ROWS))

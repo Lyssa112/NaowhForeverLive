@@ -1,4 +1,4 @@
--- Slots.lua: a slot in the BiS List's look, laid over one of the game's slot buttons (CP.SlotOver, CP.FadeSlot, CP.CropSlot, CP.PaintEdge).
+-- Slots.lua: a slot in the BiS List's look, laid over one of the game's slot buttons (CP.SlotOver, CP.FadeSlot, CP.CropSlot, CP.PaintEdge, CP.FitMarks, CP.PlaceText).
 local ns = _G.NaowhForever
 
 local CP = ns.CharacterPanel
@@ -8,6 +8,8 @@ local Items, Parts, St = Shared.Items, Shared.Parts, Shared.Style
 
 local CROP_IN, CROP_OUT = C.CROP_IN, C.CROP_OUT
 local OVER_LIFT = 3
+local OFF_HAND = 17
+local TEXT_GAP = 6
 
 local function Fade(button, alpha)
     local normal = button:GetNormalTexture()
@@ -42,6 +44,32 @@ local function SlotOver(button, slot)
     return over
 end
 
-CP.FadeSlot, CP.CropSlot = Fade, Crop
+local function FitMarks(over, button, styled)
+    local marks, icon = over.marks, button.icon
+    local size = icon and icon:GetHeight() or 0
+    marks:ClearAllPoints()
+    if styled or size <= 0 then
+        marks:SetAllPoints(over)
+        Parts.SizeItemMarks(marks, button:GetHeight())
+        return
+    end
+    marks:SetAllPoints(icon)
+    Parts.SizeItemMarks(marks, size)
+end
+
+local function PlaceText(text, button, slot, left)
+    if slot == OFF_HAND then
+        text:SetPoint("BOTTOM", button, "TOP", 0, TEXT_GAP)
+    elseif left then
+        text:SetPoint("LEFT", button, "RIGHT", TEXT_GAP, 0)
+        text:SetJustifyH("LEFT")
+    else
+        text:SetPoint("RIGHT", button, "LEFT", -TEXT_GAP, 0)
+        text:SetJustifyH("RIGHT")
+    end
+end
+
+CP.FadeSlot, CP.CropSlot, CP.FitMarks = Fade, Crop, FitMarks
 CP.PaintEdge = PaintEdge
 CP.SlotOver = SlotOver
+CP.PlaceText = PlaceText

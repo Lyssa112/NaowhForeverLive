@@ -21,6 +21,11 @@ local DEFAULTS = {
     scoresPos = false, timerPos = false,
     flagButton = F.flagButton, flagButtonSize = 48, flagButtonPos = false,
     nearbyEnemies = F.nearbyEnemies, enemiesAlert = false, enemiesKillAlert = true, enemiesPos = false,
+    bgTimers = F.bgTimers, bgTimersPos = false,
+    bgTimerRez = true, bgTimerFlags = true, bgTimerQueue = true, bgTimerStart = true,
+    bgHistory = F.bgHistory,
+    bgTimerCaptures = false, bgTimerWin = false,
+    bgFlags = F.bgFlags, bgFlagsPos = false, bgEnemies = F.bgEnemies, bgEnemiesPos = false,
 }
 for _, entry in ipairs(SPELLS.crowdControl) do DEFAULTS[CC_PREFIX .. entry.key] = true end
 for _, entry in ipairs(SPELLS.debuffs) do DEFAULTS[DEBUFF_PREFIX .. entry.key] = false end

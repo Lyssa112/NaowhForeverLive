@@ -177,6 +177,12 @@ local function AutoOn()
     return ShoppingOn() and S.Get("shoppingVendorAuto")
 end
 
+local function SoldMaterial(itemID)
+    local class, subclass = select(CLASS_INDEX, C_Item.GetItemInfo(itemID))
+    return class == Enum.ItemClass.Tradegoods
+        or (class == Enum.ItemClass.Miscellaneous and subclass == Enum.ItemMiscellaneousSubclass.Reagent)
+end
+
 local function ScanMerchant()
     local shopping = ShoppingOn()
     local learn, price = S.Get("vendorMaterials") or shopping, S.Get("craftProfit") or shopping
@@ -187,8 +193,7 @@ local function ScanMerchant()
     for i = 1, GetMerchantNumItems() do
         local itemID = GetMerchantItemID(i)
         local cost, stack, available, extended = MerchantInfo(i)
-        if itemID and (cost or 0) > 0 and available == UNLIMITED and not extended
-            and select(CLASS_INDEX, C_Item.GetItemInfo(itemID)) == Enum.ItemClass.Tradegoods then
+        if itemID and (cost or 0) > 0 and available == UNLIMITED and not extended and SoldMaterial(itemID) then
             if learn then learned[itemID] = true end
             if price then prices[itemID] = cost / math.max(stack or 1, 1) end
             if shopping then RememberSpot(itemID, spotName, spotMap, spotX, spotY, spotSide) end
@@ -335,20 +340,11 @@ local function Find(itemID)
     end
 end
 
-local function Uncounted(itemID)
-    local credited = P.Shopping.Have()[itemID] or 0
-    for _, craft in pairs(P.Shopping.List()) do
-        credited = credited + (craft.got and craft.got[itemID] or 0)
-    end
-    return math.max(0, R.ItemCount(itemID) - credited)
-end
-
-local function ShoppingNeeds(onlyItem, lessOwned)
-    local n, total = 0, 0
-    for _, material in ipairs(P.Shopping.VendorMaterials()) do
+local function AddNeeds(materials, auction, onlyItem, lessOwned, n, total)
+    for _, material in ipairs(materials or {}) do
         if not onlyItem or material.item == onlyItem then
             local index, price, stack, available = Find(material.item)
-            local want = index and material.qty - (lessOwned and Uncounted(material.item) or 0)
+            local want = index and material.qty - (lessOwned and P.Shopping.Uncounted(material.item) or 0)
             if want and want > 0 then
                 local buys = math.ceil(want / stack)
                 if available >= 0 then buys = math.min(buys, available) end
@@ -356,7 +352,7 @@ local function ShoppingNeeds(onlyItem, lessOwned)
                     n = n + 1
                     local entry = shoppingPool[n] or {}
                     shoppingPool[n] = entry
-                    entry.index, entry.itemID = index, material.item
+                    entry.index, entry.itemID, entry.auction = index, material.item, auction
                     entry.want, entry.count = want, buys * stack
                     entry.cost, entry.short = buys * price, available >= 0 and buys * stack < want
                     shoppingList[n] = entry
@@ -365,6 +361,13 @@ local function ShoppingNeeds(onlyItem, lessOwned)
             end
         end
     end
+    return n, total
+end
+
+local function ShoppingNeeds(onlyItem, lessOwned, vendorOnly)
+    local vendor, auction = P.Shopping.VendorMaterials()
+    local n, total = AddNeeds(vendor, false, onlyItem, lessOwned, 0, 0)
+    if not vendorOnly then n, total = AddNeeds(auction, true, onlyItem, lessOwned, n, total) end
     for i = n + 1, #shoppingList do shoppingList[i] = nil end
     return shoppingList, total
 end
@@ -446,7 +449,7 @@ end
 
 function AutoBuy()
     if not (autoArmed and AutoOn()) or waiting then return end
-    local list, total = ShoppingNeeds(nil, true)
+    local list, total = ShoppingNeeds(nil, true, true)
     if #list == 0 then return end
     autoArmed = false
     if total >= MERCHANT_HIGH_PRICE_COST then

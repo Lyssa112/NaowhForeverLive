@@ -298,6 +298,7 @@ local function BuildFrame()
     word:SetSize(WORD_W, WORD_H)
     word:SetFrameStrata("HIGH")
     word:SetMovable(true)
+    if ns.Shared.Parts.ZoomGrip then ns.Shared.Parts.ZoomGrip(word, "game:DailyWord") end
     word:SetClampedToScreen(true)
     ns.AllowOffscreen(word)
     word:EnableMouse(true)
@@ -502,6 +503,7 @@ ns.Shared.Settings.Page("QoL/Travel", S):Card({
 })
 
 ns.RegisterMinimapFeature({
-    id = "DailyWord", name = "Daily Word", icon = "Interface\\Icons\\INV_Misc_Note_01",
+    id = "DailyWord", module = "NaowhForever_QoL", switch = "dailyWord",
+    name = "Daily Word", icon = "Interface\\Icons\\INV_Misc_Note_01",
     open = ns.ToggleDailyWord, tooltip = "Click to open or close the Daily Word.",
 })

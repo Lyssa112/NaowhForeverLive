@@ -14,6 +14,7 @@ local MINUTE = J.C.SECONDS_PER_MINUTE
 local LOOT_WINDOW = 15 * MINUTE
 local STRIPE_EVERY = J.C.STRIPE_EVERY
 local ITEM_ID = "|Hitem:(%d+)"
+local FIRST_NAME = "^[^ ]+"
 
 local TEXT_GROUP = ns.L("Group")
 local TEXT_NOT_KEPT = ns.L("Not kept for this one.")
@@ -27,6 +28,7 @@ local TEXT_KILLS = ns.L("Kills")
 local TEXT_NOTHING_YET = ns.L("Nothing yet on this character. Kills and loot count while the Dungeon Journal is on.")
 local TEXT_LATEST = ns.L("The latest %d kills. First counted: %s.")
 local TEXT_RAID_NOT_OPEN = ns.L("The game does not name this fight yet: its kills count once the raid opens.")
+local TEXT_RAID_UNNAMED = ns.L("The game's name for this fight is not known yet, so its kills are not counted.")
 local TEXT_NOT_A_FIGHT = ns.L("In a dungeon the game keeps secret which creature died, and only names boss fights. "
     .. "This one is no boss fight to the game, so its kills cannot be counted.")
 
@@ -36,7 +38,7 @@ local shown = {}
 local entries, spare = {}, {}
 local items = {}
 local members, rolls, byName = {}, {}, {}
-local dropIDs, dropRolls, dropped = {}, {}, {}
+local dropIDs, dropRolls, dropped, rolled = {}, {}, {}, {}
 
 local function Entry(at, kill)
     local entry = table.remove(spare) or { items = {} }
@@ -108,7 +110,7 @@ local function DrawRolls(text)
     end
     local won = false
     for _, roll in ipairs(rolls) do
-        local member = byName[roll.name]
+        local member = byName[roll.name] or byName[roll.name:match(FIRST_NAME)]
         roll.class = roll.class or (member and member.class)
         won = won or roll.winner
     end
@@ -121,6 +123,10 @@ local function KeepDrop(link, rollText)
     if not id then return end
     dropIDs[#dropIDs + 1], dropRolls[#dropRolls + 1] = id, rollText
     dropped[id] = true
+end
+
+local function KeepGiven(link, rollText)
+    if not rolled[ItemID(link)] then KeepDrop(link, rollText) end
 end
 
 local function DrawDrop(n, id, rollText)
@@ -137,11 +143,14 @@ local function CountLoot(own)
     return count
 end
 
-local function DrawLoot(dropsText, own)
+local function DrawLoot(dropsText, givenText, own)
     wipe(dropIDs)
     wipe(dropRolls)
     wipe(dropped)
+    wipe(rolled)
     Kills.EachDrop(dropsText, KeepDrop)
+    for _, id in ipairs(dropIDs) do rolled[id] = true end
+    Kills.EachDrop(givenText, KeepGiven)
     local count = CountLoot(own)
     if count == 0 then return end
     view:Add("label", TEXT_LOOT, count)
@@ -172,13 +181,14 @@ local function DrawKill(entry, record, bestAt)
     local teams = type(record.team) == "table" and record.team or nil
     local first = entry.items[1]
     DrawTeam(teams and teams[i] or (first and first.team))
-    DrawLoot(type(record.drops) == "table" and record.drops[i] or nil, entry.items)
+    DrawLoot(type(record.drops) == "table" and record.drops[i] or nil,
+        type(record.given) == "table" and record.given[i] or nil, entry.items)
 end
 
 local function DrawLooted(entry)
     view:Add("historyHead", nil, date(KILL_DATE, entry.at), TEXT_LOOTED)
     DrawTeam(entry.items[1].team)
-    DrawLoot(nil, entry.items)
+    DrawLoot(nil, nil, entry.items)
 end
 
 local function DrawEntry(entry, record, bestAt)
@@ -204,7 +214,7 @@ local BossPanel = {}
 View.BossPanel = BossPanel
 
 function BossPanel.NotCounted(dungeon)
-    if dungeon and dungeon.raid and dungeon.note then return TEXT_RAID_NOT_OPEN end
+    if dungeon and dungeon.raid then return dungeon.closed and TEXT_RAID_NOT_OPEN or TEXT_RAID_UNNAMED end
     return TEXT_NOT_A_FIGHT
 end
 
@@ -231,13 +241,6 @@ local function Draw()
     view:Begin(nil, nil, nil)
     DrawHistory(shown.boss, shown.dungeon)
     view:Finish()
-end
-
-function BossPanel.DrawInto(target, boss, dungeon)
-    local own = view
-    view = target
-    DrawHistory(boss, dungeon)
-    view = own
 end
 
 function BossPanel.Show(boss, from, dungeon)

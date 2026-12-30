@@ -130,6 +130,14 @@ local MODULES = {
       tabs = {
           { name = "Settings", reuse = true },
       } },
+    { name = "Bags", navIcon = "checklist", settings = "BagsSettings",
+      addon = "NaowhForever_Bags",
+      open = "ToggleBagsWindow",
+      command = "bags", short = "Bags", icon = "Interface\\Icons\\INV_Misc_Bag_08",
+      subtitle = "Your bags, reagent bag and keyring in one window.",
+      tabs = {
+          { name = "Settings", reuse = true },
+      } },
     { name = "Macros", navIcon = "pen", settings = "MacroSettings",
       addon = "NaowhForever_Macros", host = "NaowhForever_Utilities",
       open = "OpenMacroWindow",
@@ -183,7 +191,7 @@ local MODULES = {
     { name = "PvP", navIcon = "swords", settings = "PvPSettings",
       addon = "NaowhForever_PvP", host = "NaowhForever_Combat",
       command = "pvp", short = "PvP", icon = "Interface\\Icons\\INV_Sword_27",
-      subtitle = "What your target is doing in a fight: their short buffs and the crowd control on them.",
+      subtitle = "Turns every PvP feature on or off. Each one also has its own switch.",
       tabs = {
           { name = "Auras", reuse = true },
           { name = "Battlegrounds", reuse = true },
@@ -201,6 +209,23 @@ local MODULES = {
       subtitle = "The raid debuffs on your target, with the missing ones easy to spot.",
       tabs = {
           { name = "Settings", reuse = true },
+      } },
+    { name = "Raid Tools", navIcon = "bell", settings = "RaidToolsSettings",
+      addon = "NaowhForever_RaidTools",
+      subtitle = "Boss reminders on screen and spoken, a marker bar, and a raid shopping list.",
+      tabs = {
+          { name = "Hyjal Summit", build = "BuildRaidToolsTab", arg = "HyjalSummit", reuse = true },
+          { name = "The Barrow Deeps", build = "BuildRaidToolsTab", arg = "BarrowDeeps", reuse = true },
+          { name = "Onyxia's Lair", build = "BuildRaidToolsTab", arg = "OnyxiasLair", reuse = true },
+          { name = "All Reminders", build = "BuildRaidToolsTab", arg = "all", reuse = true },
+          { name = "Settings", reuse = true },
+          { name = "Marker Bar", reuse = true },
+          { name = "Raid List", reuse = true },
+          { name = "Raid Cooldowns", reuse = true },
+          { name = "Spells to Track", reuse = true },
+          { name = "Requests", reuse = true },
+          { name = "Taunt Alerts", reuse = true },
+          { name = "Interrupts", reuse = true },
       } },
     { name = "Druid Mana", navIcon = "bars", settings = "DruidManaSettings",
       addon = "NaowhForever_DruidMana", host = "NaowhForever_Combat",
@@ -412,3 +437,4 @@ Options.DisplayName, Options.Loaded, Options.NameList = DisplayName, Loaded, Nam
 Options.SetModuleOn, Options.SwitchModuleAddon = SetModuleOn, SwitchModuleAddon
 function Options.ModuleOn(mod) return ModuleOn(mod, UnitGUID("player")) end
 Options.MinimapButtonOn = MinimapButtonOn
+function Options.Store(mod) return mod.settings and ns[mod.settings] end

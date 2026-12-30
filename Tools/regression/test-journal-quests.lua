@@ -45,8 +45,11 @@ local function Data()
             [142] = "The Defias Brotherhood", [155] = "The Defias Brotherhood",
             [501] = "Alliance Start", [502] = "Horde Start", [503] = "Middle" },
         QuestChainStarts = { [141] = { 1436, 56.3, 47.5, "Gryan Stoutmantle" } },
+        QuestStepSides = { [501] = "A", [502] = "H" },
         QuestTurnIns = {},
-        QuestClosedBy = {}, QuestClosedByNames = {},
+        QuestClosedBy = {}, QuestClosedByNames = {}, QuestUnavailable = {},
+        QuestBreadcrumbs = {},
+        QuestPartOf = { [1442] = 1654 },
         QuestTips = {},
     }
 end
@@ -60,7 +63,15 @@ local function Fixture(opts)
     local level, levels = opts.level or 20, opts.levels or {}
     local seen = { placed = {}, printed = {}, requested = {} }
     local J = Data()
-    J.Settings = { Get = function(key) return key == "questHelp" and opts.help == true end }
+    local stored = { hiddenQuests = opts.hidden or {} }
+    J.Settings = { Get = function(key)
+        if key == "showBreadcrumbs" then return opts.crumbs == true end
+        if key == "hideUnconfirmed" then return opts.hideUnconfirmed == true end
+        if key == "hideUnavailable" then return opts.hideUnavailable == true end
+        if key == "showHiddenQuests" then return opts.showHidden == true end
+        if stored[key] ~= nil then return stored[key] end
+        return key == "questHelp" and opts.help == true
+    end, Raw = function(key) return stored[key] end, Set = function(key, value) stored[key] = value end }
     for _, quest in ipairs(opts.extra or {}) do table.insert(J.QuestData[1].quests, quest) end
     local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower,
         Journal = J,
@@ -79,6 +90,8 @@ local function Fixture(opts)
         wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
         C_QuestLog = {
             IsOnQuest = function(id) return on[id] == true end,
+            GetSelectedQuest = function() return seen.selected end,
+            SetSelectedQuest = function(id) seen.selected = id end,
             IsComplete = function(id) return complete[id] == true end,
             IsQuestFlaggedCompleted = function(id) return done[id] == true end,
             GetTitleForQuestID = function() return nil end,
@@ -95,10 +108,16 @@ local function Fixture(opts)
         C_Map = { OpenWorldMap = function(map) seen.mapOpened = map end },
         -- opts.party: one set of quest IDs per group member, party1 first.
         GetNumSubgroupMembers = function() return opts.party and #opts.party or 0 end,
+        UnitName = function() return "Jaina" end,
         UnitClass = function() return "Mage", opts.class or "MAGE" end,
         UnitRace = function() return "Human", "Human", opts.race or 1 end,
         UnitFactionGroup = function() return opts.faction or "Alliance" end,
         QuestDifficultyColors = COLORS,
+        GetQuestLogRewardXP = function() return opts.logXP and opts.logXP[seen.selected] or 0 end,
+        UnitXP = function() return opts.xp or 0 end,
+        UnitXPMax = function() return opts.xpMax or 1000 end,
+        GetMaxLevelForPlayerExpansion = function() return 60 end,
+        IsXPUserDisabled = function() return false end,
         GetQuestDifficultyColor = function(questLevel) return DifficultyColor(questLevel, level) end,
     }, { __index = _G })
     for _, path in ipairs({ "Shared/Data/SameMaps.lua", "Shared/Game/Places.lua",
@@ -171,6 +190,63 @@ Case("handed in, part done, an alt handed in, and a lead-in not carried", functi
     assert(Q.Kind(alt) == "done")
     assert(Q.Kind(lead) == "pickup")
     assert(not Q.InLog("done") and not Q.InLog("next") and not Q.InLog("pickup"))
+end)
+
+-------------------------------------------------------------------------------
+--  A part done quest leads to its next step, not back to where it started
+-------------------------------------------------------------------------------
+local ENTRANCE = { map = 1411, x = 5, y = 6 }
+
+-- quest 970 handed in, plus `done`; starts: J.QuestChainStarts for its steps. Returns its list
+-- entry and the quests module.
+local function PartDone(quest, starts, done)
+    local Q, _, _, J = Fixture({ extra = { quest }, done = { 970, unpack(done or {}) } })
+    J.QuestChainNames[971], J.QuestChainNames[972] = "Second", "Third"
+    for id, start in pairs(starts or {}) do J.QuestChainStarts[id] = start end
+    J.Dungeons = function() return { { quests = J.QuestData[1], entrance = ENTRANCE } } end
+    for _, entry in ipairs(Q.List(J.QuestData[1], {}, {}, true, true)) do
+        if entry.quest == quest then return entry, Q end
+    end
+end
+
+local function Outside(extra)
+    local quest = { 970, "First", 20, "B", true, "First giver", 1411, 30, 30, steps = { 971, 972 } }
+    for key, value in pairs(extra or {}) do quest[key] = value end
+    return quest
+end
+
+local STARTS = { [971] = { 1436, 11, 12, "Ann" }, [972] = { 1436, 21, 22, "Bob" } }
+
+Case("part done: the row and waypoint name the open step and go to its giver", function()
+    local entry, Q = PartDone(Outside(), STARTS)
+    assert(entry.kind == "next" and entry.canWaypoint)
+    assert(entry.where == "Next: Second (Ann)", entry.where)
+    local name, map, x, y, note = Q.Spot(entry.quest)
+    assert(name == "Second" and map == 1436 and x == 11 and y == 12 and note == " (Ann)", name)
+    entry = PartDone(Outside(), STARTS, { 971 })
+    assert(entry.where == "Next: Third (Bob)", entry.where)
+end)
+
+Case("part done: a step whose start is not known is named and leads to the entrance", function()
+    local inside = { 970, "First", 20, "B", true, "A drop", steps = { 971 } }
+    for _, quest in ipairs({ Outside(), inside }) do
+        local entry, Q = PartDone(quest)
+        assert(entry.where == "Next: Second" and entry.canWaypoint, entry.where)
+        local name, map, x, y = Q.Spot(quest)
+        assert(name == "Second" and map == ENTRANCE.map and x == ENTRANCE.x and y == ENTRANCE.y, name)
+    end
+end)
+
+Case("part done: a spot written on the quest wins, and an open first quest keeps its own giver", function()
+    local entry, Q = PartDone(Outside({ next = { { 1437, 1, 2, "By hand" } } }), STARTS)
+    assert(entry.where == "By hand", entry.where)
+    local name, map = Q.Spot(entry.quest)
+    assert(name == "First" and map == 1437)
+    local quest = Outside()
+    local Q2 = Fixture({ extra = { quest }, done = { 971, 972 } })
+    assert(Q2.Kind(quest) == "next")
+    name, map = Q2.Spot(quest)
+    assert(name == "First" and map == 1411)
 end)
 
 Case("the quest itself in the log or done ignores its prerequisites", function()
@@ -397,6 +473,207 @@ Case("a lost quest is listed last, greyed, with no waypoint, and counted nowhere
     assert(done == 0 and total == before - 1, total .. " " .. before)
 end)
 
+Case("a quest Forever does not offer is lost, without Quest Help and with nothing taken", function()
+    local Q, q, _, J = LockFixture({})
+    J.QuestUnavailable = { [911] = true }
+    assert(Q.Kind(q[911]) == "lost")
+    local list = Q.List(J.QuestData[1], {}, {})
+    local last = list[#list]
+    assert(last.quest[1] == 911 and last.lostTo == nil and not last.canWaypoint)
+    local _, total = Q.Progress(J.QuestData[1])
+    J.QuestUnavailable = {}
+    local _, before = Q.Progress(J.QuestData[1])
+    assert(total == before - 1, total .. " " .. before)
+end)
+
+Case("Hide Unconfirmed Quests leaves an unconfirmed quest out of the list, count and progress", function()
+    local unconfirmed = { 960, "Rumoured", 20, "B", true, "Plain place", 1411, 30, 30, unconfirmed = true }
+    local Q, _, _, J = Fixture({ extra = { unconfirmed } })
+    local function Listed()
+        for _, entry in ipairs(Q.List(J.QuestData[1], {}, {})) do
+            if entry.quest[1] == 960 then return true end
+        end
+        return false
+    end
+    local _, shownTotal = Q.Progress(J.QuestData[1])
+    local shownPickUp = Q.Count(J.QuestData[1])
+    assert(Listed(), "listed while the switch is off")
+    local Q2, _, _, J2 = Fixture({ extra = { unconfirmed }, hideUnconfirmed = true })
+    Q, J = Q2, J2
+    local _, hiddenTotal = Q.Progress(J.QuestData[1])
+    assert(not Listed(), "left off while the switch is on")
+    assert(hiddenTotal == shownTotal - 1, hiddenTotal .. " " .. shownTotal)
+    assert(Q.Count(J.QuestData[1]) == shownPickUp - 1)
+    local Q3, _, _, J3 = Fixture({ extra = { unconfirmed }, hideUnconfirmed = true, on = { 960 } })
+    Q, J = Q3, J3
+    assert(Listed(), "still listed once it is in the log")
+end)
+
+Case("Hide Unavailable Quests leaves off only what Forever does not offer yet, until it is in the log", function()
+    local function Listed(opts)
+        opts.extra = { { 965, "Attunement", 20, "B", false, "Plain place", 1411, 30, 30 } }
+        local Q, _, _, J = Fixture(opts)
+        J.QuestUnavailable = { [965] = true }
+        local list = Q.List(J.QuestData[1], {}, {})
+        local listed = false
+        for _, entry in ipairs(list) do listed = listed or entry.quest[1] == 965 end
+        return listed, #list, select(2, Q.Progress(J.QuestData[1])), Q
+    end
+    local listed, rows, total = Listed({})
+    assert(listed, "listed while the switch is off")
+    local hiddenListed, hiddenRows, hiddenTotal, Q = Listed({ hideUnavailable = true })
+    assert(not hiddenListed and hiddenRows == rows - 1, "left off alone while the switch is on")
+    assert(hiddenTotal == total, "it never counted, so progress stays as it was")
+    assert(#Q.PinQuests({ start = { 965 } }, {}, {}) == 0, "and off its map pin")
+    assert(not Listed({ hideUnavailable = true, showHidden = true }), "Show Hidden Quests is for the ones you hid")
+    assert(Listed({ hideUnavailable = true, on = { 965 } }), "still listed once it is in the log")
+end)
+
+Case("Hide Quest leaves a quest off until Show Hidden Quests lists it again", function()
+    local function Has(Q, J, id)
+        for _, entry in ipairs(Q.List(J.QuestData[1], {}, {})) do
+            if entry.quest[1] == id then return true end
+        end
+        return false
+    end
+    local Q, _, _, J = Fixture()
+    local quest = J.QuestData[1].quests[1]
+    local id = quest[1]
+    local _, shownTotal = Q.Progress(J.QuestData[1])
+    assert(Has(Q, J, id) and not Q.IsHidden(quest))
+    Q.SetHidden(quest, true)
+    assert(Q.IsHidden(quest) and not Has(Q, J, id), "left off once hidden")
+    local _, hiddenTotal = Q.Progress(J.QuestData[1])
+    assert(hiddenTotal == shownTotal - 1, hiddenTotal .. " " .. shownTotal)
+    Q.SetHidden(quest, false)
+    assert(not Q.IsHidden(quest) and Has(Q, J, id), "back once unhidden")
+    local Q2, _, _, J2 = Fixture({ hidden = { [id] = true }, showHidden = true })
+    assert(Has(Q2, J2, id), "listed while Show Hidden Quests is on")
+    local Q3, _, _, J3 = Fixture({ hidden = { [id] = true }, on = { id } })
+    assert(Has(Q3, J3, id), "still listed once it is in the log")
+    local chained = { 970, "Chained", 20, "B", true, "Plain place", 1411, 30, 30, steps = { 971 } }
+    local Q4, _, _, J4 = Fixture({ extra = { chained }, hidden = { [970] = true }, on = { 971 } })
+    assert(Has(Q4, J4, 970), "still listed while a later step is in the log")
+end)
+
+Case("a dungeon's numbers follow the list, and what the filters leave off is counted with why", function()
+    -- 214 is grey, 500 yours to pick up, 600 handed in, 965 not offered yet, 966 unconfirmed, 967 hidden.
+    local function Numbers(low, unavailable, more)
+        local opts = { level = 30, done = { 600 }, levels = { [214] = 21, [500] = 40, [965] = 40, [966] = 40, [967] = 40 },
+            hideUnavailable = unavailable, hidden = { [967] = true }, hideUnconfirmed = true, extra = {
+                { 965, "Attunement", 40, "B", false, "Plain place", 1411, 30, 30 },
+                { 966, "Rumor", 40, "B", false, "Plain place", 1411, 30, 30, unconfirmed = true },
+                { 967, "Skipped", 40, "B", false, "Plain place", 1411, 30, 30 },
+                { 968, "Horde's", 40, "H", false, "Plain place", 1411, 30, 30 } } }
+        for key, value in pairs(more or {}) do opts[key] = value end
+        local Q, _, _, J = Fixture(opts)
+        J.QuestUnavailable = { [965] = true }
+        J.Settings.Set("showLowQuests", low)
+        local data = J.QuestData[1]
+        local done, total, filtered, open = Q.Counts(data)
+        local toTake, lost = 0, 0
+        for _, entry in ipairs(Q.List(data, {}, {}, false, low)) do
+            if entry.kind == "lost" then lost = lost + 1 else toTake = toTake + 1 end
+        end
+        assert(lost == (unavailable and 0 or 1), "not offered yet: listed unless its filter is on")
+        assert(total - done == toTake, "to do is what is listed and can be taken")
+        assert(total + filtered + lost == 6, "listed and filtered are always all of yours")
+        assert(done == 1 and done + open == select(2, Q.Progress(data)), "what completes the dungeon is as before")
+        return total, filtered, Q.NotListed(data)
+    end
+    local total, filtered, why = Numbers(false, false)
+    assert(total == 2 and filtered == 3)
+    assert(why == "3 not listed by your filters: 1 low-level, 1 unconfirmed, 1 hidden by you.", why)
+    total, filtered, why = Numbers(false, true)
+    assert(total == 2 and filtered == 4)
+    assert(why == "4 not listed by your filters: 1 low-level, 1 not offered yet, 1 unconfirmed, 1 hidden by you.", why)
+    total, filtered = Numbers(true, false)
+    assert(total == 3 and filtered == 2)
+    total, filtered = Numbers(true, true, { hideUnconfirmed = false, showHidden = true })
+    assert(total == 5 and filtered == 1)
+    total, filtered, why = Numbers(true, false, { hideUnconfirmed = false, showHidden = true })
+    assert(total == 5 and filtered == 0 and why == nil, "nothing left off, nothing said")
+end)
+
+Case("a dungeon whose only quest left can't be taken is complete, but still lists it", function()
+    local function Left(id, opts, unavailable)
+        opts.done = {}
+        for _, other in ipairs({ 214, 500, 600, 910, 911, 920, 921 }) do
+            if other ~= id then table.insert(opts.done, other) end
+        end
+        local Q, _, _, J = LockFixture(opts)
+        J.QuestUnavailable = unavailable or {}
+        local data = J.QuestData[1]
+        local done, total, filtered, open = Q.Counts(data)
+        assert(done == 6 and total == 6 and open == 0, "nothing left to do")
+        assert(select(2, Q.Progress(data)) == total, "as the dungeon list says")
+        return Q.List(data, {}, {}), filtered, Q.NotListed(data)
+    end
+    local list, filtered = Left(911, {}, { [911] = true })
+    assert(#list == 1 and list[1].kind == "lost" and filtered == 0, "not offered yet")
+    list, filtered = Left(910, { help = true })
+    assert(#list == 1 and list[1].lostTo == 911 and filtered == 0, "closed for good")
+    local why
+    list, filtered, why = Left(911, { hideUnavailable = true }, { [911] = true })
+    assert(#list == 0 and filtered == 1, "a filter that leaves it off still counts it as filtered")
+    assert(why == "1 not listed by your filters: 1 not offered yet.", why)
+end)
+
+Case("a dungeon whose quests are all hidden says so in its none note", function()
+    local hidden = {}
+    for _, quest in ipairs(select(4, Fixture()).QuestData[1].quests) do hidden[quest[1]] = true end
+    local Q, _, _, J = Fixture({ hidden = hidden })
+    local why = Q.NoneWhy(J.QuestData[1])
+    assert(why and why:find(#J.QuestData[1].quests .. " hidden", 1, true), why)
+end)
+
+-- 950 leads to Plain, 951 to a step of Red Silk Bandanas' chain, 952 is that chain's first step and
+-- 953 is Horde's.
+local CRUMBS = { ["The Deadmines"] = { quests = {
+    { 950, "To Plain", 20, "A", nil, "Elsewhere", 1411, 1, 1, to = 600 },
+    { 951, "To Defias", 20, "A", nil, "Elsewhere", 1411, 2, 2, to = 132 },
+    { 952, "Defias Start", 20, "A", nil, "Elsewhere", 1411, 3, 3, to = 132 },
+    { 953, "Horde Way", 20, "H", nil, "Elsewhere", 1411, 4, 4, to = 600 },
+} } }
+
+local function CrumbFixture(opts)
+    local Q, q, seen, J = Fixture(opts)
+    J.QuestBreadcrumbs = CRUMBS
+    J.QuestPrereqs[214] = { 952, 65, 132, 135, 141, 142, 155 }
+    return Q, q, seen, J
+end
+
+Case("breadcrumbs are listed only with Breadcrumb Quests on, and lost once their quest is taken", function()
+    local Q, _, _, J = CrumbFixture({ levels = AT_30 })
+    assert(Q.Breadcrumbs(J.QuestData[1]) == nil and Q.Breadcrumb(952) == nil)
+    Q, _, _, J = CrumbFixture({ crumbs = true, levels = AT_30 })
+    local list = Q.List(Q.Breadcrumbs(J.QuestData[1]), {}, {})
+    assert(#list == 3, "Horde's breadcrumb is not for an Alliance player")
+    for _, entry in ipairs(list) do assert(entry.kind == "pickup", entry.quest[1] .. " " .. entry.kind) end
+    Q, _, _, J = CrumbFixture({ crumbs = true, levels = AT_30, done = { 600 } })
+    list = Q.List(Q.Breadcrumbs(J.QuestData[1]), {}, {})
+    local last = list[#list]
+    assert(last.quest[1] == 950 and last.kind == "lost" and last.lostTo == 600, "lost without Quest Help too")
+end)
+
+Case("a chain's breadcrumbs come before it, and one already in it is marked", function()
+    local Q, q = CrumbFixture({ crumbs = true })
+    local before = Q.ChainBreadcrumbs(Q.Chain(q[214]), {})
+    assert(#before == 1 and before[1][1] == 951, "only the breadcrumb not in the chain")
+    assert(Q.Breadcrumb(952) and Q.Breadcrumb(952).to == 132 and not Q.Breadcrumb(65))
+    Q, q = CrumbFixture({})
+    assert(#Q.ChainBreadcrumbs(Q.Chain(q[214]), {}) == 0)
+end)
+
+Case("the signature follows the breadcrumbs while they are on", function()
+    local Q, _, _, J = CrumbFixture({ crumbs = true })
+    local Q2, _, _, J2 = CrumbFixture({ crumbs = true, on = { 950 } })
+    assert(Q.Signature(J.QuestData[1]) ~= Q2.Signature(J2.QuestData[1]))
+    Q, _, _, J = CrumbFixture({})
+    Q2, _, _, J2 = CrumbFixture({ on = { 950 } })
+    assert(Q.Signature(J.QuestData[1]) == Q2.Signature(J2.QuestData[1]))
+end)
+
 Case("the signature changes when a quest is lost", function()
     local Q, _, _, J = LockFixture({ help = true })
     local Q2, _, _, J2 = LockFixture({ help = true, on = { 911 } })
@@ -551,6 +828,19 @@ Case("a step with faction versions is named by the version you have", function()
     assert(state == "active" and id == 1491)
     state, id = Fixture().StepState(step)
     assert(state == "todo" and id == 1490)
+end)
+
+Case("a step to do with faction versions is your side's version", function()
+    local step = { 502, 501 }
+    local Q, _, _, J = Fixture()
+    J.QuestChainStarts[501] = { 1444, 31.8, 45.6, "Alliance Giver" }
+    local state, id = Q.StepState(step)
+    assert(state == "todo" and id == 501 and Q.StepHasSpot(step, id))
+    Q, _, _, J = Fixture({ faction = "Horde" })
+    J.QuestChainStarts[501] = { 1444, 31.8, 45.6, "Alliance Giver" }
+    state, id = Q.StepState(step)
+    assert(state == "todo" and id == 502)
+    assert(not Q.StepHasSpot(step, id), "the other side's giver is never the spot")
 end)
 
 Case("a step is named by the chain data, the quest data, or its ID", function()
@@ -787,6 +1077,22 @@ Case("the generated quest and chain data is well formed and free of loops", func
         assert(type(turnIn[1]) == "number" and turnIn[2] > 0 and turnIn[2] < 100 and turnIn[3] > 0
             and turnIn[3] < 100 and type(turnIn[4]) == "string", "bad turn-in for " .. id)
     end
+    -- `steps` is what comes after a quest: one it has to wait for would count as part done before it.
+    for id, quest in pairs(byID) do
+        local before = {}
+        for _, step in ipairs(J.QuestPrereqs[id] or {}) do
+            for _, prereq in ipairs(IDs(step)) do before[prereq] = true end
+        end
+        for _, step in ipairs(quest.steps or {}) do
+            for _, later in ipairs(IDs(step)) do
+                assert(not before[later], "quest " .. id .. " lists " .. later .. " as a later step, but needs it first")
+            end
+        end
+    end
+    for id, whole in pairs(J.QuestPartOf) do
+        assert(byID[id] and byID[whole], "quest " .. id .. " or the quest it is part of is not listed")
+        assert(J.QuestPartOf[whole] == nil, "quest " .. id .. " is part of a part")
+    end
     -- The example the feature started from.
     local bandanas = J.QuestPrereqs[214]
     assert(bandanas and bandanas[1] == 65 and #bandanas == 6, "Red Silk Bandanas starts with 65, 6 steps")
@@ -850,6 +1156,15 @@ Case("the generated quest help data names real quests and items", function()
             assert(other ~= id and (byID[other] or J.QuestClosedByNames[other]), "no name for closer " .. other)
         end
     end
+    local dungeons = {}
+    for _, dungeon in ipairs(J.QuestData) do dungeons[dungeon.name] = dungeon end
+    for name, data in pairs(J.QuestBreadcrumbs) do
+        assert(dungeons[name], "breadcrumbs for a dungeon the Journal does not list: " .. name)
+        for _, crumb in ipairs(data.quests) do
+            assert(not byID[crumb[1]], "a breadcrumb that is a dungeon quest: " .. crumb[1])
+            assert(crumb.to and crumb[2] and crumb[4]:find("^[ABH]$"), "a bad breadcrumb: " .. crumb[1])
+        end
+    end
     -- In Search of Thaelrid is lost once Blackfathom Villainy is taken; Valthalak's pieces are one per dungeon.
     assert(J.QuestClosedBy[1198][1] == 1200)
     assert(#J.QuestClosedBy[8966] == 3)
@@ -863,7 +1178,7 @@ Case("the generated quest help data names real quests and items", function()
     assert(J.QuestItems[2770][1][3] == 7273, "the scale from Gahz'rilla")
 end)
 
-Case("the generated quest rewards are for listed quests, each item a choice or a gift, never both", function()
+Case("the generated quest rewards are for listed quests, each item a choice or a gift, never both, with their experience", function()
     local J = {}
     local env = setmetatable({ _G = { NaowhForever = { L = dofile("Tools/regression/locale_stub.lua").L, Journal = J } } },
         { __index = _G })
@@ -894,6 +1209,15 @@ Case("the generated quest rewards are for listed quests, each item a choice or a
         for _, item in ipairs(choose) do seen[item] = true end
         for _, item in ipairs(get) do assert(not seen[item], id .. " both offers and gives " .. item) end
     end
+    local withXP = 0
+    for id, row in pairs(J.QuestXP) do
+        assert(listed[id], "experience for a quest the Journal does not list: " .. id)
+        assert(row[1] > 0 and row[2] >= 1 and row[2] <= 63, "quest " .. id .. "'s experience or level")
+        withXP = withXP + 1
+    end
+    assert(withXP > 300 and J.QuestXP[2040][1] == 1550 and J.QuestXP[2040][2] == 20, "Underground Assault's experience")
+    assert(#J.LevelXP == 59 and J.LevelXP[1] == 400 and J.LevelXP[59] == 209800, "the experience each level takes")
+    for level = 2, #J.LevelXP do assert(J.LevelXP[level] > J.LevelXP[level - 1], "level " .. level .. " takes more") end
     -- Vorrel's Revenge: a cape or a mantle, and his boots as well; Deviate Hides is a pick of two.
     local vorrel = J.QuestRewards[1051]
     assert(#vorrel.choose == 2 and vorrel.get[1] == 7751, "Vorrel's Revenge rewards")
@@ -931,6 +1255,101 @@ Case("every quest tip is on a listed quest or a step of one's chain", function()
         assert(not tip:find("[\128-\255]"), "tip " .. id .. " is not ASCII")
     end
     assert(tips > 0 and J.QuestTips[2201]:find("last boss", 1, true), "Find the Gems' tip")
+end)
+
+Case("a quest gives its full XP up to five levels over it, then a fifth less a level, never under a tenth", function()
+    local Q, byID, _, J = Fixture()
+    J.QuestXP = { [600] = { 1550, 20 } }
+    local quest = byID[600]
+    assert(Q.XP(quest, 10) == 1550 and Q.XP(quest, 25) == 1550, "full up to five over")
+    assert(Q.XP(quest, 26) == 1240 and Q.XP(quest, 29) == 310, "a fifth less each level")
+    assert(Q.XP(quest, 30) == 155 and Q.XP(quest, 45) == 155, "never under a tenth")
+    assert(Q.XP(byID[500], 20) == 0, "no XP known")
+    local seen
+    Q, byID, seen, J = Fixture({ on = { 600 }, logXP = { [600] = 777, [214] = 50 } })
+    J.QuestXP = { [600] = { 1550, 20 } }
+    seen.selected = 214
+    assert(Q.XP(byID[600], 20) == 777, "in your log, the game's own number for that quest")
+    assert(seen.selected == 214, "the log's selection is put back")
+end)
+
+Case("a dungeon's quest XP counts what you can pick up or have in your log, and the level it takes you to", function()
+    local Q, _, _, J = Fixture({ level = 30, levels = AT_30, xp = 9000, xpMax = 10000 })
+    J.QuestXP = { [214] = { 2000, 18 }, [500] = { 3000, 20 }, [600] = { 1600, 30 } }
+    J.LevelXP = { [30] = 10000, [31] = 2000, [32] = 3000 }
+    assert(Q.TotalXP(J.QuestData[1]) == 1600, "only the quest you can pick up: the other two wait on their chains")
+    assert(Q.LevelAfter(0) == 30.9, "now")
+    assert(Q.LevelAfter(1600) == 31.3, "past a level")
+    assert(Q.LevelAfter(9000) == 33, "past the last level the table has")
+    Q, _, _, J = Fixture({ level = 30, levels = AT_30, done = { 600 } })
+    J.QuestXP = { [600] = { 1600, 30 } }
+    assert(Q.TotalXP(J.QuestData[1]) == 0, "a quest handed in counts nothing")
+end)
+
+Case("a quest's objective is its shipped text, and a quest with none has none", function()
+    local Q, byID, _, J = Fixture()
+    J.QuestText = { [600] = "Bring 5 things to someone." }
+    assert(Q.Text(byID[600]) == "Bring 5 things to someone.", "shipped objective")
+    assert(Q.Text(byID[500]) == nil, "no objective shipped")
+    J.QuestText[600] = "<Name>, brave <class>, you look like the <race> I slew. <o/a>"
+    assert(Q.Text(byID[600]) == "Jaina, brave Mage, you look like the Human I slew. <o/a>", "the player's own name, class and race")
+end)
+
+Case("a repeatable quest that is part of another is done once that one is", function()
+    local extra = {
+        { 1442, "Seeking the Kor Gem", 20, "A", "pre", "Auberdine", 1439, 37.4, 40.1, class = "PALADIN" },
+        { 1654, "The Test of Righteousness", 20, "A", "pre", "Ironforge", 1426, 52.5, 36.9, class = "PALADIN" },
+    }
+    local function At(opts)
+        opts.extra, opts.class, opts.level = extra, "PALADIN", 22
+        return Fixture(opts)
+    end
+    local Q, q = At({ on = { 1654 } })
+    assert(Q.Kind(q[1442]) == "pickup", "still to pick up while the other is in the log")
+    Q, q = At({ on = { 1442, 1654 } })
+    assert(Q.Kind(q[1442]) == "active")
+    Q, q = At({ done = { 1654 } })
+    assert(Q.Kind(q[1442]) == "done" and Q.StepState(1442) == "done")
+    Q, q = At({ done = { 1442 } })
+    assert(Q.Kind(q[1654]) == "pickup", "the part does not finish the whole")
+end)
+
+Case("the shipped quest objectives cover every listed quest, each language replacing English only when picked", function()
+    local LANGUAGES = { "deDE", "esES", "esMX", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW" }
+    local function Load(locale)
+        local J = {}
+        local env = setmetatable({ _G = { NaowhForever = { LOCALE = locale, Journal = J } } }, { __index = _G })
+        for _, path in ipairs({ "NaowhForever_DungeonJournal/Data/Quests.lua", "NaowhForever_DungeonJournal/Data/QuestHelp.lua" }) do
+            local chunk = assert(loadfile(path))
+            setfenv(chunk, env)
+            pcall(chunk)
+        end
+        local chunk = assert(loadfile("NaowhForever_DungeonJournalText/enUS.lua"))
+        setfenv(chunk, env)
+        chunk()
+        local english = J.QuestText
+        for _, code in ipairs(LANGUAGES) do
+            chunk = assert(loadfile("NaowhForever_DungeonJournalText/" .. code .. ".lua"))
+            setfenv(chunk, env)
+            chunk()
+        end
+        return J, english
+    end
+    local J, english = Load("enUS")
+    assert(J.QuestText == english, "an English player keeps the English text")
+    for _, dungeon in ipairs(J.QuestData) do
+        for _, quest in ipairs(dungeon.quests) do
+            local text = english[quest[1]]
+            assert(type(text) == "string" and text ~= "", "no objective for " .. quest[1])
+        end
+    end
+    assert(english[2040]:find("Gnoam Sprecklesprocket", 1, true), "Underground Assault's objective")
+    for _, code in ipairs(LANGUAGES) do
+        local picked = Load(code)
+        assert(picked.QuestText ~= english, code .. " replaces the English text")
+        for id in pairs(english) do assert(picked.QuestText[id], code .. " has no text for " .. id) end
+    end
+    assert(Load("deDE").QuestText[2040]:find("Todesminen", 1, true), "Underground Assault in German")
 end)
 
 print(("test-journal-quests: %d cases passed"):format(count))

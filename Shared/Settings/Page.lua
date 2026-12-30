@@ -221,21 +221,17 @@ end
 
 function Draw:CardBody(card, found)
     if card.info then
-        for _, line in ipairs(card.rows) do
+        for _, line in ipairs(card.linesFn and card.linesFn() or card.rows) do
             if line.group then self:Add("group", line.group) else self:Add("infoLine", line) end
         end
         return
     end
     local only, cogOwner = OnlyOf(card, found)
-    local studio = card.studio and self.kinds.studio and not only and self:Add("studio", card)
+    if card.studio and self.kinds.studio and not only then self:Add("studio", card) end
     self:Settings(card, only)
     if cogOwner then self:OpenCogOn(card, cogOwner) end
     local changed = Settings.ChangedCount(card)
     if (changed > 0 or Settings.CanUndoReset(card)) and not only then self:Add("cardFoot", card, changed) end
-    if studio then
-        studio.cardBottom = self.cursor
-        Settings.PinStudio(studio)
-    end
 end
 
 local function BarCard(view, card, found, isOpen)
@@ -363,7 +359,7 @@ function Settings.FindRow(parent, label, cardUid, group)
     return row, row.top + ns.UI.CONTENT_PAD / 2
 end
 
-function Settings.Reveal(cardUid, label)
+function Settings.Reveal(cardUid, label, targetGroup)
     local card = cardUid and Settings.CardOf(cardUid)
     if not card then return end
     Settings.SetOpen(card, true)
@@ -371,7 +367,7 @@ function Settings.Reveal(cardUid, label)
     for _, row in ipairs(Settings.Rows(card)) do
         if row.kind == "group" then
             group = row.fold and row
-        elseif group and label and row.label == label then
+        elseif group and label and row.label == label and (not targetGroup or group.group == targetGroup) then
             Settings.SetGroupOpen(group, true)
         end
     end

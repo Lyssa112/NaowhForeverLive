@@ -2,7 +2,7 @@
 ## Title: |cff0091edNaowh|r Forever
 ## Notes: Naowh's Forever companion: the window every module shares.
 ## Author: Naowh
-## Version: 1.5.1
+## Version: 3.4.0
 ## LoadSavedVariablesFirst: 1
 ## OptionalDeps: NaowhUI_Media
 ## SavedVariables: NaowhForeverDB
@@ -22,6 +22,7 @@ Core\Locales\enUS.lua
 Core\Core.xml
 Core\Integrations\RestedXP\RestedXP.xml
 Core\Integrations\Polestar\Polestar.xml
+Core\Integrations\EllesmereUI\EllesmereUI.xml
 Core\Options.xml
 Shared\Shared.xml
 Core\Profiles.xml

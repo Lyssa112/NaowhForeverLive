@@ -1,7 +1,8 @@
 -- Run with Lua 5.1 from the repository root: the profession window's Link button. Nothing is built
 -- until your own profession is open and can be linked; a linked or guild view and the overview hide
--- it. Its menu sends the profession's trade link, read when a channel is picked, and has no Copy
--- entry, which the share menu keeps for callers that hand it text to copy.
+-- it. With a chat box open it puts the trade link in it, as the game's own button does; otherwise its
+-- menu sends the link, read when a channel is picked, and has no Copy entry, which the share menu keeps
+-- for callers that hand it text to copy.
 local checks = 0
 local function check(label, value) assert(value, label); checks = checks + 1 end
 
@@ -9,6 +10,7 @@ local LINK = "|cffffd000|Htrade:Player-1-AAAA:7413:333|h[Enchanting]|h|r"
 
 local view = { own = true, profession = { id = 333 }, canLink = true, link = LINK }
 local hooks, built, sent, copied = {}, {}, {}, {}
+local chatBox
 local menu
 
 local function Entry(text)
@@ -63,7 +65,6 @@ local P = ns.Professions
 local env = setmetatable({
     NaowhForever = ns,
     TRADESKILL_POST = "Post in chat",
-    LINK_TRADESKILL_TOOLTIP = "Click here to create a link to your profession.",
     LE_PARTY_CATEGORY_INSTANCE = 2,
     hooksecurefunc = function(owner, name, fn) hooks[owner] = hooks[owner] or {}; hooks[owner][name] = fn end,
     IsInGroup = function() return false end,
@@ -75,6 +76,13 @@ local env = setmetatable({
     C_ChatInfo = {
         InChatMessagingLockdown = function() return false end,
         SendChatMessage = function(text, channel, _, to) sent[#sent + 1] = { text, channel, to } end,
+    },
+    ChatFrameUtil = {
+        InsertLink = function(text)
+            if not chatBox then return false end
+            chatBox[#chatBox + 1] = text
+            return true
+        end,
     },
     C_TradeSkillUI = {
         CanTradeSkillListLink = function() return view.canLink end,
@@ -114,7 +122,7 @@ view.profession = { id = 333 }
 Render()
 local button = built[1]
 check("your own profession shows the button", #built == 1 and button.shown and button.order ~= nil)
-check("with the game's own tooltip", button.tip[2] == env.LINK_TRADESKILL_TOOLTIP)
+check("its tooltip says to open a chat box first", button.tip[2]:find("Open a chat box first", 1, true) == 1)
 Render()
 check("drawing again builds no second button", #built == 1)
 
@@ -130,6 +138,13 @@ menu.entries.Guild.click()
 check("guild gets the trade link", #sent == 1 and sent[1][1] == LINK .. "new" and sent[1][2] == "GUILD")
 menu.entries.Trade.click()
 check("trade gets it on its channel", sent[2][1] == LINK .. "new" and sent[2][2] == "CHANNEL" and sent[2][3] == 2)
+
+-- With a chat box open the link goes into it to be typed around, and nothing is sent.
+chatBox, menu = {}, nil
+button.click()
+check("an open chat box gets the trade link", chatBox[1] == LINK .. "new")
+check("with no menu and nothing sent", menu == nil and #sent == 2)
+chatBox = nil
 
 -- The overview and a linked view hide it; your own profession brings it back.
 RenderBook()

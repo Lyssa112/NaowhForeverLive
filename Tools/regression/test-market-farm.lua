@@ -74,9 +74,40 @@ for _, zone in ipairs(F.Zones()) do
 end
 Check("the zone list rates a zone by the same loop", listed.perHour == F.loopPerHour
     and math.abs(listed.minutes - F.loopMinutes) < 1e-9)
-F.Zone(1, nil, 765)
+F.Zone(1, nil, { [765] = true })
 Check("a picked item loops only the spots that give it, every spot still on the map", #F.spots == 3
     and #F.loop == 1 and F.loop[1].id == SILVERLEAF and F.loopValue == 9 * 2)
+F.Zone(1, nil, { [765] = true, [2447] = true })
+Check("several picked items loop the spots of each", #F.loop == 2 and F.loop[1].kind == "herb"
+    and F.loop[2].kind == "herb")
+
+F.SetHidden(765, true)
+F.Zone(1)
+local shown = 0
+for _, spot in ipairs(F.spots) do
+    if spot.wanted then shown = shown + 1 end
+end
+Check("a hidden item's spots leave the map and the loop", shown == 2 and #F.loop == 2
+    and F.loop[1].id ~= SILVERLEAF and F.loop[2].id ~= SILVERLEAF)
+local rows = {}
+for _, zone in ipairs(F.Zones()) do rows[zone.map] = zone end
+Check("and the zone list, a zone with nothing else left going too", rows[1].stops == 2 and rows[2] == nil)
+Check("the hidden list has it, kept for every character", #F.Hidden() == 1 and F.Hidden()[1] == 765
+    and t.account.marketFarmHidden[765] == true)
+F.SetHidden(765, false)
+F.Zone(1)
+Check("every spot is on the loop with no area", #F.loop == 3)
+F.SetArea(1, { 0, 0, 0.5, 0.5 })
+F.Zone(1)
+Check("an area keeps the loop to the spots inside it, every spot still on the map", #F.spots == 3
+    and #F.loop == 2 and F.loop[1].kind == "herb" and F.loop[2].kind == "herb")
+Check("and is kept for every character, by map", t.account.marketFarmAreas[1][3] == 0.5 and F.Area(2) == nil)
+F.SetArea(1, nil)
+F.Zone(1)
+Check("clearing it loops the whole zone again", #F.loop == 3)
+rows = {}
+for _, zone in ipairs(F.Zones()) do rows[zone.map] = zone end
+Check("showing it again puts it back", #F.loop == 3 and rows[1].stops == 3 and rows[2] ~= nil and #F.Hidden() == 0)
 
 skill.ore = 0
 F.Zone(1)
@@ -86,22 +117,29 @@ Check("the loop's waypoints are named for their node, in percent", #stops == 2 a
     and math.abs(stops[1][3] - 20) < 1e-9 and stops[1][1] == "Peacebloom")
 
 local placed, route, near
-t.ns.PlaceWaypointRoute = function(title, list, arrive)
-    placed = { title = title, stops = list, arrive = arrive }
+t.ns.PlaceWaypointRoute = function(title, list, arrive, again)
+    placed = { title = title, stops = list, arrive = arrive, again = again }
     return true
 end
 t.ns.WaypointRoute = function() return route end
+t.ns.WaypointRouteStops = function() return route and placed.stops end
 t.ns.WaypointRouteNear = function(yards) near = yards return true end
 F.Gathered()
 Check("before Start Loop a gather tells no route", near == nil)
-Check("Start Loop places the loop's stops with the loop's arrival distance", F.StartLoop("Map 1 loop")
-    and placed.title == "Map 1 loop" and #placed.stops == 2 and placed.arrive == t.M.C.LOOP_ARRIVE)
+Check("Start Loop places the loop's stops with the loop's arrival distance, going round", F.StartLoop("Map 1 loop")
+    and placed.title == "Map 1 loop" and #placed.stops == 2 and placed.arrive == t.M.C.LOOP_ARRIVE and placed.again)
+Check("placed but not yet followed, no loop runs", F.Running() == nil)
 route = "Map 1 loop"
+F.Zone(2)
+local running = F.Running()
+Check("the running loop keeps its map, stops and items while another zone is looked at", running and running.map == 1
+    and #running.stops == 2 and running.items[2447] and #F.loop ~= 2)
+F.Zone(1)
 F.Gathered()
 Check("while it runs, a gather counts if it is near the stop", near == t.M.C.LOOP_GATHER_NEAR)
 near, route = nil, "Training run"
 F.Gathered()
-Check("on another route a gather counts for nothing", near == nil)
+Check("on another route a gather counts for nothing", near == nil and F.Running() == nil)
 route = nil
 
 t.ns.MarketSettings.Set("farmPlan", true)
@@ -183,6 +221,15 @@ for _, zone in ipairs(F.Zones()) do
     if zone.kind == "gather" then one[zone.map] = zone end
 end
 Check("and a zone is rated on those same stops", one[3].stops == 1 and one[3].value == 6 * wolf)
+t.ns.MarketSettings.Set("farmLoopAll", true)
+F.Zone(3)
+Check("Loop every spot takes every stop", #F.loop == 2 and F.loop[1].kind == "skin" and F.loop[2].kind == "skin")
+F.Changed()
+for _, zone in ipairs(F.Zones()) do
+    if zone.kind == "gather" then one[zone.map] = zone end
+end
+Check("while the zone is still rated on its richest", one[3].stops == 1)
+t.ns.MarketSettings.Set("farmLoopAll", false)
 t.M.C.LOOP_STOPS = 25
 F.Changed()
 F.Zone(3)
@@ -193,6 +240,19 @@ skill.skin = 60
 F.Zone(3)
 Check("a camp you cannot skin yet is shown but kept off the loop", #F.spots == 2 and #F.loop == 1
     and F.loop[1].id == CAT)
+
+local LOTUS, LOTUS_ITEM = 176589, 13468
+t.ns.Glimmer.NODES[LOTUS] = { "herb", 1, "Black Lotus" }
+t.ns.Professions.GatherNodes["Black Lotus"] = { "herb", 1, LOTUS_ITEM }
+t.scan[LOTUS_ITEM] = 1000
+t.ns.GlimmerSpots[5] = { LOTUS, 300, 300 }
+F.Changed()
+local lotus
+for _, zone in ipairs(F.Zones()) do
+    if zone.map == 5 then lotus = zone end
+end
+Check("a Black Lotus spawn point is one flower, rarely up", lotus.value == 950 and lotus.gain < lotus.value / 30)
+t.ns.GlimmerSpots[5] = nil
 
 local C = t.M.C
 local SMALLFISH, MUDSNAPPER, MACKEREL, SCHOOL = 6291, 6289, 6303, 180582
@@ -305,5 +365,131 @@ Check("the same map's gathering row is picked apart from its fish row", herbs an
 F.Zone(4, "fish")
 Check("a zone with no pools learned has no pins and no loop", #F.spots == 0 and #F.loop == 0
     and F.catchItem == MACKEREL)
+
+-- With Journeys on, a loop is ordered by walking yards and its legs follow the walks. Map 1 runs from world
+-- (5000, 3000) at its top left to (4000, 2000); a ridge stands between the vein at 90,10 and the herb at 20,10.
+local function MapOf(x, y) return (3000 - y) / 1000, (5000 - x) / 1000 end
+local function Ridge(ax, ay, bx, by)
+    return ax == 0.9 and ay == 0.1 and bx == 0.2 and by == 0.1
+end
+local froms, journeysOn, frames = {}, false, {}
+t.env.CreateVector2D = function(x, y) return { x = x, y = y } end
+t.env.C_Map.GetWorldPosFromMapPos = function(_, v) return 1, { x = 5000 - v.y * 1000, y = 3000 - v.x * 1000 } end
+t.env.CreateFrame = function()
+    local frame = { SetScript = function(self, _, fn) self.onUpdate = fn end }
+    frames[#frames + 1] = frame
+    return frame
+end
+t.ns.Journeys = {
+    On = function() return journeysOn end,
+    Walk = {
+        Ready = function() return true end,
+        From = function(spot, _, limit)
+            froms[#froms + 1] = limit
+            return { x = spot.x, y = spot.y }
+        end,
+        Cost = function(_, a, b)
+            local ax, ay = MapOf(a.x, a.y)
+            local bx, by = MapOf(b.x, b.y)
+            if Ridge(ax, ay, bx, by) or Ridge(bx, by, ax, ay) then return 5000 end
+            return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2) * 1000
+        end,
+        Path = function(a, b) return { a.x, a.y, (a.x + b.x) / 2 + 10, (a.y + b.y) / 2, b.x, b.y } end,
+        Pause = function() end,
+        StartBudget = function() end,
+        Scratch = function() return {} end,
+    },
+}
+local function Drive()
+    local frame = frames[1]
+    while frame and frame.onUpdate do frame.onUpdate() end
+end
+local redrawn = 0
+F.OnWalked = function() redrawn = redrawn + 1 end
+t.playerMap = nil
+skill.ore = 10
+t.ns.MarketSettings.Set("farmSkins", false)
+t.ns.GlimmerSpots[1] = { SILVERLEAF, 100, 100, PEACEBLOOM, 200, 100, COPPER, 900, 900, COPPER, 900, 100 }
+F.Changed()
+F.Zone(1)
+Check("with Journeys off the loop is the straight one, its legs straight lines", #F.loop == 4 and #froms == 0
+    and #frames == 0 and not F.legs[1])
+local straightYards = F.loopYards
+journeysOn = true
+F.Zone(1)
+Check("with it on, the straight loop shows while the walks are worked out", #F.loop == 4 and not F.legs[1]
+    and frames[1] and frames[1].onUpdate and F.loop[2].x == 0.2)
+Drive()
+Check("each stop searched out three zone diagonals", #froms == 4
+    and math.abs(froms[1] - math.sqrt(2) * 1000 * C.LOOP_WALK_SEARCH) < 1e-6)
+Check("when they are, the page is told", redrawn == 1)
+F.Zone(1)
+Check("the loop goes round the ridge", F.loop[1].x == 0.9 and F.loop[1].y == 0.1 and F.loop[2].x == 0.9
+    and F.loop[2].y == 0.9 and F.loop[4].x == 0.1)
+local walkedYards = 800 + math.sqrt(0.7 ^ 2 + 0.8 ^ 2) * 1000 + 100 + 800
+Check("its length and time are the walk's", math.abs(F.loopYards - walkedYards) < 1e-6 and F.loopYards ~= straightYards)
+local leg = F.legs[1]
+Check("each leg is drawn along its walk, in map fractions", leg and #leg == 6 and math.abs(leg[1] - 0.9) < 1e-9
+    and math.abs(leg[2] - 0.1) < 1e-9 and math.abs(leg[4] - 0.49) < 1e-9 and math.abs(leg[6] - 0.9) < 1e-9)
+Check("drawing it again searches nothing", #froms == 4 and not frames[1].onUpdate)
+t.playerMap, t.playerAt = 1, { GetXY = function() return 0.12, 0.1 end }
+F.Zone(1)
+Check("starting at the stop nearest you turns the legs with the stops", F.loop[1].x == 0.1 and F.legs[1]
+    and math.abs(F.legs[1][1] - 0.1) < 1e-9 and math.abs(F.legs[1][5] - 0.9) < 1e-9)
+t.playerMap = nil
+F.Zone(1, nil, { [2770] = true })
+Check("another set of stops is searched again", frames[1].onUpdate and not F.legs[1])
+F.Zone(1)
+Check("going back to the last walked set stops that search and uses the walks", not frames[1].onUpdate
+    and F.legs[1] and #froms == 4)
+
+local cut = true
+local cost = t.ns.Journeys.Walk.Cost
+t.ns.Journeys.Walk.Cost = function(c, a, b)
+    local ax = MapOf(a.x, a.y)
+    local bx = MapOf(b.x, b.y)
+    if cut and math.abs(ax + bx - 0.3) < 1e-9 then return false end
+    return cost(c, a, b)
+end
+t.ns.GlimmerSpots[1] = { SILVERLEAF, 100, 100, PEACEBLOOM, 200, 100, COPPER, 900, 900 }
+F.Zone(1)
+Drive()
+F.Zone(1)
+local herbLeg
+for i, spot in ipairs(F.loop) do
+    local nextSpot = F.loop[i % #F.loop + 1]
+    if math.abs(spot.x + nextSpot.x - 0.3) < 1e-9 then herbLeg = i end
+end
+Check("a leg with no walk is drawn straight", herbLeg and F.legs[herbLeg] == false and F.legs[herbLeg % 3 + 1])
+Check("and counted straight", math.abs(F.loopYards - (100 + (math.sqrt(0.7 ^ 2 + 0.8 ^ 2) + math.sqrt(0.8 ^ 2 + 0.8 ^ 2)) * 1000)) < 1e-6)
+cut = false
+
+local getWorld = t.env.C_Map.GetWorldPosFromMapPos
+t.env.C_Map.GetWorldPosFromMapPos = function() return nil end
+t.ns.GlimmerSpots[1] = { SILVERLEAF, 100, 100, PEACEBLOOM, 200, 100, COPPER, 900, 100 }
+F.Zone(1)
+Drive()
+F.Zone(1)
+Check("a loop that cannot be walked is not tried again on every draw", not frames[1].onUpdate and not F.legs[1])
+t.env.C_Map.GetWorldPosFromMapPos = getWorld
+
+t.ns.GlimmerSpots[1] = { SILVERLEAF, 100, 100, PEACEBLOOM, 200, 100, COPPER, 800, 800 }
+F.Zone(1)
+journeysOn = false
+F.Zone(1)
+Check("turning Journeys off stops a walk being worked out", not frames[1].onUpdate and not F.legs[1])
+journeysOn = true
+local walkStops = C.LOOP_WALK_STOPS
+C.LOOP_WALK_STOPS = 2
+F.Zone(1)
+Check("a loop of more stops than are walked stays straight", not frames[1].onUpdate and not F.legs[1])
+C.LOOP_WALK_STOPS = walkStops
+F.Zone(1)
+F.StopWalk()
+Check("leaving the page stops it", not frames[1].onUpdate)
+
+journeysOn = false
+t.ns.Journeys, t.playerAt = nil, nil
+t.ns.MarketSettings.Set("farmSkins", true)
 
 print("market farm: " .. checks .. " checks passed")

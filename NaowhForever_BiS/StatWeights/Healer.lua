@@ -7,7 +7,8 @@ local S = SW.Settings
 local PER_FIVE = 5
 local REGEN_KNEE, REGEN_LOW, REGEN_HIGH = 50, 0.25, 0.125
 local DERIVED = { int = true, spi = true }
-local EVENTS = { "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "TRAIT_CONFIG_UPDATED" }
+local EVENTS = { "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "TRAIT_CONFIG_UPDATED",
+    "ACTIVE_TALENT_GROUP_CHANGED" }
 local SETTINGS = { healerMana = true, manaUpgrades = true, fightLength = true }
 
 local derived = {}
@@ -92,7 +93,7 @@ function SW.ManaWeights()
     if manaWeights then return manaWeights end
     if not read then Read() end
     if not spiritMp5 then return nil end
-    manaWeights = { mp5 = 1, spi = spiritMp5, int = PER_FIVE * MANA_PER_INTELLECT / S.Get("fightLength") }
+    manaWeights = { mp5 = 1, dps = 0, spi = spiritMp5, int = PER_FIVE * MANA_PER_INTELLECT / S.Get("fightLength") }
     return manaWeights
 end
 

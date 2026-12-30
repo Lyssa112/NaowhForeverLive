@@ -19,19 +19,20 @@ NaowhForever_QoL/
     Constants.lua                  the names, game settings, timings and limits its files share (G.C)
     Data/Nodes.lua                 every herb, vein and chest by object ID, with the skill it needs (G.NODES),
                                    from Tools/build/glimmer_nodes.py
-    Data/Spots.lua                 where herbs and veins grow, packed into one string (ns.GlimmerSpotsPacked),
+    Data/Spots.lua                 where herbs and veins grow and chests spawn, packed into one string (ns.GlimmerSpotsPacked),
                                    from Tools/build/glimmer_nodes.py
     CVars.lua                      the game settings it changes, saved first and put back (G.CVars)
     Target.lua                     what the soft interact target is, its reach and its skill-up chance (G.Target)
-    Spots.lua                      where herbs and veins grow, unpacked on first use, and the ones gathered (G.Spots)
+    Spots.lua                      where herbs, veins and chests are, unpacked on first use, and the ones gathered (G.Spots)
     View/Style.lua                 its look: skill colors, effect sizes and timings (G.Style)
     View/Effects.lua               the five effects on a frame, over the world and on the previews (G.Effects)
     UI/Conflict.lua                the question when another addon changes the same game settings (G.CheckOthers)
     UI/Highlight.lua               the effect and its line on the target's nameplate, the game's cog there
                                    at one size, and its events
-    UI/Minimap.lua                 where herbs and veins grow, as icons on the minimap
+    UI/Minimap.lua                 where herbs and veins grow and chests spawn, as icons on the minimap
     UI/MapPins.xml                 the Gathered pin's template, and the file that fills it
-    UI/MapPins.lua                 the herbs and veins you gathered on the world map, noted as you loot them
+    UI/MapPins.lua                 every spot herbs and veins grow and chests spawn, and the ones you gathered, on the world map, noted as you loot them
+    UI/ChestAlert.lua              Chest Alert: a toast and a sound the first time Glimmer's soft target is each chest
     UI/SettingsPage.lua            its tab, QoL > Glimmer, declared as cards, with its previews
   TopBar/                          the Top Bar, its card on QoL > Interface; its own README has its files
   Interface/
@@ -39,14 +40,20 @@ NaowhForever_QoL/
     SpellEfficiency.lua Mana Efficiency on spell tooltips, its Preview Tooltip and the Tooltips card's preview; ns.SpellEfficiencyOf, the numbers both it and the report show
     SpellEfficiencyReport.lua  the Mana Efficiency window (ns.OpenSpellEfficiencyReport, /nf efficiency): every rank of your mana spells
     GlobalCopy.lua      /copy, and tooltip IDs with their copy shortcut (the card is Shared/UI/CopyCard.lua)
+    TooltipPosition.lua Tooltip Position on the Tooltips card: default-anchored tooltips at the cursor, always or out of combat
     HideClutter.lua     UI Clutter
+    MinimapButtons.lua  Minimap Buttons: other addons' minimap buttons in one flyout beside the minimap
     UnitNames.lua       Names Over Heads: guild names, guild titles, player titles, and pet, guardian and totem names
     HDR.lua             HDR: the game's HDR and Peak Brightness
     ConsoleVariables.lua  Console Variables: every console variable with its value and default in a window
                         (ns.OpenConsoleVariables), to change, export and import (ns.ImportConsoleVariables),
                         and the pinned ones put back at login
     ChatZones.lua       Chat Zones
+    WhoZonesData.lua    each subzone's zone by area ID (ns.WhoZones), generated from the game's AreaTable
+    WhoZones.lua        Who Zones: the zone after a subzone in /who results, in chat and in the Who list
     TradeFilter.lua     Trade Spam Filter: hides spam in Trade chat, and the last hidden messages on a button
+    MuteSoundsData.lua  the sound files each Mute Sounds toggle silences (ns.MuteSoundFiles), by file data ID
+    MuteSounds.lua      Mute Sounds: the game sounds you pick, silenced with MuteSoundFile
     ScoutData.lua       Scout's creature abilities, tameable beasts and what they teach (packed), armor by level
                         and pet ability ranks, generated
     Scout.lua           Scout: abilities, armor, pet family and what a beast teaches on a creature's tooltip,
@@ -59,6 +66,7 @@ NaowhForever_QoL/
     TownMap.lua         the town pins on the world map and minimap, and the Map Options and Map Pins cards on the Map & Pins tab, /naowh townaudit (ns.TownAudit)
     MapPinsPanel.lua    the Town Pins button on the world map and its drawer of which town pins show
     MapSize.lua         Map Window: the windowed world map scaled by a corner grip, moved by its title bar
+    MoveWindows.lua     Game Windows: the game's windows dragged by their title bar and sized with Ctrl and the wheel
     MapOverlays.lua     each zone map's explorable areas (ns.MapOverlays), generated
     Unexplored.xml      the unexplored pin template, then Unexplored.lua
     Unexplored.lua      Unexplored Areas on the world map
@@ -66,8 +74,11 @@ NaowhForever_QoL/
     ZoneLevelsData.lua  each zone's level range (ns.ZoneLevels), generated
     FishingLevelsData.lua  each zone's Fishing skill range (ns.FishingLevels)
     ZoneLevels.lua      Zone Levels and Fishing Levels on the world map
-    ZoneInfo/           Model.lua (zone details), View.lua (panels), Runtime.lua (map and HUD lifecycle),
-                        SettingsPage.lua (Map & Pins card), loaded by ZoneInfo.xml
+    BiomesData.lua      each area's biomes and the zone it lies in (ns.BiomeNames, ns.BiomeAreas), generated
+    ZoneInfo/           BiomeText.lua (standalone biome label),
+                        Model.lua (zone details), Biomes.lua (the biomes a zone or spot counts as), View.lua
+                        (panels), Runtime.lua (map and HUD lifecycle), SettingsPage.lua (Map & Pins card),
+                        loaded by ZoneInfo.xml
     Find.lua            the Find window (/nf find): town services, mailboxes, spirit healers, quests and rares, nearest first
     SkyborneData.lua    the Skyborne spots every player starts with (ns.SkyborneSpots), MIT notice inside
     SkyborneSpots.xml   the Skyborne pin template, then SkyborneSpots.lua
@@ -88,6 +99,7 @@ NaowhForever_QoL/
     DamageMeterLayout.lua the game's damage meter Bar Height, saved in the active Edit Mode layout
     DamageMeterPreview.lua the card's preview: a mock of the game's meter drawn with the card's picks
     DamageMeterSkin.lua the card Default Damage Meter: the game's meter in the theme, and its place
+    TotemBar.lua        shaman totem buttons, keys and timers
     StealthReminder.lua the Stealth Reminder
     PetTracker.lua      the Pet Tracker
     SpellQueue.lua      Spell Queue: the game's Spell Queue Window
@@ -97,14 +109,18 @@ NaowhForever_QoL/
                         ns.InviteAll, ns.ShowInviteEditor)
     GroupButtons.lua    On-Screen Buttons (Invite, your invite buttons, Invite All, Disband)
     FreeForAll.lua      Always Free for All, the party loot method while you lead
+    DeclineRequests.lua Decline Requests, duels and party invites turned down before their popup
     LayerSwap.lua       Auto-Accept Layer Swap, confirming the game's layer swap prompt on joining a group
     WhisperInvite.lua   Whisper Invite, inviting players who whisper you one of your words
+    AutoAccept.lua      Auto Accept: summons and resurrections accepted for you, and releasing in battlegrounds
     QuestProgress.lua   Announce Quest Progress, your quest objective updates said in party chat
     QuestLinks.lua      Quest Levels in Chat, the level on quest links said in chat
     QuestItems.lua      Quest Item Info, the quests an item is for on its tooltip, learned from your quest log
-    FinderRoles.lua     Group Finder Roles, the role buttons on the Group Finder
+    LeftoverQuests.lua  Leftover Quest Items: quest items whose every known quest is handed in, deleted one stack a click
+    FinderRoles.lua     Group Finder Roles, the Groups and Players tabs, role buttons and class picks on the Group Finder
     TalentPoints.lua    the unspent talent points reminder
     LegacyPoints.lua    the optional unspent Legacy points reminder
+    ClickCasting.lua    Click Casting Button, under the spellbook
     QuestAutomation.lua accept, hand in and share quests, saved reward picks (ns.QuestRewards)
     RewardList.lua      the Saved Quest Rewards window (ns.OpenQuestRewards)
     PlayerHistory.lua   Player History (ns.PlayerHistory), read by the Naowh Inspect panel
@@ -115,16 +131,20 @@ NaowhForever_QoL/
     GroupXP.lua         Group XP
     XPTicker.lua        XP per Hour (ns.ResetXPTicker)
     XPBarFX.lua         the XP Bar's effects and hover breakdown (ns.XPBarFX)
-    XPBar.lua           the XP Bar (ns.XPBarColor, ns.ResetXPBarSession, ns.ResetXPBarLayout)
+    XPBar.lua           the XP Bar (ns.XPBarColor, ns.ResetXPBarSession, ns.ResetXPBarLayout), its look
+                        (ns.XPBarLook) and the fade of Blizzard's bars (ns.HideBlizzardBar)
+    RepBar.lua          the Reputation Bar: your watched faction drawn with ns.XPBarLook
     WatchList.lua       Watch List: the reputations, currencies and items you pick, in a small window
   Loot/
     LootCard.lua        the one card on Loot & Items that Looting, Vendors, Auction Prices and Mail & Alts join
     DeleteConfirm.lua   Type DELETE For You, and the Looting card
     LockboxData.lua     the Lockpicking skill each lockbox needs (ns.LockboxSkills), generated
     Lockboxes.lua       Lockpicking Skill on lockbox tooltips
+    OpenContainers.lua  Open Containers, the clams, crates and coin purses in your bags opened for you
+    ItemUses.lua        Item Uses, what an item in your bags is still for on its tooltip
     QuestSellPrice.lua  Quest Reward Sell Price on quest reward tooltips
     Durability.lua      the low durability warning
-    LootConfirm.lua     the retired loot confirmation skip, inert
+    LootConfirm.lua     Skip Bind on Pickup Confirmation
     WaylaidCratesData.lua what each Waylaid Crate can be filled with (ns.WaylaidCrates), generated
     WritRequestsData.lua the item each Craftsman's Writ asks for (ns.WritRequests), generated
     VendorSoldData.lua  the items vendors sell for copper and what one costs there (ns.VendorSold, ns.VendorSoldLimited, ns.VendorSoldSide), generated
@@ -132,7 +152,7 @@ NaowhForever_QoL/
     AuctionPrices.lua   Auction Prices (ns.AuctionPrice, ns.AuctionListed, ns.AuctionOtherPrice, ns.AuctionAge, ns.AuctionScanSummary, ns.AuctionScan), from your scans (fast, or page by page), the listings you see (ns.AuctionSeen) or the release's prices, Scan on Opening, Waylaid Crate Prices, Craftsman's Writ Prices, Sold by Vendors
     AuctionSeen.lua     Auction Prices kept as you go: the browse list, an item's listings and your own posts, read as the game sends them
     FoodBar.lua         the Food & Drink Bar (its food and potion lists are Shared/Game/Consumables.lua)
-    SoulShards.lua      Soul Shards (QoL): the ones past the number to keep, which Bag Space offers and a small button can delete (ns.SoulShards)
+    SoulShards.lua      The Soul Shards Button (QoL): a small button that deletes one Soul Shard past the number Bag Space keeps
     BagSpace.lua        Bag Space (ns.BagSpaceRescan; ns.BagSpace for its ignore list)
     DestroyCheapest.lua the bags-full offer, the state the scan, the popup and the delete share (ns.DestroyCheapest)
     DestroyCheapestScan.lua which bag and loot items are safe to offer, and what they are worth
@@ -141,29 +161,42 @@ NaowhForever_QoL/
     BagSpaceIgnore.lua  Bag Space's Ignore List window (ns.ShowBagSpaceIgnoreList)
     Alts.lua            your characters per realm and faction (ns.AltRealm, ns.AltList, ns.OpenForgetAltMenu)
     LootFeed.lua        the Loot Feed, gold per hour and quick loot (ns.ResetLootFeedSession, ns.LootFeed)
+    GoldPerHourCard.lua the Gold per Hour Box as a card: rate or session total, clock and zone, earnings in coin columns, kills, a stripe of value by quality
+    LootAlert.lua       Loot Alert: a toast, a chat line and a sound when one loot is worth at least the amount set for its quality or for money (LF.Alert)
+    LootZones.lua       the farm zones: Start in Farm Zones and the box's Only in Farm Zones
     LootFeedSettings.lua the Loot Feed's settings card and the live preview it edits
+    LootSession.lua     the Loot Session window: the session's breakdown, the mobs killed, every item gold per hour counted, the
+                        farm history by day, zone and mob, Prices, Report and Reset Instances (ns.OpenLootSession)
     LootRolls.lua       Loot Rolls: the group's choices, rolls and winner for each drop, in a small window
     RollBars.lua        Roll Bars: Blizzard's Need / Greed / Pass popups restyled, with roll counts, who rolled and a BiS glow (ns.RollBars)
     RollBarsSettings.lua the Roll Bars settings card and the preview it edits
     Restock.lua         the Restock Reminder, Auto Repair and Auto Sell Junk
-    GearReminders.lua   Gear Reminders: an icon while you wear Cloak of Hermitic Bliss in Wailing Caverns or a fishing pole, and the Argent Dawn Commission swap
+    RestockItems.lua    the Restock Reminder's own item list window (ns.ShowRestockItems)
+    BulkBuy.lua         Bulk Buy: a Shift-click on a vendor item asks how many to buy, past one stack
+    GearReminders.lua   Gear Reminders: an icon while you wear Cloak of Hermitic Bliss in Wailing Caverns or a fishing pole, the Argent Dawn Commission swap, and a missing weapon
     FishingData.lua     the Fishing spells by rank and the lures by the skill they add (ns.FishingData)
     FishingGear.lua     the fishing gear One-Key Fishing puts on first, and putting back what it replaced (ns.FishingGear)
     Fishing.lua         One-Key Fishing: the key, double right-click, the lure and gear steps
     FishingSounds.lua   Louder Splash
     FishingLoot.lua     Auto Loot While Fishing
     ScrapMarker.lua     the Junk Marker (ns.ScrapMarker), read by Bag Space and the Junk List
+    BankMove.lua        moving items between your bags and the character bank, one move at a time (ns.BankMove)
     BankMarker.lua      bank marks, selective grey selling and character bank deposits (ns.BankMarker)
+    BankGroups.lua      Bank by Group: rules per Market group, Restock, Empty and Restore Bags at the bank (ns.BankGroups)
     BagCleanup.lua      Bag Clean-up, the everyday Bags & Junk settings on one card, and the value cap Bag Space and Destroy Cheapest read
     ScrapList.lua       the Junk List window (ns.OpenScrapList, /nf junk)
-    Mail.lua            Alts and Attach buttons at the mailbox, the expiring mail warning
+    Mail.lua            Alts and Attach buttons at the mailbox, mail marks (ns.MailMarker), the expiring mail warning
+    MailGroups.lua      Mail by Group: each Market item group's alt, and the Send Groups button at the mailbox
+    Characters.lua      what each character was like when last played (ns.Characters), for the Characters window
+    CharactersWindow.lua the Characters window (ns.OpenCharacters, /nf characters) and its two cards
+    TaskList.lua        Task List: ready profession cooldowns, mail and the Shopping List across your characters, in a small window (ns.TaskListRefresh)
   Travel/
     FlightData.lua      each flight route's flown length (ns.FLIGHT_ROUTES), generated
     Flight.lua          the Flight Timer, Flight Games and flight times on the flight map
     FlightPoint.lua     zone-entry and nearby-town flight point reminders
+    LavaJumps.lua       Lava Jumps: the countdown to the next lava tick, its jump window and each jump's grade
     TransportData.lua   each boat and zeppelin stop with its period and dwell, generated from Journeys data
-    TransportRoutes.lua the ships NauticusClassic timed: cycle, zones, docks and trigger segments (ns.TransportRoutes), generated
-    TransportSchedule.lua a timing of each ship from a ride on Forever, used until it is timed in game (ns.TransportSchedule)
+    TransportRoutes.lua each timed ship: cycle, zones, docks and trigger segments (ns.TransportRoutes), generated
     TransportTimes.lua  saved per-realm server-clock sightings and ride timings (ns.TransportTimes)
     TransportRide.lua   times a ship as the player rides along one of its trigger segments (ns.TransportRide)
     TransportShare.lua  ride timings sent to and kept from your group and guild
@@ -176,6 +209,7 @@ NaowhForever_QoL/
     Quiz.lua            the Quiz (ns.ToggleQuiz, ns.QuizOffer, ns.QuizDismiss)
     DailyWordData.lua   the Daily Word's answers and accepted words, generated
     DailyWord.lua       the Daily Word (/nf word, ns.DailyWordPlay, ns.DailyWordOffer, ns.DailyWordDismiss)
+    BlockDrop.lua       Block Drop, the falling-blocks game with Hold and a three-piece queue (/nf blocks, ns.BlockDropPlay, ns.BlockDropDismiss)
   Media/
     crosshair_ring.tga  the Crosshair's ring
     MouseRing/          the Mouse Ring's rings, glows and trail
@@ -192,6 +226,25 @@ NaowhForever_QoL/
 
 ## Why
 
+- Totem Bar leaves casting, flyouts, pages and placement to Blizzard and its Edit Mode.
+  Each slot button's ID follows the learned element even when the visible order changes.
+  Refresh after Blizzard assigns the slot IDs. If the shared update function is
+  unavailable, use the same two events as the bar.
+  The client binds its duration directly to the text. The timer describes the element
+  currently down, even if another spell is selected for the next cast.
+- The native hotkey also signals range. Keep it for unbound buttons and let the game
+  display assigned keys unless the player turns them off.
+- Hiding the bar fades it and turns off mouse input on its children so invisible buttons
+  cannot swallow clicks. Layout and input changes wait until combat ends.
+
+- Chest Spots and Chest Alert count only world chests (ns.GlimmerWorldChests): a chest whose loot is more
+  than a quest item, so a quest's chest is left out. Both follow Light Up Chests, which also keeps
+  Glimmer's soft target settings on.
+- Chest Alert hears of a chest only through the soft interact target, so it reaches no further than
+  Glimmer's Range setting. Forever's client data has two vignettes and no chest among them, so there
+  is no vignette event for a chest further off, and Find Treasure's minimap dots are not readable from
+  addon code.
+
 - Glimmer records gathered nodes at LOOT_READY from known herb and ore object GUIDs in the
   loot sources. This works without a soft-interact target or Interact Key: Gamepad mode
   temporarily overrides SoftTargetInteract, so that target need not be available. Corpses,
@@ -202,12 +255,42 @@ NaowhForever_QoL/
 
 - Under Forever's Gamepad interface style (`ns.GamepadStandDown()`) the features that hook, move or
   add to the game's own windows stay off and their settings say why: Zone Info and the Town Pins
-  button on the world map, the Map Window, Type DELETE For You, Auto-Accept Layer Swap, Saved Quest
-  Rewards, Hide Blizzard Loot Window, the Alts and Quick Attach buttons on the mailbox, the Scan Prices
-  button, Group Finder Roles, Zones in Group Finder, Land Early Button and Glow New Abilities. That
+  button on the world map, the Map Window, Type DELETE For You, Auto-Accept Layer Swap, Decline Requests,
+  Accept Summons, Saved Quest Rewards, Hide Blizzard Loot Window, the Alts, Quick Attach and Send Groups buttons on the
+  mailbox, the Scan Prices button, Group Finder Roles, Zones in Group Finder, Land Early Button, Glow New
+  Abilities and the Click Casting Button. That
   style opens and navigates those windows, popups and action bars from secure code, and our work on
   them would taint it, blocking its gamepad bindings in combat. EllesmereUI's matching features
   stand down the same way.
+- The Click Casting Button is a secure macro button that runs the game's own Click Casting slash
+  command (`SLASH_CLICKCASTING1`), so the game opens its window from secure code. Calling
+  `ToggleClickBindingFrame` from our code would show a UI panel from tainted code and taint the
+  panel layout. The button is protected, so it is hidden and unanchored from the spellbook at
+  PLAYER_REGEN_DISABLED, and comes back after combat if the spellbook is still open.
+  The command is registered per game mode (`SlashCmdList.CLICKCASTING`) and its text is a game string
+  (`SLASH_CLICKCASTING1`); without either the macro would do nothing, so the button is never built and
+  the card says Click Casting is not available.
+- Minimap Buttons only gathers LibDBIcon buttons: every one is an addon's own plain button, listed by the
+  library (`GetButtonList`), never a secure or Blizzard frame, and `IsProtected` is checked anyway. It never
+  reparents or moves them: it hides each with the library's own `Hide` (which writes nothing to the owning
+  addon's settings) and an `OnShow` hook keeps it hidden when the library or its addon shows it again; the
+  flyout draws its own buttons from each data object (icon, `OnClick`, `OnTooltipShow`, `OnEnter`), which is
+  how any LibDataBroker display shows a launcher. Off again, the library's `Show` puts each one back where
+  it was. Only buttons showing when gathered are taken, and only those are put back: ones their addon hides,
+  by `db.hide` or with its own setting, are left alone. Gathering and putting back wait for
+  the end of combat.
+- Many addons draw their own minimap button without LibDBIcon, so it also sweeps the children of
+  `Minimap` and `MinimapBackdrop`. These have no data object to draw from, so the real button is reparented
+  into the flyout, scaled to a cell, with its round border and background textures
+  (`RINGS`: MiniMap-TrackingBorder and UI-Minimap-Background) hidden. It takes only a
+  shown, unprotected, named `Button` at least `MIN_WIDTH` wide whose name does not end in a digit (pins
+  are numbered), and only if `issecurevariable` says an addon other than ours made its global: Blizzard's
+  own frames are secure. `OnShow` and `OnDragStop` hooks put it back in its cell when its addon re-anchors it to the map. A drag
+  still lets the addon save a new map angle, and switching off restores the anchors from gathering, so that
+  angle shows only once the addon next places its button.
+  Off again, its parent, scale, anchors and textures are restored. The sweep runs at login, on entering the
+  world and on every open out of combat, so a button made late joins the next time the flyout opens; one
+  gathered or shown while the flyout is open is sorted in at once.
 - The Damage Meter Skin never hides or re-lays out the game's meter: it recolors its textures and
   fonts after the game sets them (hooksecurefunc on each entry, a scroll box callback for new
   ones), and remembers the art, the font with its flags and shadow, and the bar's atlas to give
@@ -369,8 +452,9 @@ NaowhForever_QoL/
 - Combat Cursor Clip saves your own `ClipCursor` value in the account settings while it holds it
   at 1, so after a crash or a killed client mid-fight the next login puts it back, instead of
   taking the held 1 for your setting.
-- Loot Confirmation Skip is retired: its file registers no events, even for profiles that had it
-  on, and keeps the saved choice so it can be brought back.
+- Skip Bind on Pickup Confirmation saves as `lootBindConfirm`, not the retired `lootConfirm`, so a
+  profile that had the old all-prompts skip on does not start skipping again by itself. It answers the
+  loot and roll bind prompts only, not the disenchant roll.
 - Type DELETE For You drops the second paragraph of `DELETE_GOOD_ITEM` (the "type DELETE"
   instruction), which no longer applies once the box is filled in.
 - Filling the delete box from code left Yes greyed out on Forever, so the dialog's own
@@ -397,6 +481,7 @@ NaowhForever_QoL/
   a background, so what is anchored to it keeps its spot; the Unlock Mode preview shows 20%.
 - UI Clutter's Hide Red Error Text is the same switch as Blizzard's `/uierrorsoff`.
 - Hide Bag Bar fades `BagsBar` with SetAlpha and turns its buttons' mouse off, never Hide: Edit Mode lays the bar out, and its Show and Hide are protected in combat.
+- Remove Drunk Blur sets `ffxGlow` to 0, the only switch the client has for the drunk blur; it takes the full-screen glow with it. It is set again at every login, since the client may not keep it.
 - The event toast frame is not in every client. Its own hide button stays usable while shown,
   and toasts are closed 0.05s after they display.
 - `showTutorials` is the Show Tutorials box in Blizzard's options. What you had before Turn Off
@@ -423,6 +508,19 @@ NaowhForever_QoL/
   the release, and a click on Yes that the cover missed says to try again.
 - Because Invite is secure, the bar is built, shown, hidden and laid out only out of combat; a
   change in combat waits for `PLAYER_REGEN_ENABLED`.
+- Auto Accept answers with the same calls the game's popups make (`C_SummonInfo.ConfirmSummon`,
+  `AcceptResurrect`, `RepopMe`) and hides the summon popup after.
+  The resurrection and release popups are hidden by the game itself on `PLAYER_ALIVE`.
+- A summon is accepted only when the game's own Accept would be enabled: out of combat and while
+  `PlayerCanTeleport()`. One that arrives in combat is accepted on `PLAYER_REGEN_ENABLED` if it is still
+  pending (`GetSummonConfirmTimeLeft() > 0`). A summon that skips the starting area is left to you.
+- A resurrection waits out `GetCorpseRecoveryDelay()`, the delay that greys the game's Accept, then reads
+  `ResurrectGetOfferer()` again, so an offer declined or expired meanwhile is not taken. A group member
+  still in combat, or whose combat state comes back secret, is left to you: the resurrection would put
+  you back in the fight. Players outside the group cannot be checked for combat, so From Anyone takes
+  theirs as they come.
+- Release in Battlegrounds holds while `HasNoReleaseAura()` or while a self-resurrection (a soulstone,
+  Reincarnation) is on offer from `C_DeathInfo.GetSelfResurrectOptions()`.
 - Combat Timer's Card background is the panel the old Show Background toggle drew (black, or
   the theme's Background); the old on and off are saved as Card and None.
 - Combat Timer shows while fighting, while unlocked, and after a fight when Keep After the Fight
@@ -460,6 +558,9 @@ NaowhForever_QoL/
   own, and the Mouse Ring's melee check uses the same (`ns.MeleeRangeSpell`).
 - The Crosshair's out-of-range sound plays on leaving range, not on picking a target already out
   of it. Range is read every 0.05s (`TICK`) only while there is an attackable target.
+- Only Out of Melee Range shows the Crosshair only once a range read says out of range, so with no
+  target, or with no melee ability to check (casters, shamans without Stormstrike, a druid out of
+  Cat and Bear Form, no Melee Spell ID), it stays hidden.
 - The crosshair ring texture is 512 texels wide; its coordinates are inset half a texel so the
   edge does not bleed, and its position is rounded to whole pixels at the UI scale.
 - `ns.BestFoodAndDrink` (the bar's buttons and the Macros module's NF Food) and `ns.HEALTHSTONES`
@@ -505,15 +606,82 @@ NaowhForever_QoL/
   another character's surname cannot be read.
 - Forget a character exists because deleted or transferred characters otherwise stay in the
   counts and the Alts list for good.
+- Characters is switched on or off for the whole account (`charactersOn` in the account settings), like its
+  records, so a character on another profile still shows and adds to them. Until it is set there, it turns on
+  if any profile has it on, an imported one too, and stays on when that profile goes. Once it is set, no
+  profile or import changes it. Switching it also writes the profile's own `characters`, for exports.
+- Characters keeps one record per character, by its GUID, in the account settings (`characters`), across
+  every realm and faction. It keeps only what no other store has: experience and rested, gear, item level,
+  professions and their cooldowns, the watched reputation and the Watch List's, bag and bank slots. The
+  window reads the rest from the stores that already hold it: the Ledger's gold history (`marketLedger`)
+  for the week's change, Mail & Alts' roster (`alts`) for mail, Your Alts' Professions (`profLinks`) to
+  open another character's profession, and the Gear Score from the BiS List when it is loaded. A
+  character's menu also plans its gear in the BiS List (`ns.PlanGearFor`) when the BiS List is loaded.
+- A record is read a second after a burst of events settles, and only the parts the events touched; the
+  logout writes only the time you left, at once, since nothing runs after it. The game no longer reports
+  experience, rested or resting at `PLAYER_LOGOUT`: reading them there saved zeros, and the rested line of
+  every character you were not playing disappeared. A change in the last second before logging out is not
+  saved, and the time stays put when an experience reading was still waiting, so the rested estimate never
+  counts from a later time than its numbers. A profession's cooldowns are read
+  only while your own profession window lists them, from Professions' list of cooldown recipes, so they
+  are kept only when Professions is loaded.
+- Rested is an estimate from the experience left and the time since you logged out: 5% of a level per
+  8 hours in an inn or city, a quarter of that elsewhere, at most a level and a half, as the game's
+  classic rule has it. It is not shown at the top level.
 - The Forever bank is the character bank tabs; a tab not bought has no slots.
 - The bank is scanned while Alt Item Counts or the Loot Feed's Count Bank Items is on, the bags only for
   Alt Item Counts: the Loot Feed counts the bags itself.
+- Alt Item Counts also counts worn gear and your auctions. It asks for the auctions two seconds after the auction
+  house opens or you last post or cancel, and not at all when another part of NF or the game's own tab asked
+  first. An auction counts until its time is up; one sold sooner counts until your next visit. Guild banks are the
+  ones Bags saved, for the guilds your characters on this realm are in, and are left out of Total owned.
+- The loot session counts kills from `PARTY_KILL`, since the combat log is closed on Forever: it counts
+  killing blows by you and your group, not mobs that die to others.
+- Keep Farm History stores each finished session per character in `account.lootFeedHistory`: running totals,
+  and the last 300 sessions for By Day and By Zone, so the saved file stays small. A session goes under
+  the zone it earned most in. One ended by logout is kept at the next login, when Keep Session After
+  Logout is off.
+- The loot session counts every item, even ones below Lowest Quality Shown. Greys and items marked by the
+  Junk Marker count at their vendor price as Vendor; everything else counts at the higher of its auction and
+  vendor price as Potential AH, whatever the Price Source, which only sets the value on each feed line.
+  Loot Alert judges each loot by that same value, so a grey never alerts at its auction price.
+- Start in Farm Zones acts only on crossing a farm zone's edge: entering one starts the session, leaving
+  for a zone not on the list pauses it. A session you start or pause yourself inside or outside the list
+  stays as you left it until the next crossing. Its first check waits for `PLAYER_ENTERING_WORLD`, after
+  the session saved at logout is restored.
+- The Show or Hide Gold per Hour key also starts or pauses the session, so time spent with the box hidden
+  is not counted. With Only in Farm Zones on, its choice holds until you next cross a farm zone's edge,
+  through a /reload too; otherwise it is the Gold per Hour Box switch. A session that has been paused is
+  saved at logout even with the box off, or a /reload while it is hidden would lose the farm. A reset
+  drops the saved session too, and so does a logout with nothing to save, or it would come back at the
+  next login or /reload. The HUD Editor shows the box in any zone.
 - The bag and bank counts read each slot's item ID and stack count through one reused item location,
   not `C_Container.GetContainerItemInfo`, which builds a new table per slot on every bag change.
 - The mail scan (attachments, letters waiting, the soonest expiry) waits a second for a burst of
   `MAIL_INBOX_UPDATE` to end, as Open All fires one per letter.
+- Task List keeps nothing of its own: it reads the cooldowns from Characters (`characters`), the letters
+  waiting from Mail & Alts' roster (`alts`) and the Shopping List from Professions (`P.Shopping.Materials`).
+  While it is on, Characters and the roster record as if their own switches were on, so it has something
+  to show; their cards still show their own switches. Characters and the mail scan call
+  `ns.TaskListRefresh` after they write, which waits a frame and does nothing while the Task List is off.
+- A cooldown is listed once it is ready, judged from the time its character last had its profession window
+  open. Characters keeps when each cooldown was read (`read`) beside its ready time. Cooldowns that share a
+  timer, such as the transmutes, were still counting down when read and come due at the same second: they are
+  one row, the first name and how many more, with every name in its tooltip. A cooldown already ready when
+  read has the read time as its ready time, as does every other one ready then, so those are a row each. One
+  timer runs to the next cooldown due, and none while the window is off or in combat.
+- Mail is how many letters each character had unread or with items or money attached the last time it
+  opened a mailbox (`mailWaiting`). `mailCount` stays every letter, as the expiring mail warning needs a
+  letter of any kind to warn about. The roster keeps no gold amount, and NF keeps no per-character auctions
+  with their time left (Professions keeps only active counts, The Market reads your auctions only while the
+  auction house is open, and its sales are per realm, not per character), so expiring auctions and gold
+  waiting in the mail are not listed.
+- The window never shows in combat (`PLAYER_REGEN_DISABLED` to `PLAYER_REGEN_ENABLED`, the only events it
+  registers), hides when nothing is waiting unless Show When Empty is on, and shows in Unlock Mode to be
+  moved. A row opens an NF window: Characters, Find searching for mailboxes for your own mail (the nearest
+  first, a click from a waypoint), or the Shopping List; it never opens the game's own windows.
 - Alt Item Counts are added to a tooltip only when some of the item is somewhere other than the
-  bags you are looking at.
+  bags you are looking at or what you wear.
 - Auction Prices keeps one price table per auction house (realm and faction), as prices differ;
   the key is worked out once because it is read on every item tooltip.
 - Random-suffix gear ("of the Bear") also keeps a price per variant: `house.suffixes`, item ID to the
@@ -522,6 +690,10 @@ NaowhForever_QoL/
   with its variant's price before anything else, TSM and Auctionator included, since theirs is the
   item's; a variant never seen falls back to the item's price, the cheapest variant. Only weapons and
   armour are checked in a fast scan, and only their rows ask for a link (`GetReplicateItemLink`).
+- A price of your own under an hour old (a scan, or listings you looked at) comes before TSM's and
+  Auctionator's. Neither addon says how old an item's price is (Auctionator's update callback is per
+  house, not per item), and TSM's can be days stale, so a player who just scanned saw a watched item
+  at TSM's old price.
 - The variant is keyed by its full name, as the link's brackets and `GetItemKeyInfo`'s `itemName` both
   give it, because the link's suffix ID and the item key's `itemSuffix` are not documented to be the same
   number. Unverified in game: that `itemName` carries the suffix on Forever; if it does not, browse and
@@ -662,6 +834,10 @@ NaowhForever_QoL/
   did read are already in the table as seen prices.
 - A page by page scan does not start the fast scan's 15 minutes, which Blizzard counts on its own
   requests, and the button's line no longer says "next in": there is no wait to count down.
+- Page by Page Only (`ahPagedOnly`, off) sends every scan, the button's and Scan on Opening's, straight
+  to the page by page scan. It is for a player whose fast scan always goes unanswered, such as one
+  another addon uses up without capture on, who otherwise waits `TIMEOUT` on every scan. With it on,
+  your own scans write no new medians, so the Price Graph and Market Value lean on the release's prices.
 - Scan on Opening (`ahAutoScan`, off, with `ahAutoScanMinutes`, 15) starts the same scan `AUTO_DELAY`
   (1s) after the auction house opens when the last finished scan of this house is older than its
   minutes, or there is none. The delay lets Blizzard's own favourites search, sent as its window
@@ -681,6 +857,9 @@ NaowhForever_QoL/
   `quest_entity_catalog.json`: each writ starts its quest, whose item objectives are the writ itself and the
   requested item. The catalog has no counts, so the line prices one; how many a writ asks for is only known
   once its quest is accepted, and has not been checked in game.
+- A bundle's or requested item's line ends in "have N" when you hold any, your bank counted as the game last saw
+  it (`GetItemCount` with the bank). The price stays the whole bundle's, so the cheapest mark still compares
+  bundles as the game asks for them.
 - Sold by Vendors (`ahVendor`) adds a line to the tooltip of an item a vendor sells for copper, with what one
   costs there, so an auction is not bought for more than the vendor asks. It needs no scan and shows with
   Auction House Price off. The items are `VendorSoldData.lua`, generated by `Tools/build/vendor_sold.py`:
@@ -701,7 +880,7 @@ NaowhForever_QoL/
   answers Auctionator's price calls: auction price, age and exactness by item ID and link, vendor and
   disenchant price by item ID and link, and `RegisterForDBUpdate`. Nothing else of Auctionator's is there
   (no searches, no shopping lists), so an addon that calls more than the prices errors in its own code.
-- It is set only while `Auctionator` is unset and Auctionator is not installed and enabled for this character
+- It is set only while QoL is enabled, `Auctionator` is unset and Auctionator is not installed and enabled for this character
   (`C_AddOns.IsAddOnLoadable` with the player's GUID, as Blizzard's `AddOnUtil` asks). Auctionator makes its
   global anew in its first file, so even if it loads after us its own table replaces ours.
 - It is set when QoL loads, not at login, because some addons look for Auctionator as they load; one that
@@ -711,17 +890,30 @@ NaowhForever_QoL/
   turned on, it would change nothing. `PriceShare.lua` loads before `AuctionPrices.lua` so the row's card
   can name that function.
 - TSM Prices (`ahTsm`, off) makes `ns.AuctionPrice` ask TradeSkillMaster first, through its public
-  `TSM_API.GetCustomPriceValue` with `dbminbuyout` (the source Bag Space and the Loot Feed already read), and fall
-  back to the scans and Naowh's prices for an item TSM has no price for. Every single-item price goes through
+  `TSM_API.GetCustomPriceValue` with `dbminbuyout` (the source Bag Space and the Loot Feed already read), then
+  `dbmarket` for an item TSM has seen but has no current listing of, and fall back to the scans and Naowh's prices for an item TSM has no price for. Every single-item price goes through
   `ns.AuctionPrice`, so tooltips, The Market and Professions follow it. `ns.AuctionPriceList` stays our own
   data: the price history records it, other addons are answered from it, and TSM has no call for a whole list.
   A TSM price has no age, so the tooltip line reads "each, TSM". The row is unavailable without TSM loaded.
 - Auctionator Prices (`ahAuctionator`, off) does the same through Auctionator's public
-  `Auctionator.API.v1.GetAuctionPriceByItemID`, asked after TSM and before our scans, so a player who scans with
-  Auctionator needs no scan of ours. It asks only while the Auctionator addon is loaded: Prices for Other Addons
-  sets `_G.Auctionator` to our own stand-in when Auctionator is not installed, and that stand-in answers from
-  `ns.AuctionPrice`. The tooltip line reads "each, Auctionator". The first Auctionator price asked registers once
-  with `RegisterForDBUpdate`, and each update refreshes Professions and The Market while the setting is on.
+  `Auctionator.API.v1.GetAuctionPriceByItemID`, asked after TSM (see Prices From) and before our scans, so a player who
+  scans with Auctionator needs no scan of ours. It asks while any addon answers that API, so another addon's
+  stand-in works too; only Prices for Other Addons' own stand-in is skipped (`ns.PriceShareOwned`), because it answers
+  from `ns.AuctionPrice` and would repeat the scan with no age. The tooltip line reads "each, Auctionator". The first
+  price asked, or the auction house opening, registers once with `RegisterForDBUpdate` when the provider offers it,
+  and each update refreshes Professions and The Market while the setting is on.
+- Guild Price Data (`ahGuild`, off) is asked after TSM and Auctionator and before scans over an hour old, from
+  a guild price-sharing addon's `ValuePrice` method on its global (`GUILD_ADDON`), which already merges its guildmates'
+  scans and its daily prices and caps the current price at the item's usual one. Its market is passed in (`Market`,
+  neutral at Blackwater), since without one it answers for whichever market its own window shows. The addon has no published API,
+  so the call goes through `pcall` and anything that is not a number is no price; a rename upstream turns the
+  source off instead of erroring. The tooltip line reads "each, guild". The row is unavailable without that global.
+- Prices From (`ahSource`, `tsm`) orders the two when both are on: TSM First is how it always worked, Auctionator
+  First swaps them. Auto puts Auctionator first for an hour after its last scan of this house and TSM first
+  otherwise. Neither addon's public API says when it last scanned: Auctionator's age is whole days per item
+  and TSM_API has none, so the time is when Auctionator's `RegisterForDBUpdate` last fired (its full scan
+  finishing or a search's prices processed), kept per house in `account.ahAuctionatorAt`. Auto does not
+  redraw when that hour runs out; the next redraw picks TSM.
 - Scan on Opening waits for Blizzard's window on screen (`ns.AuctionHouseShown`). TradeSkillMaster opens its own
   window instead and keeps Blizzard's hidden or shrunk away; a scan behind it would spend the 15-minute fast
   scan its own scans want and replace its searches.
@@ -755,6 +947,9 @@ NaowhForever_QoL/
 - Tooltip IDs are classified (`issecretvalue`, `canaccessvalue`, `issecrettable`) before any value
   is read, compared, formatted or parsed; an ID the game keeps hidden shows as Hidden or not at
   all. NPC IDs come only from Creature and Vehicle GUIDs, never players'.
+- A macro on an action bar shows the ID of what it casts or uses right now. When the action names
+  no spell or item, its ID is the macro's index (as the game's own action buttons read it), never
+  looked up by name: a general and a character macro can share one.
 - The copy card links Wowhead's Forever database, built from the game's own client, classic
   items and all; its Classic link is for the odd page Forever's has not got yet (the game cannot
   ask Wowhead which). The card is `Shared/UI/CopyCard.lua`: `ns.ShowCopyCard` is the same card for an
@@ -771,10 +966,36 @@ NaowhForever_QoL/
   Wowhead link") and is made once per key.
 - While a copy card is open its edit box owns the keyboard, even if combat starts; the keyboard
   watch goes back on when it closes.
+- Tooltip Position moves only `GameTooltip` when the game gives it its default anchor
+  (`GameTooltip_SetDefaultAnchor`); a tooltip whose owner picks its own anchor is left where it is. The
+  Edit Mode spot is the point the game just set, read before the tooltip goes to the cursor, so nothing is
+  saved and a new Edit Mode placement takes effect on the next tooltip. An open tooltip is moved with
+  `SetAnchorType` and `SetPoint`, never `SetOwner`, so it keeps its lines. On Default nothing is hooked or
+  registered; the hooks are made the first time another mode is picked and do nothing on Default after
+  that. Hybrid listens for combat starting and ending, and for modifier changes only with a hold key. It
+  doesn't need the card's switch, which is for the ID lines. It stands down in the Gamepad interface style.
+- The game fades a default-anchored tooltip out, and at the cursor the fading tooltip would follow the
+  mouse, so there it is hidden instead, as the game does for its own tooltips at the cursor.
+- A tooltip owned by a forbidden frame (nameplate auras) keeps the game's spot: an addon can't own a
+  tooltip to one. The point of a tooltip for something in the world can be secret; the last readable one
+  is used then, as every default-anchored tooltip hangs on the same Edit Mode frame.
 - Chat Zones: the game never sends a stranger's zone, so a name is tagged only once it shows up
   in the Group Finder results, the guild roster, the friends list, your group, a /who you ran, or
   an answer from another player running the addon (asked with an addon whisper the first time
   they speak). A message from someone not yet known goes through untagged.
+- Only While Listed in LFG follows the active listing even when the Group Finder window is closed.
+  Delisting removes chat tags and [Where?] links from new messages and cancels queued zone requests.
+  The Group Finder still shows zones according to its own setting.
+- Who Zones: a /who answer names the area a player stands in, often a subzone, and no game API
+  gives a subzone's zone. `WhoZonesData.lua` lists each open-world subzone's zone by area ID, from
+  the client's AreaTable (ParentAreaID followed up to the top); names that belong to two zones, or
+  are also a zone's name, are left out. The first /who turns the IDs into this client's names with
+  `C_Map.GetAreaInfo`, so it works in every language; a name two zones share there is skipped too.
+- Who Zones finds the area in a chat /who line from the end of `WHO_LIST_FORMAT` and
+  `WHO_LIST_GUILD_FORMAT` (the text before their last `%s`), so a translated format needs no
+  pattern of its own. On Forever the Who list is the Group Finder's (`LFGWhoListFrame`), whose
+  rows copy `LFGWhoListButtonMixin` when they are made, so its `InitButton` is hooked as soon as
+  that addon loads, before any row exists.
 - Names are keyed as the game's `Ambiguate(name, "none")` gives them (same-realm players without
   the realm, others as Name-Realm), so every source keys alike. The chat event carries the
   speaker's GUID, which gives their class even for a stranger.
@@ -814,28 +1035,105 @@ NaowhForever_QoL/
   not a summon. Tools/regression/test-trade-filter.lua holds the lines that must show. Friends,
   Battle.net friends, your guild, your group and yourself are never
   hidden. The repeat table is wiped past 500 entries rather than aged out one by one.
+- Mute Sounds silences sound files by file data ID with `MuteSoundFile`, a global the Forever client has
+  but Blizzard does not document, and `UnmuteSoundFile` gives back only what it muted. Every ID in
+  `MuteSoundsData.lua` is in the Forever client's own SoundKitEntry table (wago.tools, product `wowf`,
+  build 1.60.1), named from the community listfile: `sound/interface/auctionwindowopen.ogg` and
+  `auctionwindowclose.ogg`; the five `sound/spells/fizzle/fizzle*a.ogg`; every file in
+  `sound/creature/mechastrider/`, whose loop and fidget kits (4420, 4414) the mount's CreatureSoundData
+  row plays, plus the six `sound/creature/gnomespidertank/gnomespidertankfootstep*.ogg` of its footstep
+  kit (4321, CreatureFootstepID 117), which the gnome spider tanks share; for Ghost Wolf (form 16,
+  display 4613), `sound/spells/spiritwolf.ogg` of the spell's impact kit (3089) and the
+  `sound/creature/wolf/wolfstandvar4.ogg` and `wolfstandvar4b.ogg` of its fidget kit (1018), which every
+  wolf on CreatureSoundData 43 shares, so their idle howl goes quiet too; and the `*chicken01.ogg` voice line of each race in `sound/character/`, with the Skyborne
+  elves' three each. A new sound is added the same way: an ID that is in the Forever table, never one
+  taken from a retail list.
 - Chat Zones' sources can come back secret in an instance: a chat author, a search result's
   fields, its players' names and zones, and the measurements of a row or the member tooltip once
   the game has drawn secret text or icons in it, which can outlast the data's own secrecy. Each
   is checked with `issecretvalue` before it is compared, used as a key or measured; a secret one
   is skipped, and a row or tooltip whose zone or size is secret shows none.
-- Group Finder Roles never writes the Group Finder's results or calls its refresh: its list, totals,
-  selection and right-click menu stay Blizzard's own, untainted. It hooks
-  `LFGBrowseSearchEntry_Update` (after `Blizzard_GroupFinder_VanillaStyle` loads) and hides a row
-  that does not match, so a hidden row keeps its place and the list can show gaps. It hides rather
-  than fades because the Group Finder module's row hook sets the same rows' alpha on every redraw
-  for its own dimming, which brought faded rows back. A row Blizzard hid itself because its result
-  is gone is never shown again when the picks change. Blizzard's sort puts solo players by tank,
-  healer, then damage and groups with room for your own roles first, so matches mostly sit
-  together at the top. A pick change repaints
-  the rows on screen. A solo lister's roles are the `lfgRoles` they signed up with; a group has
-  only each member's assigned role, which says nothing about who you can invite, so the player
-  buttons match solo listers only. The Groups need buttons read `GetSearchResultMemberCounts`'
-  `*_REMAINING` counts, the open spots Blizzard's own sort uses, and match groups only. Your own
-  listing always stays. When every listing is hidden, a line where the game's "No results" sits
-  says the picks did it. The search results are secret in chat messaging lockdown
-  (`SecretInChatMessagingLockdown`), so while `C_ChatInfo.InChatMessagingLockdown()` is true
-  nothing is filtered.
+- Group Finder Roles splits the Group Finder into a Groups and a Players tab, each with its own role
+  buttons, because the game's collapsible Groups and Players headers hid results when folded and a
+  single list mixed groups with players looking for one. The open tab's matching rows are shown in a
+  list of our own (a ScrollBox with its own data provider, view and selection) laid over the game's,
+  built from `LFGBrowseFrame.results` after each `UpdateResults`. The game's list and scroll bar are
+  only faded with SetAlpha and never read or written past that. The game's finder is a secure addon,
+  and any value addon code writes into its list (data provider inserts and removes, the view's data
+  callbacks, an element extent calculator) is tainted: the game's next search from its own
+  `LFG_LIST_ACTIVE_ENTRY_UPDATE` was then blocked when a group was listed (ADDON_ACTION_BLOCKED on
+  `C_LFGList.Search`). For the same reason the Group Finder's own `UpdateResults` is never called
+  from addon code. Listings that do not match are left out rather than hidden. A pick or tab change,
+  or a row that delists while shown, rebuilds our list; switching off shows the game's list again.
+  Your own listing shows on both tabs, and delisted listings are left out.
+- Our rows use the game's `LFGBrowseNestedSearchEntryTemplate` for its look, with the template's events
+  and scripts taken off and the row filled by our own code. The game's `LFGBrowseSearchEntry_Update`
+  is not called: its hover path drives the game's shared member tooltip and its frame pool, so the
+  tooltip is GameTooltip, with Zones in Group Finder's member zones (`ns.ChatZonesMemberZone`).
+  Chat Zones is run before a row is laid out as well as after, since it scales the counts block
+  that the layout places. Listings outside the game's activity filter are dimmed as the game's rows
+  are. The template's delist button is off (`showDelistButton`): its click would run the game's
+  delist and search from addon code. Left-click picks a row for the Group Finder module's Picked
+  Group and Apply; the pick clears on each new result list, as the game's selection does.
+  Right-click opens our own menu with the leader's name and Whisper, plus, on a player, Group Invite,
+  offered when you are not in a group or lead or assist it, as the game's is, then Copy Name, which shows the name
+  in the copy box (`ns.ShowCopyBox`; the game marks `CopyToClipboard` restricted). Whisper asks for the line
+  in our own text box (`ns.PromptText`, 255 letters) and sends it with `C_ChatInfo.SendChatMessage`,
+  never through the chat box; in chat lockdown it prints instead. The game's
+  row menu (`LFGBrowseFrame:CreateSearchEntryMenu`) is not used: built from addon code, its Send
+  Message opens the chat box tainted, and its Report runs the report flow from addon code. The game's
+  Group Invite button acts only on the game's own selection, which our list never sets, so while our
+  list shows it is faded and covered by our own, which invites our pick and repaints on roster and
+  leader changes. `ChatFrameUtil.SendTell` from addon code opens the chat box tainted and the game
+  then blocks the next message, which is why Whisper has its own box. The game's Send Message, like
+  its Group Invite, only reads the game's selection, so it is faded and covered by our own, which
+  opens that same Whisper box for our pick's leader. The list ends `LIST_LIFT` (6) above the game's
+  list bottom, which sits 4 into the buttons below it. Your own listing takes no clicks there (delist it from the
+  Listing tab).
+- EllesmereUI's Group Finder lays its own list and its own Send Message and Group Invite over the
+  game's too, each acting only on its own pick. With both on, a row picked in one list met the other's
+  buttons, and neither Send Message nor Group Invite did anything. So while its list is on (its
+  module's `Enabled()`), Group Finder Roles stands aside as if switched off, with the reason on its
+  card. Its switch only changes with a reload, so it is read at login and on our own settings
+  changes. When its results go secret it shows the game's list for a while; ours stays aside then
+  too.
+- The Group Finder module reads our list through `ns.FinderRolesSelected` (shown, picked ID),
+  `ns.FinderRolesEachRow`, and post-hooks on `ns.FinderRolesChanged`, `ns.FinderRolesRowDrawn` and
+  `ns.FinderRolesMenu` (the listing a right-click menu was opened for, or our Group Invite invited)
+  and `ns.FinderRolesMenuItems` (the open row menu and its listing, to add Apply or Ask to Join),
+  and ends a row's playstyle left of the region `ns.FinderRolesStyleStop` returns (Group Finder's
+  member squares, or its pills on a row with none),
+  so neither addon needs the other loaded.
+- Class picks are on the Players tab only, behind a button after the role buttons that opens the nine
+  classes: there is no room for a second row under the tabs without moving the game's list, which
+  would be another write to its frames. A click cycles a class through show only, hide and off; a
+  player must match the class picks and the role picks, and one whose class (`classFilename` from
+  the leader info, then the first player's info) is not readable shows.
+- A solo lister's roles are the `lfgRoles` from `GetSearchResultLeaderInfo`, then the first player's
+  info, then the member counts: `GetSearchResultPlayerInfo(id, 1)` alone came back without roles for
+  solo listers, which hid every one of them. Any role they listed matches, so Healer + Damage shows
+  under both. Nothing readable shows the row.
+- Groups need counts the members a group already has against what it can hold: a 5-player activity
+  takes 1 tank, 1 healer and 3 damage, and a 10-player one (Upper Blackrock Spire) 2, 2 and 6, by the
+  activity's `maxNumPlayers`. Forever's `*_REMAINING` counts still offered a tank spot to UBRS groups
+  that had 2 tanks. Not the map: Lower and Upper Blackrock Spire share map 229. Other sizes use
+  `*_REMAINING`.
+- Rows are compact: the game's row template is 72 px with name, dungeon and playstyle stacked and the
+  role counts centred on the right. Our view makes rows 42 px, and each row frame is set to that
+  height too, since the view spaces rows by the extent but leaves frames at the template's height,
+  so a row's hover and selection wash and its mouse area spilled onto the next.
+  The playstyle sits on the name line and the counts on the dungeon line. On player rows the
+  playstyle starts where the "Roles:" word does; on group rows where the tank count's digits start
+  (the count's justification decides where its letters begin), so it lines up whatever the icons.
+  The counts block is placed with its own scale divided out, since Zones in Group Finder scales it.
+  A name gets the room left before the playstyle and after the level and icons the row really shows
+  (group rows show none of them), instead of the game's fixed cap. Zones in Group Finder measures
+  its zone text against the counts, so it is run again after they move (`ns.ChatZonesFinderRow`),
+  or the zone was cut short.
+- The search results are secret in chat messaging lockdown (`SecretInChatMessagingLockdown`), so
+  while `C_ChatInfo.InChatMessagingLockdown()` is true, or `ADDON_RESTRICTION_STATE_CHANGED` says the
+  chat restriction is on, our list and the tabs' filtering step aside and the game's list shows
+  unfaded; they return when the restriction ends.
 - A guildmate's zone may have changed since the last roster, so guild chat from one not fresh
   asks for the roster again (the game throttles that).
 - The Co-Tank Frame's debuffs go through Blizzard's aura container (`CustomAuraContainerTemplate`),
@@ -847,6 +1145,13 @@ NaowhForever_QoL/
   stands in until they are. "Tanking" is the Threat Meter's test: tank role, Bear or Dire Bear
   Form or Defensive Stance (forms 5, 8 and 18), plus Righteous Fury for paladins. The other tank
   is the tank role or the raid's Main Tank assignment.
+- Max Tanks above 1 gives each other tank a bar, in raid order. The first bar is the one placed in
+  the HUD Editor; the rest are its children, each anchored to the bar before it, so they move, fade
+  and hide with it. The gap leaves room for the debuff row, or one tank's icons would cover the
+  next tank's bar.
+- The Co-Tank mover and the first bar's screen clamp cover the stack at Max Tanks, not at the tanks
+  in the group: the whole stack stays on screen, elements anchored to it sit past its last bar, and
+  nothing shifts as tanks join.
 - Debuffs a tank carries that are no danger are left off the row (`HIDDEN_DEBUFFS`): Weakened
   Soul, Recently Bandaged, Resurrection Sickness and Forbearance, by Forever's spell IDs.
 - One aura group per filter, so the icon cap is the whole row. `isBossOrRoleAura` is the engine's
@@ -912,8 +1217,11 @@ NaowhForever_QoL/
 - Daily Word First (`flightWordFirst`) opens the Daily Word ahead of the Quiz or Aim Trainer while
   today's word is not done. Only its close button hands over to the chosen game (`ns.FlightWordClosed`):
   a game button or landing also hides it, and that must not open a second game.
-- The Flight Timer has one icon button per game (the Quiz, each Aim Trainer mode and the Daily
-  Word), so a game opens in one click. A game whose feature is off keeps its button, greyed out,
+- To check travel time before taking off, enable Flight Time on Map under Flight Timer.
+  Hover a reachable destination on the flight master's map to see its duration.
+- The Flight Timer has one icon button per game (the Quiz, the Aim Trainer's Gridshot and Reflex,
+  Block Drop and the Daily Word), so a game opens in one click. Hexakill gave its button to Block
+  Drop and stays in the Aim Trainer's Mode switch. A game whose feature is off keeps its button, greyed out,
   with a tooltip saying where to turn it on, as the old Games menu did for the Aim Trainer.
 - A game a flight opened by itself shows an eye beside its close button
   (`ns.FlightGameHideButton`, `ns.FlightGameOffered`), so a player can stop that from the game
@@ -922,7 +1230,9 @@ NaowhForever_QoL/
 - Flight times come from the route data at 30.4 yards a second (`FLIGHT_SPEED`), fitted to
   measured Classic flight times. Mount Hyjal's paths (`HYJAL_ROUTES`) fly at 50 (`HYJAL_SPEED`),
   timed on Forever, and a flight whose first hop is one of them keeps that speed for every hop:
-  Summit of Eternity to Talrendis Point flew its Everlook leg at it too. Frequent Flier, node 110300 of the Adventure Legacy tree (1188),
+  Summit of Eternity to Talrendis Point flew its Everlook leg at it too. The Sepulcher to Tarren Mill
+  takes 74 seconds on Forever either way, well under its route data, so that hop uses the time
+  (`TIMED_ROUTES`), from flight times taken on Forever. Frequent Flier, node 110300 of the Adventure Legacy tree (1188),
   makes flight path mounts 20% faster; Legacy perks are bought per character, and a character
   without the tree has no config for it.
 - A route is its stops, start first, each with the seconds to reach it. The time learned on a
@@ -933,7 +1243,10 @@ NaowhForever_QoL/
   learned time that short is ignored for the route data's: a player had Ironforge to Southshore
   saved as 22 seconds.
 - Learned times (`flightBaseTimes`) are saved without Frequent Flier, so characters with and
-  without it share them. The older `flightTimes` had it mixed in and is dropped.
+  without it share them. The older `flightTimes` had it mixed in and is dropped. Each is saved under
+  its flight points' names and under their numbers (`from * 10000 + to`, as the route data), so
+  Journeys (`ns.FlightLearnedTimes`) finds it in any client language; the names stay for times
+  learned before.
 - The flight master's map shows the same time the timer starts from: the learned time, else the
   route data's, only for a destination you can fly to. It is hooked the first time the setting
   is on, never before. The classic flight map's buttons share one global OnEnter; the newer
@@ -943,8 +1256,11 @@ NaowhForever_QoL/
   go bright, so they read over the world. Background Opacity fades only the card's and its
   buttons' backgrounds and edges, never the route, the track or the text.
 - The client has no landing event and boarding lags the purchase by a moment, so a 0.5s poll runs
-  only between buying a flight and landing; the card itself redraws smoothly while shown. A
-  reload mid-flight does not know the route, so it only counts up and is not learned.
+  only between buying a flight and landing; the card itself redraws smoothly while shown.
+- The flight you board is kept per character (`flightNow`, with its start on the server clock) until
+  you land, so a reload or relog mid-flight picks its route up where it is. It is not learned: whether
+  a flight goes on while you are logged out is not known. One past its known time, or with no saved
+  flight, only counts up, as before. Logging in on the ground forgets it.
 - Landing early (ours or Blizzard's own leave button) comes down at the first stop still ahead,
   so the flight then ends there.
 - Blizzard's Request Stop is its vehicle leave button. It sits in the action bar's protected
@@ -1004,9 +1320,18 @@ NaowhForever_QoL/
 - Existing `TownMap.lua` flight-master pins add the learn reminder to their tooltip when the
   closest friendly taxi node within `TOWN_RANGE` is unlearned. Known nodes get no reminder,
   even if another unlearned node is nearby. The Town Pins and Flight Masters switches still
-  control those pins; Flight Point Reminder controls the extra tooltip line. No pin system or
-  setting is added. Gossip still uses the nearby-town scan, so a distant entry alert cannot
-  record that node as learned.
+  control those pins; Flight Point Reminder controls the extra tooltip line. Gossip still uses the
+  nearby-town scan, so a distant entry alert cannot record that node as learned.
+- Color Flight Masters on the Map recolors Blizzard's own world map flight points instead of adding
+  pins of ours, so nothing doubles up. Forever's `GetTaxiNodesForMap` lists every flight point as
+  discovered, learned or not, so Blizzard's pins all look alike. The pins are recolored with the
+  flight map's own `Taxi_Frame_Green` (learned) and `Taxi_Frame_Gray` (unlearned) in a post-hook
+  on `WorldMapFrame:AcquirePin`, because the pin's `SetTexture` resets its atlas on every acquire.
+  A point is learned or unlearned exactly as the reminder decides; one the reminder would ask
+  about (no flight map opened on that continent yet) and the `NO_DISCOVERY` flights keep
+  Blizzard's look. A Town Pins flight master is desaturated when its tooltip names it to learn.
+  The hook is installed the first time the setting is on and does nothing while it is off. The
+  map is never refreshed from here: a change shows the next time the map redraws its pins.
 - It checks on a zone change, when you stop, when you talk to a flight master, when the flight map
   opens or closes, when a flight takes or returns control, and when combat starts or ends. While the
   switch is off, none of those events are registered and the frame is not built.
@@ -1035,6 +1360,9 @@ NaowhForever_QoL/
   dropped.
 - The Aim Trainer file sits close to Lua 5.1's limit of 200 locals in one chunk, so its words
   are one `TEXT` table and its drawing helpers hang off `Look`.
+- An item the Bags module locks (`ns.ItemLocked`, set only when that module is loaded) is never junk,
+  never offered by Bag Space and never picked by Destroy Cheapest. The read is guarded, so with Bags not
+  loaded nothing changes.
 - Bag Space shows the cheapest things in your bags as icons on a small card under your free
   slots, to delete, sell or ignore. Its Background is the card, a soft fade or none
   (`Parts.HudBackdrop`); the icons keep their own edges in each. Its Font Size is the header's
@@ -1072,32 +1400,24 @@ NaowhForever_QoL/
   totems sell for nothing and are never offered anyway. Tiif asked for this after nearly
   deleting a Mining Pick. Enchanting materials (trade goods subclass 12: dusts, essences, shards,
   Nexus Crystals, rods and wizard oils) are kept too, after a row filled with nothing else.
-- Soul Shards (a card on Bags & Junk, off to start) keeps your Soul Shards to a number, and is its own feature, not a
-  part of Bag Space: Soul Shards to Keep (10 to start, 0 to 40) is the number, and the shards past it are the extra.
-  The shards in a Soul Bag count first (a Soul Bag is not a plain bag, so it is read for its shards but never offered
-  from or touched), then the plain bags in order, so with the pouch full everything that lands after it is over.
-- Bag Space offers the extra shards when Soul Shards is on, which it never could: they sell for nothing, and the scan
-  wants a price. They are offered whatever their price, quality or class, so its Protect and quality settings do not
-  hide them; its Ignore List still does. A stack is offered whole or not at all, and a click on one at a vendor sells
-  nothing, as it cannot be sold. A Soul Shard is Common quality with no sell price (Miscellaneous, a reagent), so a
-  Ctrl-click in Bag Space deletes it at once. The rule is its own file because Bag Space is at Lua 5.1's limit of 200
-  locals, and Destroy Cheapest can ask the same question.
+- The Soul Shards Button (a card on Bags & Junk, off to start) is the other way to delete the Soul Shards Bag Space
+  offers, added after Bag Space's own Extra Soul Shards First. It keeps no number of its own: it reads Bag Space's
+  Soul Shards to Keep (`bagSpaceShardsKeep`), which is only adjustable while Extra Soul Shards First is on, and it does
+  not need that switch itself. It is a small bar made with `ItemBar.Frame`, so it has a mover in the HUD Editor and is
+  placed with `ItemBar.Put`, low on the screen to start. It shows the shard icon and how many shards can go (`Past`):
+  the plain-bag shards past the number, the Soul Bags counted first, so twelve in a Soul Bag with ten to keep and two
+  in the plain bags is two, not four. It is hidden until one is past the number, unless Only When Past the Number is
+  off, and always shown while the HUD Editor is open. A left click deletes the last one past the number
+  (`LastExtra`): the slot is read at the click, the shard put on the cursor and `DeleteCursorItem` called in that same
+  click, as Bag Space's Ctrl-click does, so the game sees a real click. It says why when it does nothing (combat,
+  something on the cursor, a vendor, bank, mail or trade window open, Soul Shard on Bag Space's Ignore List, none past
+  the number), and if the game keeps the shard on the cursor or opens a confirmation it closes the dialog, puts the
+  shard back and says which of the two it was. Its events (`BAG_UPDATE_DELAYED`, `PLAYER_ENTERING_WORLD`) are
+  registered only while it is on, and a changed number in Bag Space redraws it.
 - There is no delete by itself, on purpose. The game lets an addon delete an item only inside a real click on the
-  item, one item for each, so the delete is Bag Space's Ctrl-click. Other shard addons get a delete by hooking any
-  key press or click in the world and deleting inside it; that hijacks input the player did not give for it, so it
-  is not done here. A first try with a timer was refused by the game outright (the shard stayed on the cursor).
-- The Soul Shards Button (off to start) is the other way to delete: a small bar made with `ItemBar.Frame`, so it has a
-  mover in the HUD Editor and is placed with `ItemBar.Put`, low on the screen to start. It shows the shard icon and how
-  many shards can go (`Past`): the plain-bag shards past the number, the Soul Bags counted first, so twelve in a Soul
-  Bag with ten to keep and two in the plain bags is two, not four. It is hidden until one is past the number, unless
-  Only When Past the Number is off, and always shown while the HUD Editor is open. A left click deletes the last one
-  past the number (`LastExtra`): the slot is read at the click, the shard put on the cursor and `DeleteCursorItem`
-  called in that same click, as Bag Space's Ctrl-click does, so the game sees a real click. It says why when it does
-  nothing (combat, something on the cursor, a vendor, bank, mail or trade window open, Soul Shard on Bag Space's Ignore
-  List, none past the number), and if the game keeps the shard on the cursor or opens a confirmation it closes the
-  dialog, puts the shard back and says which of the two it was. Its events (`BAG_UPDATE_DELAYED`,
-  `PLAYER_ENTERING_WORLD`) are registered only while it is on, and a changed Soul Shards setting asks Bag Space to
-  scan again only for the switch, the module and the number, not for the button's own settings or its place.
+  item, one item for each, so the delete is a click on the button or Bag Space's Ctrl-click. Other shard addons get a
+  delete by hooking any key press or click in the world and deleting inside it; that hijacks input the player did
+  not give for it, so it is not done here.
 - An item's worth is its vendor price, or its auction price when higher (the last Scan Prices,
   else TradeSkillMaster), so an item worth listing sorts behind ones only a vendor wants.
   Anything an unfinished quest in your log still asks for goes last, matched by item name from
@@ -1121,6 +1441,16 @@ NaowhForever_QoL/
   Uncommon and better go on the cursor, where dropping them brings up the game's prompt (type
   DELETE for Rare and up). A quest item takes a second Ctrl-click within 5 seconds: a warning,
   not a popup, since the delete must come straight from the click.
+- Extra Soul Shards First (Ns asked for it: a Destruction warlock's bags fill up mid-dungeon, and the game
+  asks for a confirmation per shard). A shard sells for nothing, so the row never offered one. The ones
+  over the number to keep are offered whatever the quality limit and Protect Needed Items say, ahead of
+  everything, as the player asked for them; the Ignore List and an account lock still keep them. The
+  count is all you carry, a soul bag's too, but only plain bags are read, so a soul bag's shards stay.
+  It is one Ctrl-click a shard, with no chat line each: `DeleteCursorItem` deletes one item per click,
+  so no addon can clear them by itself. A shard still locked by the last delete uses up its place, so a
+  scan in between never offers one of the shards to keep. Once the last extra shard is gone the cheapest
+  item slides under the cursor, so for 2 seconds after a Ctrl-click on a shard nothing else is deleted,
+  and each click in that time starts the wait again.
 - The ignore list keeps the time each item was ignored, so it shows the newest first (an entry
   without a time sorts last). An item dropped or clicked onto its drop zone is ignored and goes
   straight back to its bag; the zone lights up while an item is held over it. Its rows' X shows
@@ -1159,44 +1489,78 @@ NaowhForever_QoL/
   and neither does a loot that still fits. It does not hook looting, so auto-loot is left alone.
 - The offer is the cheapest stack by vendor price times count, from plain bags. Market Prices,
   off until turned on, also shows the auction house price from the last scan or the release's
-  prices. No price leaves that line off. Rank by Market Value, also off, sorts by auction price
+  prices. No price shows it as unavailable. Rank by Market Value, also off, sorts by auction price
   times the stack, cheapest first. A missing auction price stays on the vendor total, and that
   total orders the list, picks the item, and decides the not-worth warning. Ignore Old Scans
   starts off. While it is on, a price older than Older Than is shown muted and left out of that
   order, and Older Than starts at seven days. With it off, an old price is still used. Turning
   the rank or the age on or off rebuilds the list at once.
-  Destroy Anyway, off until turned on, adds a smaller button
-  next to the not-worth warning. It still takes a click, and the same second click and delete
+  The Destroy and Incoming cards show the vendor price for one item and the whole stack. With
+  Market Prices on, they show the auction estimate the same way, with the age of its scan. The
+  row below them shows the vendor and auction profit or deficit for one item and for the two
+  stacks being compared, regardless of Rank Quantity. The worth check always compares those
+  actual stacks; Rank Quantity changes ordering only. The auction comparison shows the age
+  of the scans it uses, Destroy first and Incoming second when the ages differ. Quest loot the client identifies uses
+  Make Room for Quest without a price comparison. Other loot with no usable positive price
+  shows the two-click Destroy Anyway action even when its setting is off, and does not show a
+  comparison. With Rank by
+  Market Value on, the auction line uses the fresh auction price or the vendor fallback, and the row is left off while
+  Market Prices is off. An item name is held to two lines,
+  which fit beside its icon, so the prices start at the same height on every card. The popup is
+  kept on screen.
+  Destroy Anyway, off until turned on, adds a smaller button when incoming loot with a known
+  price is worth less. Loot with no known positive value shows the same button regardless, so
+  default settings can still make room for it. It still takes a click,
+  and the same second click and delete
   window as Destroy. A bag that reports
   no family is treated as plain, which is how the backpack is counted when that return is missing.
   Each quality has its own switch: Poor through Rare start on, and Epic, Legendary, Artifact and
   Heirloom start off. Several can be on at once. Left out, whatever the quality: quest items and
   keys, recipes, quivers and ammo, soulbound armor and weapons, item-set pieces,
-  equipment-set items, BiS items, library books (item ids Discovery copies onto ns.LibraryBookItems), profession tools and
-  the hearthstone, anything with no vendor price other than a consumable while Consumables is
-  on, and anything on this feature's ignore list. Bags, consumables, reagents, trade goods,
+  equipment-set items, BiS items, library books (item IDs supplied by Discovery), profession
+  tools and the Hearthstone, anything with no vendor price other than a consumable while
+  Consumables is on, and everything on this feature's ignore list. Profession tools and the
+  Hearthstone are left out by the scan itself, not the Ignore List, so they stay out whatever
+  the list holds, even with All Items or Include Zero-Vendor-Value Items on.
+  Bags, consumables, reagents, trade goods,
   miscellaneous items and unbound gear are offered when their quality is on and they have a
   vendor price. Consumables
   starts on and also offers ones a vendor will not buy. All Items starts off. While it is on, the
-  quality switches and the vendor-price rule are skipped and profession bags are scanned too. Every
+  quality switches and the vendor-price rule are skipped. A profession bag is scanned only if
+  the selected incoming item can use the slot; transfers without a selected loot item use plain
+  bags. Every
   other item left out above stays left out, and so does anything on this ignore list. Keep Items
   Worth More Than, on the Bag Clean-up card, also keeps a stack whose value, the one the list is
   sorted by, is above it. All Items skips that limit too. An item whose price is not
   loaded yet is asked for once and added when it arrives. Bag Space does not have to be on.
   Nothing is destroyed on its own.
+- Include Zero-Vendor-Value Items and Include Bound Armor and Weapons start off. Each lifts only
+  its named vendor or bound-gear rule; quest items, tools, set pieces, BiS items and the other
+  protections stay. Estimate Worn Vendor Price starts off and scales damaged armor and weapons by
+  their remaining durability, with the result labelled Vendor est. Rank Quantity keeps Batch
+  (stack) as its default and can rank by one item instead. Keep Items Worth More Than always checks
+  the whole stack, even when the list ranks individual items.
+- Reagent Bag When Full starts off. When both the ordinary bags and reagent bag are full, and the
+  selected incoming item is available and marked `isCraftingReagent` by `C_Item.GetItemInfo`,
+  it adds eligible reagents from the reagent bag to the same cheapest-first list. All Items still
+  requires those reagent-bag conditions. A profession bag can sit in the reagent bag's slot; it reports a family,
+  where a reagent bag reports 0, and then the incoming reagent must be of that family. The second click checks free slots and both reagent
+  classifications again before picking up the item.
 - Every quality, including poor and common, asks for a second click on that same button. The
   first click prepares the delete and the button names that item ("Click again to destroy"
   plus its link). That confirmation is for that slot, item, stack size and link, against the loot
   shown, on that button. A different item, paging either card, a stack or link that changed, or
-  the other button (Destroy Anyway after Destroy, or the reverse) clears it. The
+  the other button (Destroy Anyway after Destroy, or the reverse) clears it. Locked loot cannot
+  be confirmed, even with Destroy Anyway. After a delete the retry checks the original loot's
+  slot, item link and quantity again. The
   second click is the one the game accepts: on this
   client `DeleteCursorItem` only runs from that hardware click, and a later confirm button cannot
   run it. If the game still opens its own delete window, it is left for the player and never
   accepted or typed for here. If the delete does not take and no window is open, the item is put
   back in its slot, so it is not left on the cursor. The addon says it was destroyed only after a
   bag update shows that stack gone and the count dropped by that stack. At the second click the
-  slot is read again with live settings: the item, its link and stack, a plain bag unless All
-  Items is on, every item left out above, the quality and vendor-price rules, the vendor price
+  slot is read again with live settings: the item, its link and stack, the bag type and whether
+  the incoming loot still fits it, every item left out above, the quality and vendor-price rules, the vendor price
   shown, and Keep Items Worth More Than. If any of it changed, nothing is deleted and the list is
   rebuilt.
 - After the stack is gone, the loot is taken only when its window is still open, the slot still
@@ -1206,13 +1570,17 @@ NaowhForever_QoL/
   finished has nothing left to loot; the message says room was made. A bag change while the
   popup is open rebuilds the list.
 - Closing the loot window closes the popup and drops the loot it was holding, unless a delete is
-  still waiting on the game or a transfer window is still open. The You get card is drawn only
+  still waiting on the game or a transfer window is still open. The Incoming card is drawn only
   when an item is waiting in that window, so it is never an empty section. Closing the bank,
   mail, trade, vendor or quest window closes the popup when loot is not open and no delete is
   waiting. Those closes are the frames' own hide events, not a timer.
-- Ignore Item is the red pass icon in the corner of the Destroy card. It stores that item id
-  on this feature's own list and refreshes the candidates. The list is viewed, searched and
-  cleared on the same card. The popup anchors to the
+- Ignore Item is the red pass icon in the corner of the Destroy card. It stores that item ID
+  on this feature's own list and refreshes the candidates. Under Ignore List, enter an item
+  name the client can resolve, an item ID, or a link and select Add (or press Enter). You can
+  also drop an item onto the list's drop button: check its name and icon, then choose Accept
+  to add it or Decline to leave the list unchanged. Remove applies to one entry, and Clear All
+  empties the list after confirmation. The list holds only your own entries.
+  The popup anchors to the
   chosen side of the loot window (Top, Right, Bottom or Left) with a gap, and moves when that
   window moves. Dragging is off until Movable is on. A dragged place is kept with the profile
   until Reset Position, and it wins over the side until then. While a transfer or a delete keeps
@@ -1225,30 +1593,33 @@ NaowhForever_QoL/
 - Paging and slot events arrive before the buttons pick up their new action, so the glow waits a frame, and a burst of events costs one pass.
 - An uncached spell has no subtext yet; read as rank 0 it would pass for a downrank, so it is skipped.
 - A lower rank beside the highest one on your bars stays, for downranking (a healer's Rank 1 heal next to the main one); only the highest copy is swapped. Kept spells are still listed, flagged.
+- A macro on the bars that names a lower rank, `Heal(Rank 1)`, is listed under the spells by the macro's name and never swapped: placing the spell would replace the macro. Only spells in bar slots set the highest copy, so a macro below one of them is a downrank and stays, and the bar slots are judged as before. A macro that also casts the spell with no rank casts the best one, so it is never listed; only cast lines are read (the game's localized /cast, /use, /castsequence and /castrandom), so #showtooltip and chat lines do not count.
 - New abilities stay lit per character in the account store, so a reload does not drop the glow. Forever
   reports "Unknown" for the player's name early in loading; until the name is known, new abilities are
   kept in a table that is never saved, since an `Unknown-<realm>` entry would be shared by every character.
 - The popup never opens in combat (rank swaps cannot happen there); it waits for combat to end and keeps the list it had.
 - Away from a trainer (a tome, a quest reward) the popup opens `SHOW_DELAY` (2 s) after the last new ability, instead of waiting for TRAINER_CLOSED.
 - Casts and bar changes are listened to only while a new ability is waiting to be used or still lit.
+- A new ability stops waiting `NEW_EXPIRY` (a day, by the server clock) after it was learned, cast or not: one never cast, or cast only at another rank, would otherwise keep the bar events on for good. One saved before learn times were kept starts its day at the next glow pass.
 - `KEYBOARD_SLOTS` is 180, the keyboard action slots; the controller's slots follow them.
 
 ### Quest Automation
 - Saved rewards live in the profile, kept per class (`questRewards[CLASS]`, quest ID to item ID), so a shared profile carries its picks and characters of different classes on one profile never take each other's reward. The Saved Quest Rewards window shows and clears only the current class's list, and redraws on a profile switch.
 - Picks from before they were kept per class sit at the top of `questRewards` with no class. The first class to read the picks takes them all, once; nothing is deleted, and a class's own pick wins over an old one for the same quest.
-- An old pick may be another class's, so it is taken as the negative item ID: not confirmed. It shows in the Saved Quest Rewards window as Not confirmed and is never selected or handed in for you; Alt-clicking that reward again confirms it.
+- An old pick may be another class's, so it is taken as the negative item ID: not confirmed. It shows in the Saved Quest Rewards window as Not confirmed and is never selected or handed in for you; Alt-clicking that reward again confirms it. The window's Confirm All, shown only while the class has a pick not confirmed, asks first and then confirms every one of them for this class at once, for players who know the old picks are theirs.
 - The Saved Quest Rewards window is `WIDTH` 620 wide so its English subtitle, with the Alt-click hint, fits on
   its one line before the close button; it ran out of the window at 460. A longer translation is cut short.
 - A reward's item ID comes with it before the item is cached; its link may not.
-- Every layout of the rewards ends by clearing the choice (the reward panel's OnShow, then QUEST_ITEM_UPDATE as uncached items arrive), so the saved pick is selected after QuestInfo_ShowRewards.
+- Every layout of the rewards ends by clearing the choice (the reward panel's OnShow, then QUEST_ITEM_UPDATE as uncached items arrive), so the saved pick is selected after each one. The panel's OnShow draws through `QuestInfo_Display`, whose templates hold the game's own `QuestInfo_ShowRewards`, so a hook on that name never runs as the window opens, only for QUEST_ITEM_UPDATE: both are hooked.
 - A quest a player shared with you is not shared again when you accept it: the group already has it.
 - Sharing makes the same call as Blizzard's Share button (QuestLogPushQuest). It is blocked in combat, so a quest accepted mid-fight is not shared.
 - A quest that asks for gold to hand in (`GetQuestMoneyToGet`) is left on its reward step for the player: the gold is taken by `GetQuestReward`, and Blizzard's Complete button asks to confirm the payment first (`CONFIRM_COMPLETE_EXPENSIVE_QUEST`), which handing it in for them would skip. The progress step before it still continues.
 - An NPC with several quests: the first finished one is handed in, else the first on offer is opened. A choice of rewards waits for the player unless this class has a pick for it.
 - Skip Grey Quests reads the same grey flag the game's quest windows grey a title by: `isTrivial` on a gossip quest, `GetAvailableQuestInfo`'s first answer in a quest greeting, and `C_QuestLog.IsQuestTrivial` as a quest's text opens. A grey quest is neither opened nor accepted for you, the first one on offer that is not grey is opened instead, and hand-ins are not changed. Accept Shared Dungeon Quests leaves a quest to Accept Quests while that is on, so a grey one shared with you is left too.
+- A quest you dropped from Discovery's Breadcrumb Warnings (`ns.DroppedForBreadcrumb`, there only while Discovery is loaded) is left for you the same way while it would still close the breadcrumb: Accept Quests would otherwise take it straight back.
 - The quest Modifier key keeps its saved key `questSkipModifier`; `questModifierMode` says whether holding it skips the quest steps (the default) or is what triggers them.
 - Auto Gossip picks a lone option only when its icon is one of `GOSSIP_ICON_PATHS` (vendor, trainer, banker, auctioneer, stable master), resolved with GetFileIDFromPath on first use. The binder (hearthstone), the generic gossip icon and the rest are never picked, so nothing that costs money or moves you. A lone taxi option is picked only at a flight master: some lone flight options fly you straight off, so it needs a flight point within `MASTER_REACH` (50 yards) of you, the reach FlightPoint already takes as having spoken to that point's master (`ns.AtFlightMaster`, in `Travel/FlightPoint.lua`, read with the Flight Point Reminder off too). Quest Path and retired nodes do not count. Without GetFileIDFromPath it does nothing.
-- Auto Gossip leaves a flagged `selectOptionWhenOnlyOption` option to Blizzard's gossip frame, which selects it before GOSSIP_SHOW reaches the addon unless the game forces the window open (`ForceGossip`). It does pick in a forced window, flagged or not: Forever forces a banker's, whose lone option is the deposit box, so leaving forced windows meant bankers were never picked. It never acts with a quest listed (that is the quest automation's), with more than one option, with an option that is not Available, or in combat, and selects once until GOSSIP_CLOSED.
+- Auto Gossip leaves a flagged `selectOptionWhenOnlyOption` option to Blizzard's gossip frame, which selects it before GOSSIP_SHOW reaches the addon unless the game forces the window open (`ForceGossip`). It does pick in a forced window, flagged or not: Forever forces a banker's, whose lone option is the deposit box, so leaving forced windows meant bankers were never picked. It never acts with a quest listed (that is the quest automation's), with more than one option, with an option that is not Available, or in combat, and selects once until GOSSIP_CLOSED or PLAYER_INTERACTION_MANAGER_FRAME_HIDE (any NPC window closing), so a missed GOSSIP_CLOSED cannot stop it for the session.
 - Auto Gossip has its own Modifier and Modifier Does, as the quests do. `SelectOptionByIndex` is not hardware-gated in the API documentation (its secret-argument rule only allows untainted callers), and Blizzard's gossip frame makes the same call on show.
 
 ### Pet Tracker
@@ -1256,9 +1627,14 @@ NaowhForever_QoL/
 - Demonic Pact (`DEMONIC_PACT`, 425464) keeps that buff while a different demon is out, so with it known the buff skips nothing: Pet Missing still shows with no demon out. 425464 is the talent node's spell, from the in-game tooltip; whether the client reports it known is untested (for Lone Wolf it reported the taught spell instead).
 - The pet's health is secret in combat, so a step curve (`UnitHealthPercent` with `curve`) turns it straight into the warning's alpha. `STEP_EDGE` puts the step just under the threshold.
 - The low health warning stays shown at alpha 0, as a secret value cannot hide it, so it sits on top of the alert stack (`STACK_ORDER` 5), where it leaves no gap between the others.
-- The sacrifice aura is read out of combat only: in combat the client hides the player's own auras from addons, so the last answer from before the fight stands.
+- The client hides the player's own auras in combat and for a whole battleground or arena. Each sacrifice buff is still read when `C_Secrets.ShouldSpellAuraBeSecret` lets it through; otherwise the last answer stands. Finrodi saw Pet Missing after sacrificing in Alterac Valley, since the buff was never seen there. The Demonic Sacrifice cast (`DEMONIC_SACRIFICE`, 18788) counts as sacrificed when its spell ID is not secret, and dying or a demon coming out clears it, as both take the buff. After a reload inside a battleground nothing is known until the buff can be read or the cast seen. Assuming a sacrifice from the talent alone would silence Soul Link builds, which have it but keep their demon out.
 - A pet can take a few seconds to come back after dismounting: `DISMOUNT_DELAY` (5 s) keeps the warning away meanwhile.
 - The warning is fitted to its text only with a background, so elements anchored to it keep their spot.
+- Warn While Unhappy (`petUnhappy`, off) reads `C_PetInfo.GetPetHappiness`, refreshed on the pet's `UNIT_HAPPINESS`
+  (registered only for a hunter with it on). `UNHAPPY` (1) is the lowest of its three levels, as the game's own
+  happiness icon reads them (`PetHappiness.lua`); content (2) does not warn. Its docs mark no secret return, so it
+  is read in combat too. It sits after the passive warning and before low health, whose warning is always
+  returned and left to its alpha curve.
 
 ### Scout
 - The game gives addons no list of what a creature casts or how it is built, so Scout's data is
@@ -1292,6 +1668,12 @@ NaowhForever_QoL/
   the database: Forever's client has no such table. Each spell's rank is Forever's own Spell table
   ("Rank 2"), shipped as numbers (`ns.ScoutPetRanks`) so no translated "Rank" text is parsed.
   Forever renamed Screech to Demoralizing Screech; the IDs are the same.
+- Forever's new pet abilities and ranks (Savage Rend, Swipe, Web, Thunderstomp 4) are in no
+  CreatureSpellData row: their ranks are the pet families' skill lines in Forever's own tables
+  (CreatureFamily, SkillLineAbility), and the beasts that teach them are the ones Wowhead Forever's
+  page of each spell lists under Taught by. Such a beast counts as tameable.
+- An ability's ranks include the ones no beast teaches, so a pet that learned a rank elsewhere is
+  read at its real rank and gets no alert for a lower one.
 - Your pet's rank of an ability is the highest rank in its spellbook
   (`C_SpellBook.IsSpellKnown(spell, Enum.SpellBookSpellBank.Pet)`), read again after UNIT_PET or
   PET_BAR_UPDATE. A taught rank above it is green; an ability your pet has no rank of is not
@@ -1337,6 +1719,14 @@ NaowhForever_QoL/
 - The form IDs are `GetShapeshiftFormID` values, the same ones the Threat Meter reads.
 - A reminder is fitted to its text only with a background, so elements anchored to it keep their spot.
 
+### Lava Jumps
+- Forever's player `UNIT_COMBAT` wounds expose a school but no liquid type. Require `IsSwimming()` or `IsSubmerged()` inside a dungeon or raid. Fire estimates lava and nature estimates slime. Damage on dry ground cannot start the timer. Shallow pools can be missed and steady spell damage in water can still match. The secret damage amount is never read.
+- The bar starts on the third matching tick of one school: two gaps `MIN_GAP` to `MAX_GAP` long within `SAME_GAP` of each other set the interval, so a caster's uneven hits do not. Once running, a gap that differs by more than `SAME_GAP` changes it only when the next gap agrees, so one stray spell hit does not.
+- Every tick restarts the countdown from when it landed, whichever way the server keeps its clock after a jump. A hit less than `MIN_GAP` after the last tick is a stray spell and is passed over, unless that tick was counted as dodged: then it is the dodged tick landing late, and the grade becomes MISS.
+- A tick that has not come `TICK_GRACE` after it was due was dodged if you jumped since the last one, and graded; with no jump, or a jump nowhere near the window, it means you left the lava, and the bar goes: only a jump in the window can clear a tick.
+- The jump has to reach the server while the tick is still ahead of it, so the window ends one world latency before the tick and is one jump long. A jump's length is measured on each landing (`MIN_AIRTIME` to `MAX_AIRTIME`, `AIRTIME` until then). PERFECT is the middle `PERFECT_SHARE` of the window.
+- `OnUpdate` runs only while the bar is counting: there is no jump event, so falling and liquid state are checked then. A jump can briefly leave the liquid. Landing on dry ground clears the bar.
+
 ### Quiz
 - The Quiz and Flight Timer use HIGH strata, like the Aim Trainer, so reminder text stays behind their controls.
 - `CAMPFIRE_SEATED` (1229739) is Forever's "Welcoming Campfire" aura, present only while seated at a campfire (probed 2026-09-24). "Campfire Nearby" (1283391) is an area aura from simply walking past one, so it is not used.
@@ -1367,6 +1757,29 @@ NaowhForever_QoL/
 - Shared results mark each letter with raid target icons, `{rt4}` (green triangle) in place,
   `{rt1}` (yellow star) elsewhere in the word and `{rt5}` (moon) not in it: chat cannot color text
   or show the colored squares other word games share.
+
+### Block Drop
+- Its keys reach the game only while a round runs: OnKeyDown stops a game key going on to the
+  player's bindings with `SetPropagateKeyboardInput(false)` and lets every other key through. That
+  call is refused in combat, so the window closes when combat starts and never opens in it.
+- A held move or soft drop repeats from the OnUpdate that already runs the fall (`REPEAT_DELAY`,
+  `REPEAT_EVERY`) until OnKeyUp; a repeated OnKeyDown for a key already held is ignored, so the
+  speed does not depend on the client's key repeat.
+- The seven pieces take the item quality colours (`ITEM_QUALITY_COLORS`), and each comes from a
+  shuffled bag of all seven, so no piece is missing for long.
+- Each block's light top and dark bottom edge (`EDGE_ALPHA`) are hairlines, so they stay one pixel
+  at any UI scale; the ghost and a used Hold piece leave them off, so they read as not solid.
+- A piece that cannot fall locks at once; a turn tries the piece in place, then one and two
+  columns either side (`KICKS`), so it turns against a wall.
+- Hold swaps the falling piece once per piece (`canHold`, reset when a piece locks), and the
+  Next column shows the three pieces after it (`QUEUE`).
+- A clear scores its lines' points, plus `COMBO_POINTS` for each clear in a row before it, half
+  as much again for a four-line clear right after another (`B2B_RATE`, which other clears end and
+  a lock without a clear does not), and `ALL_CLEAR_POINTS` when it empties the board, all times
+  the level. A short callout on the board names the best of these.
+- Enter starts or carries on a game but is never held back while a round runs, so chat keeps it.
+- The best score is the account's (`blockDropBest`). Closing the window mid-round, as landing
+  does, still keeps a new best.
 
 ### Boat and Zeppelin Timers
 - The game draws nothing for a boat or zeppelin on the minimap: no tracking type, area POI or
@@ -1412,35 +1825,44 @@ NaowhForever_QoL/
 - Every ship is timed as one instead, from a ride or a click at any of its docks. `TransportRoutes.lua`
   holds each one's round trip, when in it the ship reaches and leaves each dock, and the trigger
   segments on the way. It is generated by `python Tools/build/transport_routes.py` from
-  NauticusClassicResurrected's `data.lua`: psynct's NauticusClassic (MIT; the notice is in LICENSE.md)
-  with the Forever ships measured on Forever, including the Bravery's call at Southshore. Its seven
-  classic ships are NauticusClassic's data unchanged.
+  the transport data (the notice is in LICENSE.md). Its seven classic ships are unchanged but for the
+  Moonspray's round trip: Forever moved its Rut'theran Village dock.
+- The five Forever ships' round trips, dock times and trigger times come from the client's own path for
+  each (`TaxiPathNode`): 30 yards a second, gaining and losing 1 yard a second each second, plus its
+  stops. The same sum gives the classic ships' measured round trips to 2 ms. The recordings they
+  replace had the Mulgore skycutter 31.7 s a trip short (its stop at the Windshapers Dock went from 30 s to
+  60 s in build 71037) and Dalaran's dock 7.2 s early.
+- A saved cycle start was worked out from the old times, so the first read after 2.9.2 drops the saved
+  timings of the three ships that moved by more than `RIDE_MISS` (`Times.Retimed`):
+  Stormwind Harbor-Auberdine (3.8 s) and the skycutters to Dalaran (7.6 s) and Mulgore (32.9 s).
+  Those three go to your group and guild under a new name (`RETIMED_NAME`), so a version with the old
+  times neither sends us one nor keeps ours; the other ships are still shared with it.
+- 1.60.2 moves the docks at Auberdine and Rut'theran Village: the Stormwind Harbor boat's round trip
+  becomes 247.9325 s, and the Moonspray's changes too. Rebuild the routes when it goes live.
 - The Forever ships (the Bravery, Stormwind Harbor-Auberdine, both Zephras Isle skycutters and
   Powderfuse Port-Steamwheedle Port) used to be click-only on Journeys' estimates, which ran 12 to 23%
   long; the Bravery's, Stormwind Harbor's and the Dalaran skycutter's were outside `REFINE_BAND`, so
   a second sighting could never correct them.
 - The Forever ships are unnamed in the data, so each is named by its docks.
-- NauticusClassic keeps places on the whole-world map, so the generator fits world yards per continent
+- The data keeps places on the whole-world map, so the generator fits world yards per continent
   on the docks both share and stops if one is 20 yards or more from ours; all twenty-five are within
   14. The fit uses every dock: on the classic docks alone, Powderfuse Port is 26 yards out. Points
   tagged `rawp` (the Zephras Isle side) are already world yards on Zephras Isle's own continent, with
   x and y swapped.
 - A trigger segment is a piece of the recorded path, not a point: the path for `WINDOW` (4 s) either
-  side of each of NauticusClassic's trigger points, in `CHORD` (2 s) pieces. A single point misses
+  side of each of the data's trigger points, in `CHORD` (2 s) pieces. A single point misses
   rides: polled every 0.8 s at about 30 yards a second, a rider standing 15 yards off the recorded line
   has about one sample inside a point's 20 yards, and often none. That is the likely reason two
-  Alliance boats never timed for a player who rode them all; NauticusClassicResurrected's single point
-  on the Stormwind Harbor boat "tested at zero live registrations", and it recorded the Forever
-  triggers as runs of five points.
-- The Zephras Isle skycutters have no trigger points in the data (NauticusClassicResurrected times
-  them from the dockmaster's arrival announcement), so each of their legs gets one at its middle, on
+  Alliance boats never timed for a player who rode them all; the data's single point on the
+  Stormwind Harbor boat timed no rides live, and its Forever triggers are runs of five points.
+- The Zephras Isle skycutters have no trigger points in the data, so each of their legs gets one at its middle, on
   the longest stretch of it on one continent.
-- The Dalaran skycutter is also timed from its dockmasters' arrival calls (`TransportCalls.lua`), as
-  NauticusClassicResurrected does: Arcanist Laurain (256306) at Dalaran and the High Order Dockmaster
+- The Dalaran skycutter is also timed from its dockmasters' arrival calls (`TransportCalls.lua`):
+  Arcanist Laurain (256306) at Dalaran and the High Order Dockmaster
   (275269) on Zephras Isle, NPC IDs from warcraft.wiki.gg. A call is matched by the speaker's NPC ID
   from its GUID, not its text, so it works in every language. The game sends the line as monster
   chat (`CHAT_MSG_MONSTER_SAY`, YELL, EMOTE or the raid boss emote, all four heard), and it is the
-  ship's arrival: NauticusClassicResurrected measured three calls in a row exactly 347.0 s apart.
+  ship's arrival.
   - Laurain says a second, unrelated line 5 s after the call, so a dockmaster's lines after one are
     ignored until the ship has left and `QUIET` (5 s) more; a departure line would be ignored too.
     Someone who comes within earshot between her two lines takes the second as the arrival, 5 s late,
@@ -1459,7 +1881,7 @@ NaowhForever_QoL/
   356 second cycle gives and a 239 second one cannot.
 - No event says where the player is, so while the feature is on in a zone a ship passes through, or
   out at sea, `TransportRide.lua` reads `UnitPosition` every `POLL` (0.8 s) and stops in any other zone.
-  The zones are NauticusClassic's for each ship (`zones`): every dock's, the cities beside the
+  The zones are the data's for each ship (`zones`): every dock's, the cities beside the
   zeppelin towers, and Hillsbrad Foothills and Silverpine Forest under the Dalaran skycutter. A map
   goes through `SameMap` first, so Zephras Isle's second map (2665) counts as the island.
 - A ride counts when the player is within `TRIGGER_RADIUS` (20 yards) of a trigger segment, between
@@ -1472,26 +1894,20 @@ NaowhForever_QoL/
   within `RIDE_MISS` (3 s) of a whole number of cycles from the first one keeps it and measures the
   cycle from all of them, when that lands within `RIDE_BAND` (2%) of the data's; one that does not fit
   starts over. A click at either dock times the whole ship the same way.
-- Rides are not dropped at the weekly reset: NauticusClassic found the ships keep the realm's clock
-  through maintenance. If Forever's restart does move them, the next ride starts over.
+- Rides are not dropped at the weekly reset: the ships keep the realm's clock through
+  maintenance. If Forever's restart does move them, the next ride starts over.
 - A timed ship's tooltip is its name, then each dock with its departure (yellow, red under
   `LEAVING_SOON`, 30 s) or arrival (green), the colors at the top of `Transport.lua`.
 - Each stop's map position is worked out once, with `C_Map.GetMapPosFromWorldPos`, the first time
   its map is shown. Disable unregisters the events and hides the pins; nothing is built until the
   feature is first on in a zone with a stop.
 - Forever is one world, and a ship stands at the same place on every shard, so one timing of a ship
-  holds for every player. `TransportSchedule.lua` keeps one cycle start per ship (server clock),
-  from a ride on Forever, and `TransportTimes.Dock` uses it when no ride or shared timing is saved:
-  those ships count down from the first login. A timing of your own, or one shared with you,
-  replaces it, and the schedule is never sent on as yours.
-- The schedule uses the ships' cycles from `TransportRoutes.lua`. It holds the Horde zeppelins,
-  timed on 2026-10-21; a ship is added once it has been ridden on Forever. Whether a server restart
-  moves the ships is not known yet: if it does, the schedule is off until the next ride corrects it.
-  A cycle 0.1 s off adds about 25 s a day, so a ride a day or more after its timing checks it.
-- A schedule row is used for `SCHEDULE_CYCLES` (300) cycles after its timing, about a day, and then
-  shows as out of date: past that, a cycle 0.1 s off has drifted by 30 s, the yellow-to-red warning
-  window. A row can carry its own measured `period`, used in place of the route's. A ride or shared
-  timing has no such limit, because each new one corrects it.
+  holds for every player.
+- No timing ships with the addon. The Horde zeppelins had one from 2026-10-21, good for 300 cycles
+  (about a day), so every release since showed them as out of date. The ships kept their times
+  through the weekly restarts from 2026-11-24 to 12-21, but moved between 11-20 and 11-24, which a
+  shipped timing cannot follow.
+- A ship nobody has timed says how to time it in the Zone Timer, which has no tooltip to say it in.
 - The world map's dock pins are the town map's Boats & Zeppelins (`TownMap.lua`), so the times show
   there only with both switched on and need no switch of their own. Each pin finds its stops by its
   map and labels (`<map>:<label>`, the key `TransportData.lua` uses); a label with no stop of its own
@@ -1534,13 +1950,15 @@ NaowhForever_QoL/
   - NauticusClassic (`NauticSync`): `KWN4 4 id:since,... hash`, `since` in milliseconds from a cycle
     start, which is ours too (both come from its paths), plus its own lag, and the receiver adds its
     lag (`GetNetStats`), as NauticusClassic does. The hash must match (its StringHash) and each field
-    is its base-88 codec (`NautComms.lua`, MIT, psynct; the notice is in LICENSE.md). The Bravery's
+    is its base-88 codec (`NautComms.lua`; the notice is in LICENSE.md). The Bravery's
     id is not taken: the original NauticusClassic, still in use on Forever, sends its two-dock
-    classic cycle under that id.
-  - Asks: ForeverTransport's `Q|5` and NauticusClassic's `KWN4` list of every id but the Bravery's,
-    to the guild at login, the party or raid on joining a group, and those nearby (`YELL`) at login
-    and on entering a zone with a dock outside an instance, each channel at most once every
-    `ASK_GAP` (120 s). ForeverTransport answers with whispers, so whispers are heard too.
+    classic cycle under that id. Nor are the ships in `Times.Retimed`: its cycle start for them comes from the
+    old dock times.
+  - Asks: ForeverTransport's `Q|5` and NauticusClassic's `KWN4` list of every id it is heard for,
+    to the guild at login, the party or raid on joining a group, and those nearby (`YELL`) on coming
+    within `DOCK_RANGE` (300 yards) of a dock, then again while a ship there is not timed. Each channel
+    is asked at most once every `ASK_GAP` (120 s). Entering the zone was too early to ask: the dock was
+    often far out of yelling range. ForeverTransport answers with whispers, so whispers are heard too.
   - Like theirs, these carry no proof of who sent them, so a player could send a wrong one; your own
     next ride corrects it.
 - The Zone Timer (`transportZone`) lists every stop of your side in the zone you are in, each with
@@ -1557,14 +1975,44 @@ NaowhForever_QoL/
   change fits it again.
 - A profile switch reapplies one frame later (`ns.QueueReapply`), so a redraw that lands in that
   frame with the timers off in the new profile draws nothing.
+- Only Near the Dock (`transportZoneNear`, off by default) lists only the stops within `DOCK_RANGE`
+  (300 yards) of you, and hides the card when there is none. The range reaches between the docks a
+  town shares (Auberdine's three and Menethil's two are each under 200 yards apart), so they are
+  listed together, while a large zone or Stormwind's inner districts show nothing.
+- No event says how far a dock is, so with it on `UnitPosition` is read every `UPDATE_EVERY` (1 s),
+  only in a zone with a stop, and the card is drawn again only when the list changes.
 - It is built the first time the Zone Timer is on, so its mover is there when Unlock Mode opens.
   Its default place, `transportZonePos`, is where the old timer window sat.
 
 ### Mail
 - Quick Attach puts in one stack at a time, from a scan made at the click: each is checked in its bag slot and on the cursor before it goes in, and the next goes only once the last has landed (MAIL_SEND_INFO_UPDATE).
-- Its one `C_Container.PickupContainerItem` runs only from a click at the open mailbox, which is why the taint scan allows it.
+- Its one `C_Container.PickupContainerItem` runs only from a click at the open mailbox (an Attach menu row, a Send Groups press, or the Send tab for mail marks), which is why the taint scan allows it.
+- Mark Items for the Mail (`mailMarker`, off) adds Mail to the Junk Marker's modifier-click cycle: Unmarked, Junk,
+  Bank, Mail, Unmarked, skipping whichever of the three is off. Marks are item IDs for this character only, by GUID
+  (`mailMarks`), so a bank alt that receives them never attaches them back; they stay until cleared. A soulbound item
+  can't be marked. Marking Mail removes junk and bank marks the way Bank does, and marking Junk or Bank removes it.
+- A click on the Send tab (a post-hook on `MailFrameTab_OnClick` with a tab and tab 2) runs Quick Attach's queue on the
+  marked stacks of any kind, and the Attach menu offers them again as Marked for the mail. Not `SendMailFrame`'s
+  OnShow: the mailbox reopens on the last tab before switching to Inbox, and Reply opens the Send tab with no tab.
+- Mail by Group reads The Market's item groups (`ns.Market.Groups`) only when it runs, so with The Market off it says to make groups there and sends nothing.
+- Its rules (`account.mailGroups`) are kept per realm and faction, as the alts are: a name is a different character on another realm, and the items would go to them.
+- A rule is keyed by the group's name, and `Groups.OnChange` does not say which group was renamed, so a renamed group needs its rule set again. While the mailbox is open, that callback redraws the summary.
+- Quick Attach, marked mail and Send Groups skip items locked in Bags, including items locked after the scan.
+  Send Groups checks each attachment slot against the planned item and stack count before sending.
+  A missing, extra, changed or locked attachment stops the send and leaves the letter open for review.
+  Closing the mailbox, disabling the active feature or applying a profile cancels the attachment queue.
+- A press fills one letter from a scan made at the click, for the first recipient by name, through Quick Attach's chain (`ns.MailAttach`), and `SendMail` goes once the last stack has landed. `SendMail` is not hardware-protected (only blocked from /run), so it can go from that event. One press is one letter, so the player chooses each one.
+- C.O.D. and gold are set to 0 before each send, whatever the Send tab's money box holds.
+- Stacks are never split, so Keep keeps whole stacks: at least that many of each item, the first stacks in bag order.
+- A letter is sent only into empty attachment slots, so nothing the player put there goes with it, and never to the character you are on, whatever a rule set on another character says.
 
 ### Junk Marker and Junk List
+- Ask First records the stacks in the review. Automatic junk sales and selective grey sales record
+  their stacks at the start of the sale. Each step checks the slot, item GUID, quantity and locks.
+  New arrivals wait for another batch. The sale summary counts requests whose slots cleared by
+  the next check. Slow server updates can leave that total low.
+- Account locks also apply to marked bank deposits, Bag Space actions and Leftover Quest Items.
+  Each destructive action rechecks the stack and its lock even if the list is already open.
 - Players see Junk Marker and Junk List; the code, setting keys (`scrap*`), saved marks, the `NFSCRAP:1:` share
   string and Baganator's plugin id (`NaowhForeverScrap`) keep the old Scrap name, so saved settings, marks and
   shared lists carry over. `/nf scrap` still opens the list.
@@ -1607,9 +2055,14 @@ NaowhForever_QoL/
 - Each deposit checks for a compatible empty slot or enough unlocked matching stack space first. A full
   bank stops the session with a chat message before calling the move API. Specialty bag families count
   only for matching items. The result separates source stacks from the individual items they contain.
-- Only one deposit is in flight. Inventory and lock events advance it after both carried count decreases
-  and character bank count increases. `MOVE_TIMEOUT` stops a stalled operation, including a full bank or
-  a rejected item, without removing the remaining marks. The timeout is a watchdog, not a polling loop.
+- Deposits go through `BankMove.lua`, which Bank by Group shares. Only one move is in flight; a deposit that finds a
+  Bank by Group run moving waits for it (`Move.Wait`) instead of being lost for the visit. Under Move
+  Automatically it waits without a chat line and counts the marked items in your bags again when it runs; an
+  Ask First confirmation that waits keeps the counts its panel showed. Inventory and
+  lock events advance it after both carried count decreases and character bank count increases.
+  `MOVE_TIMEOUT` stops a stalled operation, including a full bank or a rejected item, without removing the
+  remaining marks. The timeout is a watchdog, not a polling loop. Bank Marker never splits a stack: a stack
+  that grew past the approved count ends the deposit.
 - A bank visit starts one session. Inventory changes alone never start another, so withdrawing a saved
   bank item does not immediately put it back. Closing the bank, combat, a mode change or disabling ends it.
 - While Bank Marker is enabled, Restock delegates grey selling to a selective pass that skips bank marks;
@@ -1618,8 +2071,45 @@ NaowhForever_QoL/
 - Bank API arguments follow the generated Container and Bank documentation. The Forever client remains
   the runtime authority; offline tests do not establish absence of taint or successful server transfers.
 
+### Bank by Group
+- Bank by Group starts off. At the bank a side panel lists The Market's item groups (`ns.Market.Groups`, read
+  only when The Market is loaded) with each group's rule, and Restock Bags, Empty Bags and Restore Bags. With
+  The Market off the panel says so and Empty and Restore still work. It follows `Groups.OnChange` once it has
+  seen The Market, so a group made or renamed while the panel is open shows at once.
+- A rule is Keep N (withdraw up to N of each item in the group) and Store (deposit everything of it past N).
+  Rules are QoL's own, not The Market's posting rules: they live in `bankGroupRules` (the account's default,
+  by group name) and `bankGroupChars[guid]` (this character's own), because each character's bank holds
+  different things. A character's own rule wins. Rule Changes (`bankGroupsScope`) picks where an edit goes;
+  an Every Character edit also drops this character's own rule for that group, so the default shows.
+- Restock deposits first, then withdraws, so the deposits free the bag space the withdrawals need. What the
+  bank does not have is listed in chat after the counts of what moved.
+- Empty Bags deposits every bag item but bound items (the Hearthstone among them), ammo
+  (`Enum.ItemClass.Projectile`) and profession tools, and adds what moved to `bankEmptied[guid]`. On Forever the
+  unbound tools are weapons of the Generic subclass (Mining Pick, Blacksmith Hammer, Skinning Knife, Arclight
+  Spanner) or Fishing Poles, read with `GetItemInfoInstant`; enchanting rods are bound. Restore Bags withdraws
+  those counts and forgets what came back or is no longer in the bank. What a full bag left behind stays listed
+  for the next Restore.
+- It moves through `BankMove.lua`, one move at a time, as Bank Marker does: the first move runs from the
+  button's click and the rest from `BAG_UPDATE_DELAYED` and `ITEM_LOCK_CHANGED`. When only part of a stack is
+  wanted it splits that part (`SplitContainerItem`) straight onto an empty slot or a matching stack with room
+  (`PickupContainerItem`) in the same call; if the cursor still holds anything it is put back with
+  `ClearCursor` and the run stops, so nothing is left on the cursor or locked. A whole stack goes by
+  `UseContainerItem`: with `Enum.BankType.Character` into the bank, with no bank type out of it, as
+  Blizzard's own bank buttons do.
+- One run moves at a time. A press while Bank Marker or another button's run is moving says so in chat and starts
+  when that run ends, planned then, so a Restore pressed during an Empty brings back what the Empty just stored.
+  Closing the bank, combat, or a run ending because the bank can no longer be used drops what waits. A start
+  the mover refuses says why: combat, an item on the cursor, or a bank that cannot be used.
+- Room is checked before each move, and a full bank or full bags stops the run with a chat line. Withdrawals
+  count only the backpack and bags up to `NUM_BAG_SLOTS` as room: the reagent bag takes only reagents, and
+  what its family reports on Forever is unverified.
+- Forever's character bank is `Enum.BagIndex.CharacterBankTab_1` to `_9`; it has no reagent bank or bank bag
+  slots. An item the server refuses (one that cannot be banked) stops the run by `MOVE_TIMEOUT`.
+- Bank Marker's Ask First panel and this one are both side panels, and showing one hides the other; when Ask
+  First closes at the bank, this panel comes back.
+
 ### Skyborne Spots
-- The game marks neither ley lines nor Elemental Convergences, so the spots come from two places: the list every player starts with (`SkyborneData.lua`, from tr0tsky's Skyborne Ley Line & Convergence Marker, under its MIT licence, whose notice stays in that file) and the ones this account finds. Casting the racial on a spot gives its buff, and where it was cast is saved.
+- The game marks neither ley lines nor Elemental Convergences, so the spots come from two places: the list every player starts with (`SkyborneData.lua`, tr0tsky's data under its MIT licence, whose notice stays in that file) and the ones this account finds. Casting the racial on a spot gives its buff, and where it was cast is saved.
 - The shipped list is tr0tsky's v0.4.0 data, 76 ley lines and 56 convergences, after Forever added spawn spots in most Eastern Kingdoms and Kalimdor zones. A spot this account found before it shipped is dropped from the found list on the first map draw of a session (`PruneFound`), so it is not pinned twice.
 - `SAME_SPOT` is 40 yards: a find this close to a known spot is that spot. `MIN_BUFF` is 60 s: the spot's buff lasts minutes, not a moment.
 - The game applies the buff a moment after the cast, so it is looked for `FIRST_LOOK` after and then up to `MAX_TRIES` times, `RETRY_DELAY` apart. `CAST_SLACK` lets a buff that started just before the cast's own time count.
@@ -1629,17 +2119,21 @@ NaowhForever_QoL/
 - The world map may load after this file, so switching on waits for Blizzard_WorldMap. The pin mixin is a global so the XML template can name it, made the first time it is switched on.
 
 ### Town Map
-- The service NPCs (`Shared/Game/Towns.lua`, which the Training Planner and Professions read too) come from Classic Era data: `[uiMapID] = { { x, y, category, name, title, class token (class trainers), factions ("A", "H" or "AH"), optional NPC ID } }`, x and y in map percent. NPCs Forever added sit last in each map's list. Forever redrew Stormwind, Mulgore, Redridge and the Eastern Plaguelands, so Classic positions there went through world coordinates.
+- The service NPCs (`Shared/Game/Towns.lua`, which the Training Planner and Professions read too) come from Classic Era data: `[uiMapID] = { { x, y, category, name, title, class token (class trainers), factions ("A", "H" or "AH"), NPC ID } }`, x and y in map percent. NPCs Forever added sit last in each map's list. Forever redrew Stormwind, Mulgore, Redridge and the Eastern Plaguelands, so Classic positions there went through world coordinates.
+- Every service NPC has its NPC ID, but for the two flight points named after their place: the game names an NPC in your language only once you have met it, so `NaowhForever_Locales/Towns/<code>.lua` (from `Tools/build/town_names.py`) carries each one's name and title by ID, and Find, the town pins, Zone Info and the Training Planner show them through `ns.TownName` and `ns.TownTitle`. The rest of the addon still finds an NPC by its English name. A row with no ID (a mailbox, a spirit healer) goes through `ns.L`.
 - `ns.TownCapitals` lists the capitals' maps: the game reports them as zones, so this is the only way to tell.
 - The town pins, the Boat and Zeppelin Timers, the Flight Point Reminder, Glimmer's spots and the Waypoint Pin read a map's data through `Places.SameMap`, so Zephras Isle's second map (2665) shows 2521's (Shared/README.md, Why).
 - `/naowh townaudit` checks that data against Forever by standing at each NPC: opening their window records where you are next to where the data puts them, in the account store (`townAudit[mapID][name]`).
 - The hint lines' light blue (`HINT`) goes through `SoftBlue`: the shade it always was, or the theme's lighter Accent once a theme changes the Accent.
-- The map calls `CheckMouseButtonPassthrough` on every acquired pin, and its SetPassThroughButtons is protected: from our refresh it is blocked in combat. Town pins take no clicks, so clicks reach the map anyway; zone exits and docks are separate clickable pins, so the vendor and trainer pins stay click-through. A zeppelin tower's pin has a second destination on right click. Their click opens the map with `C_Map.OpenWorldMap`, out of combat only (it cannot be called in combat), never the map's `SetMapID`: written from addon code, the map's `mapID` stays tainted for the session, and the next map opened in combat blocks the quest pins' SetPassThroughButtons.
+- The map calls `CheckMouseButtonPassthrough` on every acquired pin, and its SetPassThroughButtons is protected: from our refresh it is blocked in combat. Town pins take no clicks, so clicks reach the map anyway; zone exits and docks are separate clickable pins, so the vendor and trainer pins stay click-through. A zeppelin tower's pin has a second destination on right click. Their click opens the map with `C_Map.OpenWorldMap`, out of combat only (it cannot be called in combat), never the map's `SetMapID`: written from addon code, the map's `mapID` stays tainted for the session, and the next map opened in combat blocks the quest pins' SetPassThroughButtons. The click does nothing while `ns.GamepadOwnsPanels()`, as `Places.ShowMap`: `C_Map.OpenWorldMap` from addon code opens the map from tainted code, which the gamepad UI tracks, and gamepad players saw the gamepad action bar's `SetPreferredGamepadInteractTarget` blocked when the map closed.
 - Forever has no map links of its own (`GetMapLinksForMap` returns nothing), so the exits come from `ZoneExits.lua`. `EXIT_SHRINK` (0.6) makes an exit arrow 40% smaller than a pin, so it stands no bigger than the others, and `EXIT_LENGTH` is its length in its own widths.
 - Vendors & Trainers Only in Cities (`townCapitalsOnly`) keeps vendors, trainers and the bank off questing maps. Flight masters, innkeepers and stable masters (`EVERYWHERE`) are what a traveller looks for in any town, so they show on every map with it on, except stable masters, which only a hunter (`STABLE_CLASS`) sees; so do mailboxes and spirit healers, which are what you look for out in the world.
 - `townMinimap` is the minimap's mailboxes and `townMinimapSpirit` its spirit healers: `townMinimap` once held both, so existing profiles keep their mailboxes. `townMinimapNPCs` adds the service NPCs the Show in Town rows pick, with the world map's faction and class rules but not Vendors & Trainers Only in Cities: the minimap only reaches the town you stand in.
+- Reagents, Ammunition and Food & Drink were one switch (`townSupplies`) before each had its own: a player who set it keeps it on all three until they set theirs, once (`SplitSupplies`, on `ns.Apply`, so an imported profile carries over too).
+- Bowyers, gunsmiths and bow and gun merchants are `ammo` pins in `Towns.lua`, not `repair`, since arrows and shot are what a player looks for there. One who is a town's only repairer for a faction (Mu'uta, Synge, Starn, Brinna Valanaar) stays `repair`: a pin has one category, and a missing repair pin costs more than a missing ammo pin.
 - On OpenMap's seamless map the town pins of the zones beside the map underneath show too (Shared/README.md, Why), but its zone exits only the map underneath's: on one seamless map the neighbours' exits only doubled the arrows at every border. A town pin keeps its own map, which its flight-master tooltip asks about.
 - Which town pins show is chosen on the map itself, from the Town Pins button (`MapPinsPanel.lua`), and only there: the long list of town pin types is what you pick while looking at the map. Everything else is on QoL's Map & Pins tab and only there: a Map Options card (id `mapOptions`) and a Map Pins card (id `townMap`: Town Pin Size, then each module's pins under its title). No setting is in both places but Town Pin Size. The Map Pins card's search words include every town pin's name, so the options search still leads there. The keys stay in the QoL store, so saved settings carry over. The button shows whenever QoL is on, since the drawer is also where a switch that is off is turned back on.
+- With UnrealWorld the Town Pins button stands in the map's left column, not the top right: UnrealWorld puts its Search box in that corner and keeps the left column for other addons' buttons. The column is laid out by `Krowi_WorldMapButtons-1.4` when another addon has loaded it (it is not ours to ship); without it the button hangs under the game's map pin button. On a maximized map the drawer then opens to the button's right, over the map, so it is on the DIALOG strata.
 - Map & Pins is the home of every map pin and map option: the town pins, QoL's own Unexplored Areas, Zone Levels, Fishing Levels and Skyborne Spots, Discovery's quests, rares, library books and Sleeping Bag steps, and the Dungeon Journal's entrances. Each of the last adds a section to `ns.Shared.MapPins` (`{ title, order, store, switch, rows, map }`), and `ns.Shared.MapPinSections()` hands them back by `order` (10 to 14 the map options, then the sections with no `order`, which count as 50, in load order, and Skyborne last at 60). A section's `title` is its group; one with no title continues the group above. Sections marked `map` (Unexplored Areas, Zone Levels, Fishing Levels, Quest Area Tint) are the Map Options card's rows, the rest follow Town Pin Size on Map Pins under their titles. Rows of another module's store are `lent`, so a card's Reset and changed count leave them to their module. A module that is not loaded adds nothing, and a section whose `hidden` says so is left off (Skyborne Spots for anyone not Skyborne). Drawer rows dim and lock while their `needs` fails: the town rows while Town Pins is off. A town row with a `class` shows only for that class (Stable Masters, hunters). The drawer has its own Town Pins switch, so the town pins can be turned back on from the map.
 - The Town Pins button sits in the map's top right corner, left of the buttons the map keeps there and at their size, so they read as one row. Those are found by where they sit, not by name, so a map with more, fewer or none of them still gets a free spot.
 - The drawer is the options window's look: a header strip in the panel color, small accent group titles and ruled rows with the switch on the right. It is the map's child, so it opens, closes and scales with the map, `PANEL_LEVEL` over the map's pins as the Dungeon Journal's drawer.
@@ -1669,11 +2163,21 @@ NaowhForever_QoL/
 - Only the map frame's scale changes, so its pins, the Town Pins drawer and the quest log scale with it. An anchor's offsets are in the frame's own scale, so they are corrected to keep its top left corner where it was on screen.
 - The grip is the options window's own (`UI-ChatIM-SizeGrabber`). Dragged away from the map's top left corner the map grows, towards it it shrinks, by how far the cursor is from that corner in screen pixels, so the distance does not change as the map's own scale does. It snaps to `STEP_PCT` between `MIN_PCT` and `MAX_PCT`; right click puts it back to 100%. A drag the map's hiding cuts short keeps the size it got to.
 - The full screen map is drawn at the game's size: its Maximize sets the scale back to 1 and hides the grip, Minimize puts ours back.
-- The title bar moves the map: an invisible handle over it, short of `TITLE_BUTTONS` on the right so the map's own buttons still work. It places the map by hand while the cursor moves, never with StartMoving, so the game does not save it as a user-placed frame. The spot (`mapSizePos`, the top left corner in UIParent units) is kept at least `KEEP_ON_SCREEN` on screen.
-- The game puts its panels back in place when one opens or closes (`UpdateUIPanelPositions`), so after it does, a saved spot is put back. That hook also notes where the game put the windowed map (`home`), even with a saved spot and after a /reload, so right-click on the title bar, or turning QoL off, puts it back there. Opening the map places it before showing it, so the hook takes the map's spot while it is shown or is the panel being placed, never a hidden map's stale one. Addon code never calls `UpdateUIPanelPositions` itself: that would taint the secure `FramePositionDelegate`.
+- The title bar moves the map: an invisible handle over it, short of `TITLE_BUTTONS` on the right so the map's own buttons still work. It places the map by hand while the cursor moves, never with StartMoving, so the game does not save it as a user-placed frame. The spot (`mapSizePos`, the top left corner in UIParent units) keeps at least `KEEP_ON_SCREEN` of the handle on screen, while dragging and each time the map is placed: a spot saved at another UI scale or resolution can be off this screen.
+- The game puts its panels back in place when one opens or closes (`UpdateUIPanelPositions`), so after it does, a saved spot is put back. That hook also notes where the game put the windowed map (`home`), even with a saved spot and after a /reload, so right-click on the title bar, or turning QoL off, puts it back there. Only a TOPLEFT-to-TOPLEFT anchor is noted, the game's left panel slot: Minimize lays the panels out once while the map still has the full screen map's TOP anchor, and keeping that as home put the window at the top of the screen. The game then puts the map in its left slot through the panel manager's own method, which the hook does not see, so every Apply on the shown, windowed map notes it too; our own spot is TOPLEFT to BOTTOMLEFT and is never noted. Opening the map places it before showing it, so the hook takes the map's spot while it is shown or is the panel being placed, never a hidden map's stale one. Addon code never calls `UpdateUIPanelPositions` itself: that would taint the secure `FramePositionDelegate`.
 - With QoL off, the hooks return straight away and the map is left where the game, or another map mover, puts it. Turning QoL off puts the scale and the game's spot back once (`applied`). Turned on with the map open, the spot it is in is noted as `home` first.
 - Works in combat: Forever's world map has no secure frames (nothing in Blizzard_WorldMap or Blizzard_MapCanvas inherits a secure template, and the game itself resizes it in combat), so a full screen map opened in a fight is drawn at the game's size straight away.
 - Stands down while `ns.GamepadOwnsPanels()`: the map is left where the game puts it and the grip and handle are hidden. The gamepad UI focuses the map inside `ShowUIPanel`, after its OnShow, and builds its footer bindings from there; our scale and anchor in that OnShow tainted that path, which tainted Blizzard's binding-group counter (`nextBindingGroupId`) for the rest of the session, so every gamepad binding change was blocked in combat.
+
+### Game Windows
+- Off by default (`moveWindows`). Character, Spellbook & Talents (`PlayerSpellsFrame`), Merchant, combined Bags, Mail, Trainer, the quest and gossip dialogs, Friends, Bank, Dressing Room and Macros (`WINDOWS`). The world map and its quest log are the Map Window's, the Professions window the Professions module's and the auction house the Market's, so they are left out.
+- A strip of ours over each title bar, short of the close button (`CLOSE_ROOM`; `room` for the spellbook's maximize button) and, on the bags, after the portrait button (`PORTRAIT_ROOM`) so its settings dropdown stays clickable, takes the drag and, with Ctrl held, the mouse wheel. The strip only takes the wheel while Ctrl is down over it (`MODIFIER_STATE_CHANGED` while hovered), so a wheel without Ctrl still reaches the window. The game's frames get no scripts: they are moved with `StartMoving`, sized with `SetScale`, and `SetUserPlaced(false)` keeps the game's layout cache out of it, as the Character Panel's mover does.
+- The spot is kept per account (`blizzardWindows`: the top left corner in UIParent units and the scale), as the game puts its panels back on every show and whenever another opens or closes: the spot is put back after `ShowUIPanel`, `HideUIPanel`, `UpdateUIPanelPositions`, and `UpdateContainerFrameAnchors` for the bags, which also set their own scale. Sizing keeps the top left corner where it was.
+- A window the game marks protected is left alone, never given a strip, so nothing here moves or sizes a secure frame, in combat or out. Load-on-demand windows (spellbook, trainer, macros) get their strip when their addon loads.
+- The character window is the Character Panel's to move while that panel is on, so its strip is hidden then.
+- EllesmereUI's Shifter moves and sizes every one of these windows. While it is on (`EllesmereUIDB.shifterEnabled`, as the Map Window checks) this stands down entirely, so the two never fight over a window.
+- Stands down while `ns.GamepadOwnsPanels()`, for the reason the Map Window does.
+- Turned off, the hooks stay (they cannot be removed) but return at once, the strips hide and moved windows go back to their usual size, except the bags (`ownScale`), whose size the game's container layout sets again next time it runs; each goes back to its usual place the next time the game lays it out. `/nf windows reset` and the card's Reset forget every spot.
 
 ### Restock
 - `FAMILIES` are the class spells that use a vendor reagent on Forever, from its SpellReagents data (build 1.60.1.69913). Each family lists its ranks from lowest; the highest rank you know sets the reagent, so a rank 2 Prayer of Fortitude asks for Sacred Candles, not Holy Candles.
@@ -1686,12 +2190,31 @@ NaowhForever_QoL/
 - Forever files some of its own cooking under Consumable: Other (`OTHER_SUBCLASS`): Prowler Steak, Sunrise Omelette, Darkclaw Bisque and Smoked Redgill among them (Item table, build 1.60.1.70862). An Other item counts only when its spell is the localized Food (`FOOD_SPELL`, 433) or Drink spell, so the rest of Other stays out.
 - Items that restore health and mana in one (`ns.IsFoodAndDrink`, the Enriched Manna Biscuit among them) count as food and as drink, by ID: their spell name says at most one of the two.
 - The Installer's Naowh profile shipped Food Maximum Required Level at 0 until November 2026. No food or drink passes that, so the reminder said Food 0 left in every rested area. `MigrateFoodLevel` puts a saved 0 back to the default once per profile (`restockFoodLevelMigrated`); a 0 chosen after that stays.
+- Away from a rested area (out in the world or in an instance) and out of combat, the reminder lists only what
+  matters there (`FieldLines`): the hunter's equipped ammo at its own amount with Also Outside Towns on
+  (`restockHunterAmmoAnywhere`, off), and a warlock's Soul Shards (item 6265) at or below Remind Me When Shards
+  Fall To with Soul Shard Reminder on (`restockSoulShards`, off). Soul Shards are made in the field, not bought,
+  so they remind everywhere. The shard's item data is asked for on Apply while that is on, so its line is named. Ammo and shards are spent in combat, where the alert is hidden;
+  `PLAYER_REGEN_ENABLED` checks again. With neither on, nothing shows away from towns, as before.
 - Quivers, ammo pouches and soul bags do not count as room: only plain bags (`PLAIN_BAG`) add free slots.
 - The bag scan runs after every bag change while resting, so it reads each slot's item ID and, through one reused item location, its count and quality, not `C_Container.GetContainerItemInfo`, which builds a new table per slot: about 66 KB of garbage per scan with 96 full slots. A grey counts as junk by its sell price (`C_Item.GetItemInfo`); only a grey whose item data is not loaded yet reads that table, for `hasNoValue`. With Junk & Full Bags off, greys are not looked at.
 - The reminder pulses `FLASH_LOOPS` times when it appears, then stays solid until it is dealt with; refreshed as bags change, only a new appearance pulses.
 - It shows on reaching a rested area, and again `SETTLE_DELAY` after a vendor closes if anything is still short: bags settle a moment after the last purchase or sale. Restocked from the bank, mail or a trade, the list follows while it is up.
 - A purchase returns what it spent because GetMoney() does not drop until the server answers. A vendor that sells in bundles (arrows by 200) only takes whole bundles, so the amount rounds up to one.
+- Your Items is kept per character, in the account store (`restockItems`, keyed by `ns.CharKey`), since what one
+  character keeps (a hunter's pet food, a rogue's poison vials) means nothing to the next. Each item is wanted like a
+  reagent: it joins the reminder's list and Buy at Vendors tops it up, under the same gold check. An item that is
+  also a reagent or the ammo you carry is wanted at the larger of the two amounts. A new item starts at one stack.
+- Shift-clicks add an item only while the list window is open: the `HandleModifiedItemClick` hook is installed the
+  first time it opens and returns at once while it is closed, so the bags and chat links work as always.
 - Auto Repair and Auto Sell Junk work at the vendor whether or not the reminder is on. Reagents are cached at switch-on so the reminder can name ones the client has not seen this session.
+
+### Bulk Buy
+- It takes over only when the game opened its own split popup (`StackSplitFrame`) on the clicked button during that same click, so a Shift-click that put a link in chat, a buyback, and an item sold one at a time are left alone, even with a popup still up from an earlier click. It hides that popup and asks with `ns.PromptText` instead.
+- The popup is left up while a key is still held in it (`StackSplitFrame.down`): its OnHide replays those key releases through RunBinding, which must not run from addon code.
+- Items paid in tokens, items or currency (`hasExtendedCost`, `currencyID`) keep the game's popup and its own confirmation, and so does an item where one purchase already buys all you can afford, carry or the vendor has.
+- The most it offers is the least of what fits in bags that take the item (a quiver takes only ammo), what you can afford and the vendor's stock, in whole bundles. It buys in purchases of at most `GetMerchantItemMaxStack`, all sent at once, as Restock and the Professions Shopping List do.
+- Off with the Gamepad interface style: the game's popup is part of the controller navigation there.
 
 ### Lockpicking Skill
 - `LockboxData.lua` comes from Forever's own tables (`Tools/build/lockboxes.py`, wago.tools): an item's ItemSparse
@@ -1713,6 +2236,25 @@ NaowhForever_QoL/
 - Not yet checked in the client: that Forever still ranks Lockpicking as a skill rogues raise by picking locks,
   not by level.
 
+### Open Containers
+- What counts is the game's own `hasLoot` on the slot, so nothing is listed by hand and a container Forever adds works
+  the day it appears. A box whose tooltip still says Locked waits until it is picked. Quest items, items you protect
+  in Bags and items marked as junk are left alone, so Protect is how you keep one closed.
+- `UseContainerItem` does whatever a right-click would, so at a vendor it sells, at a mailbox it attaches and in a bank
+  it deposits. Every one of those is asked about right before each use (`AtWindow`), by the window and by the game's
+  own interaction, since a bag or vendor addon may hide the window. Gossip, quest and flight windows wait too, as
+  the loot window would close them.
+- It also waits for combat, stealth, a cast or channel, a loot window, something on the cursor and a spell looking for
+  its target, which a use would hit. While it waits it listens for each of those to end (`WAKES`), and only then.
+- One container opens at a time, half a second after the last bag change. With Auto Loot off, what is in it is taken
+  too (`isFromItem` on LOOT_OPENED), but only from one this opened, and within `GIVE_UP` seconds of the use: one that
+  failed to open must not have the next box you open by hand emptied.
+- It counts as opened when you have fewer of it, and a count that rose meanwhile, as one more looted makes it, is not
+  held against it. One that isn't gone after two tries, such as one that needs a higher level or holds something you
+  can't carry two of, is left until you reload or change the setting, and the next container is tried meanwhile.
+- Free Slots Needed counts plain bags only, as a quiver or herb bag takes little of what comes out.
+- Not yet checked in the client: that a wrapped gift doesn't count as having loot.
+
 ### Quest Item Info
 - No table in the game or the addon says which quest an item is for, so the links are learned while the quest is in
   your log: its item objectives (an objective's text holds the item's name), its usable item
@@ -1730,13 +2272,59 @@ NaowhForever_QoL/
   (`GetContainerItemID`, `GetQuestIDForLogIndex`, `GetQuestObjectiveInfo`), never a table per slot or entry, and
   asks whether an item starts a quest once per item a session.
 
+### Leftover Quest Items
+- It reads the links Quest Item Info learned (`ns.QuestItems.Store`), so it needs that switch on, and works only
+  when the Find button opens it: nothing is registered until then, and its bag listener goes with the window.
+- An item is listed only when all of these hold: it is a Quest-class item (`Enum.ItemClass.Questitem`) that binds as
+  a quest item (`Enum.ItemBind.Quest`, read from `C_Item.GetItemInfo`); it has at least one learned quest; every
+  learned quest, and the quest it starts, is flagged completed and not in your log; the bag slot does not start a
+  quest that is not done; and, when the Quest List's quest data is there (`ns.CompletoQuestData.Items`), no quest
+  that data says needs the item is undone. Anything else stays off the list: deleting an item a quest gave you
+  can abandon that quest, so an unsure item is never offered.
+- A quest that is only gone from your log (abandoned, not handed in) does not count as done: you may take it again.
+- The quest-bound check keeps out items that bind when picked up and still matter after their quest, such as
+  attunement keys and amulets, and trade goods a quest asked for. An item whose data is not loaded is left out.
+- Reading the quest data loads the Discovery Data addon the first time, as the Quest List does.
+- Delete takes a second click on the same row within `CONFIRM_WINDOW` seconds, one stack a click; the first prints
+  what it will delete. A warning, not a popup: `DeleteCursorItem` runs only straight from a click on Forever and is
+  blocked from a confirmation button (see Bag Space). At the second click the slot and its quests are read again;
+  if the item moved or a quest it is for is no longer handed in, nothing is picked up and the list is rebuilt. If
+  the delete does not take, the item stays on the cursor with a message to drop it outside the bags, where the
+  game asks as usual.
+
+### Item Uses
+- It answers "can I get rid of this?" for an item in your bags or bank, so it adds lines only to a tooltip opened
+  from a bag slot (`GetBagItem`), never at a vendor, in the Auction House or on a link, and nothing in combat.
+- What counts as a use: a quest that needs it (the Quest List's data, the links Quest Item Info learned, and the
+  quest the item starts), a recipe (`ReagentUses.Best`: one you know, else one an alt knows, else how many use it),
+  a spell you know that takes it (Restock's reagents), a profession tool (Bag Space's list), a gear set, your BiS
+  lists. A quest of another class, faction or profession, or one closed to you, is not a use, nor is one the Quest List
+  leaves out as not in Forever (`Q.Listed`), unless it is in your log or handed in.
+- "No quest or recipe we know of needs this" is all it ever says against an item, never that it is safe to delete:
+  the data does not know every vendor or event turn-in. It shows only on trade goods and miscellaneous items, and
+  only while both the quest and the recipe data are there; gear, consumables, spell reagents, and anything you can
+  use, open, unlock or hand in get no such line. In build 71619's item list 412 trade goods have a use in the
+  data; those without one are mostly supply crates, clams, tools and items with a Use.
+- A quest item with no known quest says just that. The game abandons a quest whose given item is destroyed.
+- A line another feature already shows is left out: Quest Item Info's quests, Loot Intelligence's recipes and main BiS
+  list, the BiS List's Show on Tooltips, and a quest the Quest List's Quest Tooltips name. Those name a quest only while
+  this item's own objective is unfinished, so once you have enough of it the line comes from here (`QuestListNames`).
+- The first tooltip loads the quest and recipe data (Discovery Data and Professions Data), so it takes a moment
+  longer. An answer is kept for a second, as the game rebuilds an open bag tooltip several times a second.
+- The tooltip post-call is added the first time the switch is on and returns at once while it is off: a post-call
+  cannot be taken back.
+- Not yet checked in the client: whether the game already names an item's gear sets on its tooltip. If it does, the
+  Gear set line is left out.
+
 ### Quest Reward Sell Price
 - Forever's quest reward tooltips (`C_TooltipInfo.GetQuestLogItem` in the quest log, `GetQuestItem` at the quest
   giver) come without the Sell Price line a bag item's tooltip has. The line is added from `C_Item.GetItemInfo`'s
   sell price times the reward's count, through the game's own `GameTooltip_OnTooltipAddMoney`, so it reads like
   the bag tooltip's.
-- It is left out when the tooltip already has a Sell Price line, so a server fix never shows it twice, and on
-  items with no sell price.
+- It is left out when the tooltip's own Sell Price line carries a price, which the game then shows, so it never
+  shows twice, and on items with no sell price. The game draws that line only when it has a price
+  (`TooltipDataRules.SellPrice`), and Forever's quest reward tooltips send it without one, so a line alone does not
+  count.
 - The tooltip post-call is added the first time the switch is on and returns at once while it is off: a post-call
   cannot be taken back.
 
@@ -1758,6 +2346,10 @@ NaowhForever_QoL/
 - It reads on `PLAYER_EQUIPMENT_CHANGED`, `ZONE_CHANGED_NEW_AREA` and `PLAYER_ENTERING_WORLD`, registered only
   while a switch is on. Unlock Mode shows a sample of each reminder that is on (the cloak, and a Fishing Pole,
   6256).
+- Missing Weapon Reminder (`missingWeaponReminder`, off) shows the empty slot's own art
+  (`C_PaperDollInfo.GetInventorySlotInfo`) while the main hand is empty, and for a hunter the ranged slot too.
+  An empty slot counts whether it reads nil or 0, since Forever reports an empty ammo slot as 0. Equipment
+  reads are not secret, so it follows `PLAYER_EQUIPMENT_CHANGED` in combat too.
 - Argent Dawn Commission (12846, Robin asked for it) gathers Scourgestones only in Western and Eastern
   Plaguelands (maps 1422, 1423, from `C_Map.GetBestMapForUnit`) and Scholomance and Stratholme (instances 289,
   329). There it shows while the trinket is in your bags, elsewhere while you wear it. Its switch also adds
@@ -1770,13 +2362,23 @@ NaowhForever_QoL/
 - Ctrl-click hides the bags icon until you leave the Plaguelands (`skipped`), and the worn icon like the others.
 
 ### Waypoint Pin
+- Use Metric Units starts off. It shows whole meters below 1 km and kilometers to one decimal place on
+  the pin and Navigator Bar. Fade Up Close and Arrival Distance show and accept whole meters.
+  The game reports yards, so both thresholds stay stored in yards. Switching units leaves walking
+  time and the actual fade and arrival distances unchanged.
+  A distance set in meters can fall between five-yard marks. In that case the yard slider uses
+  one-yard steps so it can show the nearest yard.
 - Quest Objectives and Downward Arrows are independent switches, initially off. Objectives come from the tracked quest or guide context and refresh on quest-log changes, which do not bring back a pin that went inside the quest's area. The three chevrons use the existing shared arrow art and disappear in off-screen and arrival modes.
 - Follow RestedXP is initially off and uses the shared guide waypoint feed. Guide destinations skip our manual-pin auto-clear; if native navigation ends at arrival, the pin waits for the next guide destination. RestedXP's own arrow stays shown throughout. A manual pin temporarily takes priority until the next guide destination.
 - Follow Polestar is initially off and uses the same feed, from Polestar's public `Polestar.Nav.API` (Core/Integrations/Polestar/README.md). Polestar's Next Stop, on with it, pins the end of the leg Polestar's arrow is on (the flight master, then the landing) rather than the end of the trip.
-- One guide feeds the pin at a time: Follow Polestar and Follow RestedXP each grey out while the other is on and its guide is loaded, and while their own guide is missing or too old, with the reason on the row. A switch that is on is never greyed, so it can always be turned off. Turning one on turns the other off, even one whose guide is not loaded now: left on, it would come back on beside this one once its guide is turned on again. A switch left on whose guide is missing feeds nothing, holds the other back from nothing, and notes why on its row.
+- Follow Zygor starts off and pins the destination shown by Zygor Forever's arrow, including its current travel stop.
+  Hide the arrow or clear its target to clear the guide pin. A manual pin takes priority until the next Zygor destination.
+- One guide feeds the pin at a time. Follow Polestar, Follow RestedXP and Follow Zygor grey out when another loaded guide
+  is following, or when their own guide is unavailable. An enabled switch can always be turned off. Turning one on
+  turns the others off, including guides that are currently unloaded.
 - The Navigator Bar's clear button lets go of a guide's destination through `ns.DismissGuideWaypoint`, so the feed that placed it can tell its guide (Polestar hides that goal until it moves on); any other waypoint clears as before.
-- On a route's stop with another after it (`ns.WaypointRouteCanSkip`), the Navigator Bar shows a skip button beside the clear, which places the next stop (`ns.WaypointRouteSkip`). It is read when the target changes, so it goes on the last stop.
-- The card's rows are in two groups, Guides and Display, so the two-column layout pairs Polestar's Next Stop with Follow Polestar, not with Follow RestedXP.
+- On a route's stop with another after it (`ns.WaypointRouteCanSkip`), the Navigator Bar shows a skip button beside the clear, which places the next stop (`ns.WaypointRouteSkip`). It is read when the target changes, so it goes on the last stop, except on a route that goes round (Farm's loop), where the next is its first.
+- The card's rows are in two groups, Guides and Display, so the two-column layout pairs Polestar's Next Stop with Follow Polestar.
 - It follows the game's navigation frame (`C_Navigation`), so quests, your corpse and map pins get it as well as `ns.PlaceWaypoint`'s spots, which it names. A user waypoint counts as ours when it lies within `SAME_SPOT` (map percent) of `ns.placedWaypoint`.
 - A map pin's or corpse's navigation point is the spot on the ground: the ring at the line's foot goes there and the pin stands above it. A quest giver's is over their head, where the pin goes as it is, with no line down.
 - The game clears a map pin on arrival, but it keeps tracking a quest, and Forever reports a quest reached only right on its point. So for a tracked quest the pin and cue go within `QUEST_NEAR` (40 yards) of its point, the quest's area or the quest giver, and come back past `QUEST_LEAVE` (55), so walking about the area does not make them flicker. The game has no call that says you are inside a quest's area (Forever's QuestLog and Navigation docs: only map points, `IsOnMap` and a display state), so the distance stands in for it. Other targets use Arrival Distance (`waypointArrive`, 5 yards by default) and come back `LEAVE_MARGIN` (2) yards past it. The navigator stays.
@@ -1832,13 +2434,22 @@ NaowhForever_QoL/
 - Chat payloads can be secret; nothing in one is worth recovering, so a secret one is dropped.
 - Count Bank Items adds the bank Alts.lua saved (`ns.BankCount`) to the bags: on Forever, `C_Item.GetItemCount`'s bank flag left the bank out (reported in game). The bank is saved when it opens, so a character's bank counts from its first visit to the bank.
 - Hide Blizzard Loot Window takes every slot on LOOT_READY, one every `LOOT_STEP` (0.05 s). The window still opens and closes as normal, as hiding it would close the loot: it is shrunk to `SHRUNK` scale instead. Its open and close animations both drive alpha, so alpha cannot hide it, and it is clamped to the screen, so it cannot be moved off it. The taint scan allows its two `LootFrame:SetScale` calls.
-- The window stays full size whenever something would be left for the player: a group roll, a locked item, or bags too full. An item that tops up a stack already in the bags needs no free slot, so full bags alone do not bring the window back. Still open `LOOT_GRACE` (1 s) after the last slot, something could not be taken, so the window comes back. Only a full-bags error during a loot matters, so errors are listened to only while one is open.
+- The window stays full size whenever something would be left for the player: a group roll, a locked item, a Bind on Pickup item with Leave Bind on Pickup Items on, or bags too full. An item that tops up a stack already in the bags needs no free slot, so full bags alone do not bring the window back. Still open `LOOT_GRACE` (1 s) after the last slot, something could not be taken, so the window comes back. Only a full-bags error during a loot matters, so errors are listened to only while one is open.
+- Leave Bind on Pickup Items reads the bind type from `C_Item.GetItemInfo`, which is nil for an item the client has not cached yet. That item is left too, so a Bind on Pickup item is never taken by mistake.
 - The window gets its size back after its close animation finishes, so it never flashes on the way out.
 - A Spacing of -1 lets neighbouring lines share one border.
+- Quest Item Border uses the bag slot's `C_Container.GetContainerItemQuestInfo`, as the bags do: a quest it starts and you have not taken gets the !, any other quest item the border. The item may not be in the bags yet when its loot line arrives, so lines read it again once the bags settle; an item not found in the bags is marked from its Quest item class alone. The quest mark takes the quality border's place, as in the bags.
+- The gold per hour session is saved per character at logout while Gold per Hour or its box is on (`lootFeedSessions` in the account settings, by `ns.CharKey`), which also fires on a reload. A reload always picks it back up, its clock counting the reload, since `GetTime` carries on. After a real logout it comes back only with Keep Session After Logout, with its clock stopped until the next loot, so the time logged out is not counted.
+- Start and stop (Shift+Right-click on the box, or the Loot Session window's button) start the clock at once, rather than at the next loot, so a manual start times the farm from the click. With Start Manually on, a new or reset session counts nothing until started, and one brought back after a logout comes back stopped.
+- A price you set, or an ignored item, is kept per item ID across the account. Setting either one revalues that item in the current session at once; past sessions in the farm history keep the value they had. An ignored item still shows in the feed, without a value. Dropping an item on the Prices tab opens the same menu as right-clicking one on the Session tab, so an item can be priced before it drops.
+- Report sends one chat line, kept within the 255-character limit: the session's totals, then as many of the most valuable items as fit. Reset Instances calls the game's reset; the game itself refuses when someone is inside or you are not the leader, and Instance Tracker announces the reset as it does any other.
+- The Loot Session window lists items by item ID, as every shared item row does, so two random-suffix versions of one item show under the same name, each with its own count and worth.
+- Quest Border Color desaturates the mark before tinting it, so any color comes out true rather than mixed with the gold. Brightness over 100% shows an additive (ADD blend) copy of the mark at the extra alpha.
 
 ### Loot Rolls
 - Everything comes from the game's loot history (`LOOT_HISTORY_UPDATE_DROP`, `C_LootHistory.GetSortedInfoForDrop`): it already sorts the rolls (Need, then Greed, then Pass, then those still choosing) and names the leader and the winner. The combat log is closed on Forever and chat roll lines are worded per language, so neither is read.
 - It is its own window, not a part of the game's roll frames: those close the moment you click Need, Greed or Pass, before anyone else has rolled.
+- Under Master Loot the master looter hands items out and no one rolls on them, so their drops in the history never settle and kept the window up. A drop is left out under Master Loot until someone in it picks Need, Greed or Pass (`Rolled`); Blizzard's own loot history likewise skips its roll tip under Master Loot.
 - A drop stays `KEEP_SETTLED` (60 s) after it is won or everyone passed, and at most `KEEP_OPEN` (5 min) while it never settles (you left the group). Past `MAX_DROPS` (8) the oldest settled drops go first; one still being rolled on stays until it settles or times out, so it never drops out and comes back.
 - The drop's IDs, its link and every player's name and class are checked with `issecretvalue` first, as the Dungeon Journal reads the same history; a drop or a player the game keeps secret is left out.
 - Close hides the drops on screen for good, even while they are still rolled on; the next new drop brings the window back.
@@ -1847,8 +2458,14 @@ NaowhForever_QoL/
 ### Roll Bars
 - It restyles Blizzard's own GroupLootFrame1-4 in place (hooks on `GroupLootFrame_SetupItemDisplay` and `GroupLootContainer_Update`) rather than drawing its own, so the roll buttons stay Blizzard's. `GroupLootContainer` is a managed bottom frame and is never moved: the frames are anchored to Roll Bars' own anchor instead, which sits on the container until the player moves it. Blizzard places the container only once it first shows a roll, so until then the anchor uses `DEFAULT_Y`.
 - Everything Roll Bars changes on a frame is put back when it is turned off: the regions it moves are snapshotted the first time it styles a frame.
+- On the Forever skin the countdown is centred until a place is picked, as the frame's border covers the bar's right end, and the background is the theme's until a color is picked. The Naowh skin keeps the stored values.
+- With Icon Border on Item Quality the Forever skin fits the game's icon frame to the icon. Turning Roll Bars off always sets its own place and size again, as Icon Border can have been changed since.
 - The roll counts and who rolled come from the loot history (`LOOT_HISTORY_UPDATE_DROP`, `C_LootHistory.GetSortedInfoForDrop`), matched to a popup by its link the first time it shows, as picks made before it showed are already in the history. Every ID, link and name is checked with `issecretvalue` first.
+- The hover lists a button's picks by roll, highest first, with main-spec Need above off-spec Need as the game ranks them; the history's `isWinner` gets Blizzard's own loot history checkmark (`lootroll-icon-checkmark`). A pick the history has no roll for yet keeps its blank or "off spec".
 - Blizzard hides its popup as soon as you pick, or when the roll ends. With Show Winner on, a copy of it stays in the stack until the history names a winner, then shows "Won by" for Winner Time. A popup hidden only because the whole UI was (Alt+Z, a cinematic) is still shown, so it is left alone.
+- Under Master Loot the leader hands the item out and the history never names a winner, so a copy waited out the roll's whole timer (up to 3 minutes). The game's "receives loot" line for the copy's item (`CHAT_MSG_LOOT`, read with the game's own `LOOT_ITEM` / `LOOT_ITEM_SELF` strings so it works in every language, the item matched by its ID) now finishes it with "Given to" that player, or the history's "Won by" if it has a winner by then; a winner the history names later still replaces "Given to". Korean's line has a grammar code in it and is not matched, so there a copy you picked waits out the roll's timer. The game cancelling the copy's roll (`CANCEL_LOOT_ROLL`) cuts its wait to `GRACE`, but only for a roll you never picked: picking closes the popup with that same cancel, so the cut would end every result row 5 s after your pick. A post-hook on `RollOnLoot` records your picks. The cancel is a synchronous event that can fire inside `RollOnLoot`, before that hook runs, so the cut is decided on the next frame. The wait is the roll's time left when its popup opened, not the popup's bar: Blizzard empties that bar for its 5 s Need animation (`GroupLootFrame_StartNeedAnimation`), which left the row only `GRACE`.
+- Under someone else's Master Loot (`C_PartyInfo.GetLootMethod()`, you not the looter by party or raid index) no copy is kept after you pick: only the master looter sees the rolls, so the copy only waited with nothing to show (Robin, 12-03). The master looter keeps the copy, finished by the loot line above.
+- A copy still waiting for its winner is dropped when the player leaves the group (`GROUP_LEFT`, checked a frame later with `IsInGroup`): hearthing or leaving before the roll ends means the history never names one, and the copy stayed up until a reload. Its wait is also capped at `MAX_WAIT` seconds, so a bad timer value can never keep a copy up for good. Blizzard's own popup is left to Blizzard.
 - Forever has no global `GetDetailedItemLevelInfo`, only `C_Item.GetDetailedItemLevelInfo`.
 - On the bar, Item Name is a copy of the name on the bar's own layer, as the bar covers Blizzard's.
 - The BiS Flash plays once per roll (its `rollID`). Samples have none, so the preview and Test Rolls flash again on every repaint.
@@ -1862,12 +2479,16 @@ NaowhForever_QoL/
 - The quest XP scan runs after every QUEST_LOG_UPDATE, which fires on most kills and loots while questing, so it reads each quest by ID (`C_QuestLog.GetQuestIDForLogIndex`, nothing for headers), not `C_QuestLog.GetInfo`, which builds a new table per log entry: about 33 KB of garbage per scan with a 25-entry log. `GetInfo` is read once per quest only for `isHidden`, which never changes for a quest, and kept in `hiddenQuests`.
 - `SLOTS` is in reading order, which is also the order that keeps a text shown twice: the first keeps it. Each text shows in one spot at most, inside the bar and around it alike, the level's three forms counting as one; picking one for a spot clears whichever spot had it.
 - `OLD_TEXTS` are the switches the spots replaced, with their old defaults (Played and Leveling on, Session and Completed off). A profile that changed them gets the same texts in the spots, once; with both Completed Quests and Rested on there is one spot left, so Rested is dropped.
-- Blizzard's experience bar is faded with SetAlpha, never hidden or unregistered: Edit Mode stacks the bottom action bars on these containers, and a Show/Hide from addon code taints that layout, so the next re-layout in combat (the pet or stance bar changing) is blocked. Retail-engine clients keep XP in the status tracking containers, older ones in MainMenuExpBar. Only the container showing XP fades: at max level the same container carries the watched reputation.
+- Blizzard's experience bar is faded with SetAlpha, never hidden or unregistered: Edit Mode stacks the bottom action bars on these containers, and a Show/Hide from addon code taints that layout, so the next re-layout in combat (the pet or stance bar changing) is blocked. Retail-engine clients keep XP in the status tracking containers, older ones in MainMenuExpBar. Each container fades only while it shows a bar that is replaced (`ns.HideBlizzardBar`): the XP Bar replaces experience, the Reputation Bar reputation, and at max level the experience container carries the watched reputation.
 - The container swaps bars without hiding when XP comes back on at max level (the ApplyPendingBarToShow hook), and its own fade-in animation runs after those hooks and ends at full alpha, which is how the bar came back after a /reload. Animations do not go through SetAlpha, so an OnUpdate hook catches it, only while it is shown and only once its alpha has crept back up.
 - The texts are measured and placed only when one of them, or the bar, changed. `TEXT_GAP` sits between two texts in a row and `SLOT_FONT_MIN` is the smallest they shrink to before they cut off; a text is measured with a pixel spare so rounding never cuts it. Side texts start at the bar's ends; the middle one is centred while it has room and slides away from a long side text when not; when a row does not fit even at its smallest, it is split evenly and long texts cut off. The rows above and below shrink only as far as their own texts need; the texts beside the bar keep the full size. The texts inside follow the bar's height (`INSIDE_SHARE`).
-- Rested runs from the end of your XP, like Blizzard's, the full height of the bar and over the incomplete quests, so a bar full of quest XP cannot push it off the end; at least `RESTED_MIN_W` (3 px), so a sliver of rest still reads.
+- Rested runs from the end of the quest XP shown, the full height of the bar; at least `RESTED_MIN_W` (3 px), so a sliver of rest still reads. When quest XP leaves less room than that, rested runs from the end of your XP instead, as stripes over the quest XP with no band under them, so both still read. Those stripes show with Rested Stripes off too, since nothing else on the bar would say you are rested. `b.rested` is still placed while it is hidden, as the stripes are anchored to it.
+- Completed Quests off (`xpBarQuests`) takes only the segment away: rested, or the quests in progress, start where your XP ends. The Completed Quests texts and the breakdown still count them, and Ready to Level keeps its star but not its glow, which lies on that segment.
+- Over quest XP the stripes, at `OVER_ALPHA`, and the line rested ends in use the rested color as it is: the lifted color they have on the band is nearly a theme's quest color, and cannot be seen on it.
+- Hunter Pet XP and the Pet XP text read `GetPetExperience` only while `HasPetUI` says the pet is a hunter's: other pets have no experience. A pet at max level (`GetMaxLevelForPlayerExpansion`) has nothing left to earn, so the line and the text go; so does a pet that reports nothing to go. The text shows at max level too, since a max-level hunter levelling a new pet is the case it is for. The line is `Pet.LINE` (3 px) along the bottom of the bar over a strip of the background color, so it reads apart from the fill. UNIT_PET_EXPERIENCE and UNIT_PET are registered only while the line or the text is in use, and the bar's one-second clock catches anything they miss. Its numbers and functions share the `Pet` table because XPBar.lua is at Lua 5.1's 200-local cap.
 - In a battleground or an arena (`PVP_INSTANCES`, from IsInInstance) the bar hides, like Blizzard's stays faded: the instance type only changes behind a loading screen, so it is read on PLAYER_ENTERING_WORLD and when the bar turns on, never per update. The HUD Editor still shows it there, to place it.
 - The bar takes clicks only while Ctrl is down, for its reset click; otherwise a click or a camera drag that starts over it goes through to the world. It follows the mouse without taking clicks (SetMouseMotionEnabled) while Show Texts On Mouseover or Hover Breakdown is on; its hover area then reaches the texts around it (SetHitRectInsets), so moving onto a text keeps them up.
+- Replace XP Bar at Max Level (on the Reputation Bar's card) is a level test, not a profile switch, so one profile serves a leveling character and a max-level one: below max level the Reputation Bar hides, at max level it sits at `xpBarPos`, and while it shows there the XP Bar hides, whatever Show at Max Level says (`ns.RepBarAtMaxLevel`). With no faction watched, or hidden in combat, it leaves the spot to the XP Bar; it hides in a battleground or arena as the XP Bar does. It calls `ns.XPBarRefresh` whenever it shows or hides, so the two never wait on the XP Bar's one-second clock to swap. The Reputation Bar reads the new level from PLAYER_LEVEL_UP's payload rather than `UnitLevel` inside that event (unverified in game whether `UnitLevel` has caught up by then). In the HUD Editor it hides and leaves the spot to the XP Bar's mover.
 - Leveling Pace is Time to Level and XP/h in one text. Time to Level, XP/h and Leveling Pace stay blank until XP comes in this session, never `--` or `0`.
 - The effects (`XPBarFX.lua`, its own file because XPBar.lua sits near the 200-local cap) each have a switch: Shine and Notches are on, as the bar's look; Rested Stripes, Quest XP Pulse, Ready to Level, Level-Up Flash and Hover Breakdown start off. They use the game's own animations (AnimationGroup), so nothing runs per frame: the quest pulse plays once per hand-in, the Ready to Level glow loops only while completed quests cover the rest of the level, and the level-up flash plays once on PLAYER_LEVEL_UP. The quest pulse comes from QUEST_TURNED_IN's XP reward, so kills never pulse. That event and PLAYER_XP_UPDATE come in either order, so the pulse waits for the fill to move, or `PULSE.WAIT` at most (a redraw follows `FX.SETTLE` after the hand-in), and the slice is the reward's width back from where the fill ends: right in either order, and cut at the bar's start when the reward levels you. Hand-ins between two draws add up into one pulse.
 - Hover Breakdown's kills are of your own level, `5 x level + 45` XP each (Classic's formula for a normal mob of your level), counted double while rested XP lasts, so it says "About".
@@ -1998,14 +2619,14 @@ NaowhForever_QoL/
   quest to pick up or hand in, the only living NPCs Glimmer lights. Quest objects get the line of the
   quest objective they count for. Quest Item Sparkle keeps the game's loot sparkle on quest items
   through graphics presets. Minimap Icons shows every spot herbs and ore grow near you, ringed in their
-  skill-up color, and Gathered on the Map every herb and vein you gather.
+  skill-up color, and Gathered on the Map every herb and vein you gather, and every spot they grow.
 - Quest Givers were part of Quest Objects until they got their own category, and turning Quest Objects
   off was the only way to keep the nameplate off quest NPCs. A profile with no `giver` setting yet
   takes `quest`, `questStyle` and `questColor` for it on `ns.Apply`, which also runs on a profile
   switch; once `giver` is set it never runs again for that profile.
 - Its spots (25,177 on 44 maps) used to be the load-on-demand NaowhForever_GlimmerData; they are now one string in
   QoL, CBOR deflated in Base64 (about 130 KB), which Spots.Load unpacks with the client's own C_EncodingUtil
-  the first time Minimap Icons or Gathered on the Map needs them (about 1.2 MB as a table, measured in Lua 5.1),
+  the first time Minimap Icons or Every Spawn Point needs them (about 1.2 MB as a table, measured in Lua 5.1),
   then lets the string go. A player who never turns those on holds only the string, and there is one addon
   fewer in the list. It never unpacks in combat. An old NaowhForever_GlimmerData folder is switched off at
   login with a note to delete it.
@@ -2015,9 +2636,13 @@ NaowhForever_QoL/
 - `SoftTargetInteract` 3 keeps the soft target on, and `SoftTargetInteractOnlyInRange` 0 lets it pick
   objects beyond reach, so they can light up dim before you get there. The range is capped at 15
   yards on the page because the client drops the soft target near there whatever is asked.
-- `SoftTargetInteract` is the game's Enable Interact Key checkbox (3 checked, 1 gamepad only), so
-  Glimmer sets it only when it is turned on, not on every login. A player who unchecks it keeps it
-  off, and the Glimmer card says nothing will light up.
+- `SoftTargetInteract` is the game's Enable Interact Key checkbox (3 checked, 1 gamepad only).
+  Nothing lights up without it, so while Glimmer is on with at least one Light Up row ticked it is set
+  again at every login and whenever Glimmer applies its settings. A player who unchecks it mid-session
+  keeps it off until then, and the Glimmer card says nothing will light up.
+- With every Light Up row off, none of the soft target settings are written and the saved ones are put
+  back, as if Glimmer were off; Quest Item Sparkle still works, since it needs none of them. Players who
+  only want the sparkle keep their own Enable Interact Key.
 - `SoftTargetIconGameObject` 1 is needed too: with it at 0 the game picks the object as the soft
   target but never makes its nameplate, so nothing lights up. A setting Glimmer adds later is saved
   into the old values the first time it is written, so turning Glimmer off puts it back as well.
@@ -2025,13 +2650,17 @@ NaowhForever_QoL/
   both Default and None, which would stop Glimmer with no word why. So while Glimmer is on,
   `CVAR_UPDATE` on `SoftTargetIconGameObject` or `SoftTargetInteractOnlyInRange` keeps the player's
   new value as the one to put back and writes Glimmer's again (after combat, if in it). Turning
-  Glimmer off then puts back the player's last choice; Enable Interact Key is never forced back.
+  Glimmer off then puts back the player's last choice; Enable Interact Key is not watched this way.
 - With those settings the game puts its interact icon, the cog, on the soft target's nameplate
   (`UnitFrame.SoftTargetFrame`, 24 wide in the nameplate's space), so its size follows each player's
   nameplate scale: huge for some, small for others. On Forever `SoftTargetNameplateSize` only turns
   it on or off. While Glimmer is on, the cog ignores its nameplate's scale and is drawn `COG_SIZE`
   wide at the UI's scale, and is given back when the soft target or its nameplate changes or Glimmer
   is turned off. A scale on an unprotected frame is allowed in combat, so it holds there too.
+- While Glimmer is on, the icon is always faded on an NPC. Enable Interact Key at 3 soft-targets NPCs
+  too, and the game puts its speech bubble over each one the player walks past (reported after 1.8.3,
+  when the key started being set at every login). `SoftTargetIconInteract` 0 is not the fix: on
+  Forever the nameplate code checks it for every `softinteract` icon, objects included.
 - Hide Icon Above Objects fades the cog's `SoftTargetFrame` to alpha 0 instead of turning
   `SoftTargetIconGameObject` off, which would take the nameplate and the effect with it. The game
   only shows and hides the frame's `Icon`, never the frame's alpha, so the fade holds; the alpha is
@@ -2069,6 +2698,19 @@ NaowhForever_QoL/
   when the effect is released. Effect Height (`giverOffset`, pixels, 0 by default) moves a giver's effect from the
   same anchor an object's uses, since a plate over a creature's head sits at a different height than one over an
   object. Both apply on the next frame, like the other settings.
+- Platynator draws its own health bar, health text and level. With Hide Health Bar and Level on, Glimmer
+  fades those parts and the elite marker and target arrows that would otherwise float beside the missing bar.
+  It matches parts by role because profiles can reorder them. It leaves the name alone and restores each
+  part's previous opacity when the highlight ends.
+- Clicking a giver or turning the camera can briefly clear the interaction target. Glimmer waits up to
+  700 ms before restoring the bar in that case. It prepares both Platynator layouts and checks the plate
+  again after a target change. When the game removes a plate, Glimmer restores it immediately for reuse.
+  If the same giver returns within 700 ms, a matching unit GUID lets Glimmer hide the bar before the
+  quest cursor returns.
+- At maximum interaction range, the quest cursor can appear after the nameplate. Glimmer checks again
+  after 150 ms so the player need not move closer. Overlapping events share one pending check.
+  When the giver and cursor return together, Glimmer reuses the parts it found during that event and
+  still checks the next frame for a late redraw.
 - Corpses with Loot (`corpse`, off by default) lights a corpse that still has loot for you: the soft target is
   dead (`UnitIsDead`) and `CanLootUnit` on its GUID says it has loot and that you may take it. Loot that is
   someone else's leaves it dark. With the option off, no unit is read as a corpse.
@@ -2109,15 +2751,21 @@ NaowhForever_QoL/
   bar shows them as part of the skill. Professions' Minimap Node Tooltips compares the same.
 - The minimap shows at most `MINIMAP_MAX` icons, the spots inside its view. Placing them is
   `Parts.MinimapLayer` (Shared/UI/MinimapPins.lua): it moves them only while you move or the minimap
-  turns.
+  turns. The Market's farm mode takes the herbs and veins off it while a loop runs (`Glimmer.YieldNodes`).
 - The spot data loads the first time Minimap Icons is on, out of combat: loading an addon in combat is
   not something to rely on, so it waits for the fight to end, and only then does `PLAYER_REGEN_ENABLED`
   redraw the icons. A skill-up repaints their rings, and redraws them only when it changes whether
-  herbs or ore show. Gathered on the Map alone never loads the data.
+  herbs or ore show. Gathered Herbs and Ore alone never loads the data.
+- Every Spawn Point draws a zone's spots on the world map (up to about 1,400 in the busiest zone, fewer
+  with Only My Professions), on the zone maps only, since the spots are kept by zone. A spot with a
+  gathered pin of the same node within `SNAP` is left to that pin: gathers noted while the data was not
+  loaded sit where the player stood, not on the spot. Each refresh works out a node's ring color once,
+  since its skill-up tier asks the game for your professions. The open map redraws when your skills
+  change, and after combat if it was opened in combat before the data was unpacked.
 - Only My Professions shows herbs to an herbalist and ore to a miner, and nothing to a character with
   neither (the spot data is not even unpacked); players read a character with no gathering showing both
-  as the setting not working. It is a Minimap Icons setting: Gathered on the Map shows the account's
-  gathers on any character.
+  as the setting not working. It applies to the minimap icons and Every Spawn Point: Gathered Herbs and
+  Ore shows the account's gathers on any character.
 - A gather is noted when the loot window opens while the soft target is a herb or vein in reach and
   the loot came from it (`GetLootSourceInfo`), so it needs no spell IDs and a corpse looted beside a
   node does not count. One node counts once per loot window, even if it is opened again. Where it is
@@ -2204,8 +2852,12 @@ NaowhForever_QoL/
 
 ### Zone Info
 
+- Map & Travel > World Map > Biome Text shows the current zone and subzone's combined biomes
+  without starting Zone Info or its map provider. Move the label in the HUD Editor. It stays hidden
+  where no biome applies and refreshes after combat if you changed areas during a fight.
+
 - QoL > Map & Pins > Zone Info adds a compact map hover and a pinned details panel.
-  Apply beside Recommended Details enables the master switch and dungeon, fishing and travel content; the HUD and
+  Apply beside Recommended Details enables the master switch and dungeon, fishing, travel and biome content; the HUD and
   gathering tab stay optional. Every new feature switch is off by default in Core/Features.lua.
 - The existing zone-level and fishing labels stand aside while Zone Info is enabled, without
   changing their saved switches, and return when it is disabled.
@@ -2231,6 +2883,17 @@ NaowhForever_QoL/
 - Travel reuses TownNPCs flight masters, TownTravel stops and ZoneExits roads, filtering faction
   stops against the checked character faction. SameMap resolves equivalent map IDs as it does
   for existing map pins. Missing data is labeled rather than guessed.
+- Biomes have no API: a biome item's effect is a spell that only works in an area group
+  (SpellCastingRequirements.RequiredAreasID, listed in AreaGroupMember), and its description names the
+  biome. `Tools/build/biomes.py` turns those tables into `BiomesData.lua`: each area's biomes and the zone it
+  lies in. The game checks an area and the areas above it, so where you stand counts as your zone's biomes
+  joined with your subzone's (Booty Bay adds its own to Stranglethorn's); a subzone inside a subzone is
+  written with the biomes of every subzone above it. The current zone is read by its map's name, as the
+  panel's title is, not by `GetRealZoneText`, which names the city or instance you are in. A subzone is matched by name only
+  inside the zone you are in, since names repeat across zones; names come from `C_Map.GetAreaInfo`, read once
+  on first use, so every client language matches. Another zone on the map shows its own biomes, without a
+  subzone. Like the rest of the HUD, the current zone's biomes are read outside combat and keep their last
+  value in it. The HUD grows a line for them, and the map text gives them one line, as it does Travel.
 - Gathering reuses Glimmer's node definitions and compressed location data. It decodes only
   when the gathering tab is requested outside combat and indexes unique node names per map.
   Glimmer itself need not be enabled and none of its switches change. A waypoint is a known

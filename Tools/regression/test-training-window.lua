@@ -29,6 +29,7 @@ local METHODS = {
     SetText = function(f, text) f.text = text end,
     GetText = function(f) return rawget(f, "text") or "" end,
     GetStringWidth = function() return 40 end,
+    GetUnboundedStringWidth = function() return 40 end,
     GetStringHeight = function() return 12 end,
     GetLeft = function() return 100 end,
     GetTop = function() return 900 end,
@@ -48,6 +49,8 @@ local METHODS = {
     IsVisible = function(f) return rawget(f, "shown") ~= false end,
     IsMouseOver = function() return false end,
     CreateTexture = function(f) return Frame(f) end,
+    CreateMaskTexture = function(f) return Frame(f) end,
+    GetFrameLevel = function() return 1 end,
     CreateFontString = function(f) return Frame(f) end,
 }
 local META = { __index = function(_, key)
@@ -104,7 +107,7 @@ local UI = {
         Button = function() return nil, 30 end,
     },
 }
-local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower, MEDIA = dofile("Tools/regression/core_media.lua"),
+local ns = { FitPixels = function(_, fit) fit(1) end, L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower, MEDIA = dofile("Tools/regression/core_media.lua"),
     GamepadStandDown = function() return false end,
     THEME = setmetatable({}, { __index = function() return WHITE end }),
     UI = UI,
@@ -139,7 +142,7 @@ local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.up
     AccountSettings = function() return account end,
     CharKey = function() return "Me-Realm" end,
     Print = function(m) printed[#printed + 1] = m end,
-    TownNPCs = { [1453] = { { 38.4, 79.4, "class", "Elsharin", "Mage Trainer", "MAGE", "A" } } },
+    TownName = function(npc) return npc[4] end, TownTitle = function(npc) return npc[5] end, TownNPCs = { [1453] = { { 38.4, 79.4, "class", "Elsharin", "Mage Trainer", "MAGE", "A" } } },
     TownCapitals = { [1453] = true },
     PlaceWaypointRoute = function(_, stops)
         local s = stops[1]
@@ -171,6 +174,7 @@ local env = setmetatable({
     UnitClass = function() return "Mage", "MAGE", 8 end,
     UnitRace = function() return "Human", "Human", 1 end,
     UnitLevel = function() return 20 end,
+    ERR_LEARN_SPELL_S = "You have learned a new spell: %s.",
     UnitFactionGroup = function() return "Alliance" end,
     GetProfessions = NOTHING,
     CreateVector2D = function() end,
@@ -194,6 +198,7 @@ local env = setmetatable({
     C_SpellBook = { IsSpellKnown = function() return false end },
     C_Item = {},
     C_ClassTalents = { GetActiveConfigID = function() return 1 end, HasUnspentTalentPoints = function() return true end },
+    C_SpecializationInfo = { GetActiveSpecGroup = function() return 1 end, GetCombatConfigIDForSpecGroup = function() return 1 end },
     C_Traits = { GetNodeInfo = function(_, node) return { activeRank = 0, entryIDs = { node + 500000 } } end,
         PurchaseRank = function() return true end,
         CommitConfig = function() return true end },
@@ -207,6 +212,7 @@ local env = setmetatable({
     end,
 }, { __index = _G })
 env._G = env
+env.Enum = { UITextureSliceMode = { Stretched = 1 }, SpellBookSpellBank = { Pet = 1 } }
 
 Load({
     "Shared/Shared.lua", "Shared/Data/Replaced.lua", "Shared/Data/Forever.lua", "Shared/Style.lua", "Shared/Game/Items.lua", "Shared/Game/Gear.lua", "Shared/Game/Places.lua",
@@ -441,7 +447,7 @@ check("the Demon Books row is the warlock's only", booksRow.key == "demonBooks" 
 env.UnitClass = function() return "Warlock", "WARLOCK", 9 end
 env.UnitCreatureFamily = NOTHING
 env.TooltipDataProcessor = { AddTooltipPostCall = NOTHING }
-env.Enum = { TooltipDataType = { Item = 0 } }
+env.Enum.TooltipDataType = { Item = 0 }
 env.MerchantFrame = { IsShown = function() return false end }
 ns.GamepadStandDown = function() return false end
 check("and shows for a warlock", not booksRow.hidden())
@@ -491,6 +497,176 @@ check("and has no skip menu", menus == 0)
 settings.demonBooks = false
 for _, fn in ipairs(listeners) do fn("demonBooks") end
 check("off again, the sections go", #BookRows() == 0)
+window:Hide()
+
+-- A quest-taught spell: where its quest starts for your race, by zone, and a click for a waypoint to its giver.
+env.C_Map.GetAreaInfo = function(area) return "Area " .. area end
+ns.OpenTrainingWindow()
+local function QuestRow(spell)
+    for _, f in ipairs(frames) do
+        if rawget(f, "entry") and f.entry[2] == spell and f.scripts.OnEnter and Visible(f) then return f end
+    end
+end
+local voidwalker = QuestRow(697)
+check("Summon Voidwalker is listed", voidwalker ~= nil)
+local text = Hover(voidwalker)
+check("its tooltip names the zone its quest starts in for a human", text:find("Quest starts in Area 1519.", 1, true)
+    and text:find("Shift-click to link it. Right-click to skip it.", 1, true))
+env.UnitRace = function() return "Orc", "Orc", 2 end
+check("and an orc's own zone", Hover(voidwalker):find("Quest starts in Area 1637.", 1, true))
+env.UnitRace = function() return "Tauren", "Tauren", 6 end
+check("a race no quest is for gets no zone", not Hover(voidwalker):find("Quest starts in", 1, true))
+env.UnitRace = function() return "Human", "Human", 1 end
+local placed
+ns.PlaceWaypoint = function(title, map, x, y, note) placed = { title, map, x, y, note } end
+Click(voidwalker)
+check("without the Quest List, a click places nothing", placed == nil)
+local spots = { [1689] = { 1453, 39.2, 85.2 }, [5676] = { 1453, 49.5, 44.6 }, [5677] = { 1455, 24.4, 8.2 },
+    [5678] = { 1457, 39.2, 81.0 } }
+ns.CompletoQuestData = { Quests = spots }
+ns.Completo = { Quests = {
+    Spot = function(id) return spots[id][1], spots[id][2], spots[id][3] end,
+    Title = function(id) return "Quest " .. id end,
+    Giver = function(id) return "Giver " .. id end,
+} }
+check("with it, the tooltip offers the waypoint", Hover(voidwalker):find("Click for a waypoint to its quest.", 1, true))
+Click(voidwalker)
+check("and a click puts it on the quest's giver", placed and placed[1] == "Quest 1689" and placed[2] == 1453
+    and placed[3] == 39.2 and placed[5] == " (Giver 1689)")
+env.CreateVector2D = function(x, y) return { x = x, y = y } end
+env.C_Map.GetBestMapForUnit = function() return 1455 end
+env.C_Map.GetPlayerMapPosition = function() return { GetXY = function() return 0.25, 0.1 end } end
+env.C_Map.GetWorldPosFromMapPos = function(map, v)
+    return 0, { GetXY = function() return map * 10 + v.x, v.y end }
+end
+ns.Training.WaypointToQuest({ 20, 13896, 0, quest = true })
+check("of a quest several givers start, the nearest", placed[1] == "Quest 5677" and placed[2] == 1455)
+spots[5676], spots[5677], spots[5678] = nil, nil, nil
+placed = nil
+ns.Training.WaypointToQuest({ 20, 13896, 0, quest = true })
+check("none of them known says so", placed == nil and printed[#printed] == "Where this quest starts is not known.")
+window:Hide()
+
+-- Pet Abilities: a hunter's own row on the settings page, and a section under the spell lists.
+local petsRow = declared.cards.onTheWay.rows[4]
+check("the Pet Abilities row is the hunter's only", petsRow.key == "petAbilities" and petsRow.hidden())
+env.UnitClass = function() return "Hunter", "HUNTER", 3 end
+check("and shows for a hunter", not petsRow.hidden())
+local pets = {}
+for _, entry in ipairs(ns.TrainingPetAbilities) do pets[entry[2]] = true end
+local function PetRows()
+    local out = {}
+    for _, f in ipairs(frames) do
+        if rawget(f, "entry") and pets[f.entry[2]] and Visible(f) then out[#out + 1] = f end
+    end
+    return out
+end
+ns.OpenTrainingWindow()
+check("off by default, the planner lists no pet abilities", #PetRows() == 0)
+settings.petAbilities = true
+for _, fn in ipairs(listeners) do fn("petAbilities") end
+check("on, the section asks to open Beast Training once", Texts()["Open Beast Training once to check"])
+check("and lists every ability while none is known", #PetRows() == #ns.TrainingPetAbilities)
+menus = 0
+ns.ContextMenu = function() menus = menus + 1 end
+Click(PetRows()[1], "RightButton")
+check("an ability has the skip menu", menus == 1)
+ns.OpenTrainingWindow(12)
+check("a level lists the pet abilities trained at it", #PetRows() == 2)
+Click(window.back)
+window.search:SetText("spell 24549")
+check("and a search finds one by name", #PetRows() == 1)
+window.search:SetText("")
+settings.petAbilities = false
+for _, fn in ipairs(listeners) do fn("petAbilities") end
+check("off again, the section goes", #PetRows() == 0)
+window:Hide()
+
+-- Beasts: a hunter's tab of the pet abilities beasts teach, rank by rank, and a waypoint to each beast.
+local abilities = ns.TrainingBeastAbilities
+Load({ "NaowhForever_QoL/Interface/ScoutData.lua" }, env)
+local ranked = {}
+for _, chain in ipairs(ns.ScoutPetRanks) do
+    for i = 1, #chain, 2 do ranked[chain[i]] = chain[i + 1] end
+end
+local shaped, teachers = true, 0
+for _, ability in ipairs(abilities) do
+    local last = 0
+    for _, rank in ipairs(ability) do
+        shaped = shaped and ranked[rank[1]] == rank[2] and rank[2] > last
+        last = rank[2]
+        for i = 3, #rank do
+            local beast = rank[i]
+            teachers = teachers + 1
+            shaped = shaped and #beast == 7 and type(beast[2]) == "string" and beast[3] <= beast[4]
+                and (beast[5] == 0 or beast[6] >= 0 and beast[6] <= 100 and beast[7] >= 0 and beast[7] <= 100)
+            if i > 3 then shaped = shaped and rank[i - 1][3] <= beast[3] end
+        end
+    end
+end
+check("the data has each ability's ranks rising, as Scout ranks them, and beasts by level", #abilities > 0 and shaped
+    and teachers > 0)
+local beastsRow = declared.cards.onTheWay.rows[5]
+check("the Beasts Tab row is the hunter's only, off by default", beastsRow.key == "beastAbilities"
+    and not beastsRow.hidden() and not ns.Training.Settings.Get("beastAbilities"))
+local function TabKeys()
+    local keys = {}
+    for _, b in ipairs(window.switch.buttons) do
+        if b:IsShown() then keys[#keys + 1] = b.key end
+    end
+    return table.concat(keys, " ")
+end
+ns.OpenTrainingWindow()
+check("off, the window has no Beasts tab", TabKeys() == "spells builds")
+settings.beastAbilities = true
+for _, fn in ipairs(listeners) do fn("beastAbilities") end
+check("on, it has one", TabKeys() == "spells builds beasts")
+local function Shown(field)
+    local out = {}
+    for _, f in ipairs(frames) do
+        if rawget(f, field) ~= nil and Visible(f) then out[#out + 1] = f end
+    end
+    return out
+end
+env.C_Map.GetMapInfo = function(map) return { name = "Map " .. map } end
+window.switch.onPick("beasts")
+check("the Beasts tab hides the next visit, the road and the builds' controls", not window.hero:IsShown()
+    and not window.road:IsShown() and not window.import:IsShown() and not window.search:IsShown())
+check("it lists every ability, the first picked", #Shown("index") == #abilities and Shown("index")[1].picked)
+local firstAbility = abilities[1]
+local function BeastRows() return Shown("beast") end
+check("it opens on the highest rank a beast at your level teaches, past a beast of unknown level (0)",
+    firstAbility[7][3][3] == 0 and firstAbility[3][2] == 3 and firstAbility[4][3][3] > 20
+    and #BeastRows() == #firstAbility[3] - 2 and BeastRows()[1].spell == firstAbility[3][1])
+local target
+for a, ability in ipairs(abilities) do
+    for r, rank in ipairs(ability) do
+        if not target and #rank > 3 and rank[3][5] > 0 then target = { a, r, rank } end
+    end
+end
+for _, f in ipairs(Shown("index")) do
+    if f.index == target[1] then Click(f) end
+end
+for _, f in ipairs(frames) do
+    if rawget(f, "_onClick") and Visible(f) and f.label and f.label:GetText() == ("Rank %d"):format(target[3][2]) then
+        Click(f)
+    end
+end
+check("picking an ability and a rank lists the beasts that teach it", #BeastRows() == #target[3] - 2
+    and BeastRows()[1].beast == target[3][3])
+local beast = target[3][3]
+local row = BeastRows()[1]
+local tipText = Hover(row)
+check("a beast's tooltip has its level, zone and the waypoint hint", tipText:find("Map " .. beast[5], 1, true)
+    and tipText:find("Click for a waypoint.", 1, true))
+placed = nil
+Click(row)
+check("and a click puts a waypoint on it", placed and placed[1] == beast[2] and placed[2] == beast[5]
+    and placed[3] == beast[6] and placed[4] == beast[7])
+settings.beastAbilities = false
+for _, fn in ipairs(listeners) do fn("beastAbilities") end
+check("off again, the tab goes and the window is back on Spells", TabKeys() == "spells builds"
+    and window.hero:IsShown() and #BeastRows() == 0)
 window:Hide()
 
 print(("test-training-window: %d checks passed"):format(checks))

@@ -71,6 +71,7 @@ local METHODS = {
     GetEffectiveScale = function() return 1 end,
     GetFrameLevel = function() return 1 end,
     CreateTexture = function(f) return Frame(f) end,
+    CreateMaskTexture = function(f) return Frame(f) end,
     CreateFontString = function(f) return Frame(f) end,
 }
 local META = { __index = function(_, key)
@@ -194,7 +195,7 @@ tooltip.IsForbidden = function(self) return self.forbidden == true end
 local MANAGER = { IsAnyMenuOpen = function() return false end }
 local menus = { modified = {} }
 local ns
-ns = { GamepadStandDown = function() return false end, L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower, MEDIA = dofile("Tools/regression/core_media.lua"),
+ns = { FitPixels = function(_, fit) fit(1) end, GamepadStandDown = function() return false end, L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower, MEDIA = dofile("Tools/regression/core_media.lua"),
     THEME = setmetatable({}, { __index = function() return WHITE end }),
     QoLSettings = S,
     GroupInspect = GI,
@@ -320,6 +321,7 @@ local env = setmetatable({
     C_PaperDollInfo = { GetInventorySlotInfoForInvSlot = function(slot) return slot, "empty:" .. slot, false end },
 }, { __index = _G })
 env._G = env
+env.Enum = { UITextureSliceMode = { Stretched = 1 } }
 
 -------------------------------------------------------------------------------
 --  Loading: off, nothing made, nothing listened to
@@ -357,8 +359,8 @@ local function Source(path)
 end
 local qol = Source("Core/Settings.lua")
 local switches = Source("Core/Features.lua")
-check("its defaults: off, sharing on, by score, the gear view", qol:find("groupInspect = F.groupInspect,", 1, true)
-    and switches:find("groupInspect = false,", 1, true) and switches:find("groupInspectShare = true,", 1, true)
+check("its defaults: off, sharing on outside China, by score, the gear view", qol:find("groupInspect = F.groupInspect,", 1, true)
+    and switches:find("groupInspect = false,", 1, true) and switches:find("groupInspectShare = not ns.CHINA,", 1, true)
     and qol:find("groupInspectShare = F.groupInspectShare,", 1, true) and qol:find('groupInspectSort = "score"', 1, true)
     and qol:find('groupInspectView = "gear"', 1, true) and not qol:find("groupInspectAlpha", 1, true))
 check("/nf group and its key binding", Source("Core/Commands.lua"):find('cmd == "group"', 1, true)
@@ -416,10 +418,11 @@ do
     }
     local account = {}
     local launchEnv = setmetatable({ ns = { MEDIA = dofile("Tools/regression/core_media.lua"), AccountSettings = function() return account end, L = function(t) return t end,
-            SaveModuleDefaults = NOTHING, ThemeTint = function(_, literal) return literal end, ToggleOptionsWindow = NOTHING },
+            SaveModuleDefaults = NOTHING, OnApply = NOTHING, ThemeTint = function(_, literal) return literal end, ToggleOptionsWindow = NOTHING },
         CreateFrame = function() return frame end, LibStub = function(name) return libs[name] end,
         MODULES = MODULES, MinimapButtonOn = function() return false end,
         OpenModule = function(mod) opened = mod end, Loaded = function() return true end,
+        ModuleOn = function() return true end, Store = NOTHING,
         DisplayName = function(mod) return mod.label or mod.name end }, { __index = _G })
     local launcher = assert(loadstring(chunk, "launcher"))
     setfenv(launcher, launchEnv)

@@ -51,11 +51,14 @@ local TEXT_FROM = ns.L("Unlearned")
 local TEXT_RESET = ns.L("Reset Filters")
 local TEXT_SHOW_ROI = ns.L("Show ROI")
 local TEXT_ROI_SETTINGS = ns.L("ROI Color Thresholds...")
+local TEXT_VENDOR_ONLY = ns.L("Vendor Prices Only")
+local TIP_VENDOR_ONLY = ns.L("Counts only what merchants charge and pay, to find crafts that sell to a vendor at a profit.")
 local TEXT_SORT = ns.L("Sort")
 local TEXT_SORT_CATEGORIES = ns.L("By Category")
 local TEXT_SORT_SKILL_UPS = ns.L("Best for Skill-ups")
 local TEXT_SORT_PROFIT = ns.L("Highest Profit")
-local SORT_CATEGORIES, SORT_SKILL_UPS, SORT_PROFIT = "categories", "skillUps", "profit"
+local TEXT_SORT_ROI = ns.L("Highest ROI")
+local SORT_CATEGORIES, SORT_SKILL_UPS, SORT_PROFIT, SORT_ROI = "categories", "skillUps", "profit", "roi"
 local TEXT_SEARCH = SEARCH or ns.L("Search")
 local TEXT_NO_MATCH = ns.L("No recipes match.")
 
@@ -188,6 +191,9 @@ local function AddFilter(root, f)
 end
 
 local function Sort()
+    if Filters.Get("sortROI") and S.Get("craftProfitList") and S.Get("craftROI") and Prices.ProfitShown() then
+        return SORT_ROI
+    end
     if Filters.Get("sortProfit") and S.Get("craftProfitList") and Prices.ProfitShown() then return SORT_PROFIT end
     if Filters.Get("sortSkillUps") and S.Get("skillUpChances") then return SORT_SKILL_UPS end
     return SORT_CATEGORIES
@@ -200,6 +206,7 @@ end
 local function SortBy(sort)
     Filters.Set("sortSkillUps", sort == SORT_SKILL_UPS)
     Filters.Set("sortProfit", sort == SORT_PROFIT)
+    Filters.Set("sortROI", sort == SORT_ROI)
     Refilter()
 end
 
@@ -218,6 +225,14 @@ local function SortMenu(root)
                 GameTooltip_AddNormalLine(tooltip, TEXT_SCAN_FIRST)
             end)
         end
+        local roiRadio = S.Get("craftROI") and root:CreateRadio(TEXT_SORT_ROI, SortIs, SortBy, SORT_ROI)
+        if roiRadio and not Prices.ProfitShown() then
+            roiRadio:SetEnabled(false)
+            roiRadio:SetTooltip(function(tooltip)
+                GameTooltip_SetTitle(tooltip, TEXT_SORT_ROI)
+                GameTooltip_AddNormalLine(tooltip, TEXT_SCAN_FIRST)
+            end)
+        end
     end
     root:CreateDivider()
 end
@@ -230,13 +245,13 @@ end
 local function FilterMenu(_, root)
     root:CreateTitle(TEXT_FILTER)
     for _, f in ipairs(Filters.LIST) do
-        if not f.source then AddFilter(root, f) end
+        if not (f.source or f.favor) then AddFilter(root, f) end
     end
     root:CreateDivider()
     if S.Get("recipeFinder") and not W.linked then
         root:CreateTitle(TEXT_FROM)
         for _, f in ipairs(Filters.LIST) do
-            if f.source then AddFilter(root, f) end
+            if f.source or f.favor then AddFilter(root, f) end
         end
         root:CreateDivider()
     end
@@ -244,6 +259,12 @@ local function FilterMenu(_, root)
     if S.Get("craftProfit") then
         root:CreateCheckbox(TEXT_SHOW_ROI, function() return S.Get("craftROI") == true end,
             function() ToggleSetting("craftROI") end)
+        local vendorOnly = root:CreateCheckbox(TEXT_VENDOR_ONLY, function() return S.Get("craftVendorPrices") == true end,
+            function() ToggleSetting("craftVendorPrices") end)
+        vendorOnly:SetTooltip(function(tooltip)
+            GameTooltip_SetTitle(tooltip, TEXT_VENDOR_ONLY)
+            GameTooltip_AddNormalLine(tooltip, TIP_VENDOR_ONLY)
+        end)
         root:CreateButton(TEXT_ROI_SETTINGS, OpenROISettings)
         root:CreateDivider()
     end

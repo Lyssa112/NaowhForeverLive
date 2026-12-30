@@ -1,12 +1,18 @@
 -- BiS.lua: the BiS List's core (ns.BiS): its settings, a list's shape, and its change listeners.
 local ns = _G.NaowhForever
 
+local GetItemInfoInstant = C_Item.GetItemInfoInstant
+
 local Items = ns.Shared.Items
+
+local DUAL_WIELD = { INVTYPE_WEAPON = true, INVTYPE_WEAPONOFFHAND = true }
+local DATA_ADDON = "NaowhForever_BiSData"
 
 local listeners = {}
 
 local B = { Settings = ns.QoLSettings }
 ns.BiS = B
+ns.LoadOnFirstUse(ns, "BiSData", DATA_ADDON, { specs = {}, sources = {} })
 
 function B.On()
     return B.Settings.Get("bis") == true
@@ -30,7 +36,10 @@ end
 
 function B.OffHandIdle(list)
     local main = list.slots[B.C.MAIN_HAND]
-    return main ~= nil and Items.IsTwoHand(main)
+    if main ~= nil and Items.IsTwoHand(main) then return true end
+    local off = list.slots[B.C.OFF_HAND]
+    return off ~= nil and DUAL_WIELD[select(4, GetItemInfoInstant(off))] == true
+        and not ns.StatWeights.CanDualWield()
 end
 
 function B.OnListChange(fn)

@@ -16,16 +16,27 @@ it is on and the game's finder has loaded.
 - Each group row gets its members as five squares on the right, in their class colors with their role
   and the leader's crown, then its open spots, lit when the spot is one of your saved roles. The squares
   sit over the game's own role display, which is faded out under them, never hidden.
+- A player listed alone gets their roles as squares in their class color, and their class icon in our
+  frame. Your own listing gets its squares too, left of the game's delist button.
 - Under the squares: the leader's Gear Score, and your application (Applied, Received, Invited,
-  Declined), or the group's minimum score in red when yours is under it.
+  Declined), or the group's minimum score in red when yours is under it. A row with no squares (a raid,
+  or the game's own counts) has this line in the squares' place, clear of the game's counts.
+- One more pill names who you know there: Avoid (red) or Liked (green) when a member is one you marked,
+  else Friend or Guild for the leader. Its tooltip has the player and your note.
+- A group's open spots count for its size: 1 tank, 1 healer and 3 damage for a party, 2/2/6 for 10
+  players, 2/4/14 for 20 and 4/8/28 for 40, less who is there, unless the leader sent what they need.
 - The same button says Ask to Join when the picked group's leader does not run Naowh Forever: it
   whispers them your Ask to Join message.
+- With Group Finder Roles' list showing, right-click on a group offers the same Apply or Ask to Join,
+  under that list's Whisper.
 - With Whisper on Invite on, the game's Group Invite button also whispers the player your Invite
   message, naming the dungeons you listed.
 - Apply, in the game's own button style, between the game's Send Message and Group Invite, applies to the picked group with the roles
   and note picked in the panel. It is off for a leader without Naowh Forever, a delisted group or one
   you applied to.
 - Groups your filters leave out stay in the list, dimmed.
+- With Search All Languages on, the Refresh button is ours: it searches the picked category and
+  activities for listings in every language the game offers, not only the client's.
 
 ## The panel
 
@@ -42,12 +53,16 @@ Forever tab under the game's side tabs brings it back (`panelOpen`).
   leader, dungeon and note, open spot for each role, Room for my whole party, Group has (my class, Bloodlust, Battle
   res, friend or guild, any class; a second click asks for groups without it), the leader's minimum Gear
   Score, playstyle, players on their own by class and by lowest and highest level, Dim Groups That
-  Declined Me, an advanced filter with its word list, and Reset. Group filters leave players on their
+  Declined Me, Hide Players I Marked Avoid, an advanced filter with its word list, and Reset. Group filters leave players on their
   own alone, and theirs leave groups alone. Every filter but the search text is kept between sessions.
 - **Whispers:** beside Browse and beside your group, the whispers you received while the module is on,
   newest first (the last 100), each with Invite and Remove, and Clear; the tab counts the unread ones.
+- **Players:** beside Browse and beside your group, the players you grouped with lately (the last 50,
+  newest first, with their level, where you were and when) and every player you marked, each with
+  Liked, Avoid and a note. Marks and notes are kept for your whole account.
 - **Your group:** what Naowh Forever players are told about your listing (the roles you still need,
-  your minimum Gear Score, a note), then the players who applied, best Gear Score first, each with their
+  your minimum Gear Score, a note), Reply to Whispers (the reply, your loot rules, what a player gets,
+  and Post Loot Rules to My Group), then the players who applied, best Gear Score first, each with their
   card, note, the roles they offered (click one to invite them as it), Invite and Decline, then your
   party.
 - The footer: Set My Role When I Join and your applications (joined, declined, withdrawn, no answer)
@@ -56,7 +71,8 @@ Forever tab under the game's side tabs brings it back (`panelOpen`).
 ## Advanced filter
 
 Words: `tank`, `healer`, `dps`, `members`, `tankOpen`, `healerOpen`, `dpsOpen`, `score` (the leader's
-Gear Score), `min` (the group's minimum), `age` (minutes), `level` (the leader's), `friends`, `myClass`,
+Gear Score), `min` (the group's minimum), `age` (minutes), `level` (the leader's), `friends`, `liked` and
+`avoided` (members you marked), `myClass`,
 `hasBL`, `hasBR`, and each class's name, counting its players. Numbers, `+ - * /`, brackets,
 `< > <= >= == !=` (`=` and `~=` too), `and`/`&&`, `or`/`||`, `not`/`!`, `true`, `false`. Examples:
 `healerOpen > 0 and age < 10`, `mage + priest >= 1`, `not hasBL`.
@@ -71,13 +87,17 @@ NaowhForever_Utilities/GroupFinder/
   Card.lua             your card for one dungeon, and every message written and read (GF.Card)
   Comms.lua            the whispers: send queue, card requests, applications, expiry, guards (GF.Comms)
   Listings.lua         Forever's search results in pooled entries, activities to Journal keys (GF.Listings)
-  Search.lua           the activities that suit your level, as the Dungeon Journal reads them (GF.Search)
-  Group.lua            your listed group: what Naowh Forever players are told, inviting as a role and
-                       declining applicants (GF.Group)
+  Search.lua           the activities that suit your level, as the Dungeon Journal reads them, and the
+                       game's picked activities in every language (GF.Search)
+  Group.lua            your listed group: what Naowh Forever players are told, the spots a group of its
+                       size wants, inviting as a role and declining applicants (GF.Group)
+  Players.lua          players marked Liked or Avoid with a note, the players you grouped with lately,
+                       and the warning when an avoided one joins (GF.Players)
   Browse.lua           each listing's leader asked once for their card after a search, and applying (GF.Browse)
   Filter.lua           which listings show bright: the filters and the advanced filter (GF.Filter)
   Roles.lua            your role set when you join a group (GF.Roles)
-  Whispers.lua         Ask to Join, the whisper with an invite, and the whispers you receive (GF.Whispers)
+  Whispers.lua         Ask to Join, the whisper with an invite, the reply while listed, your loot rules
+                       posted to your group, and the whispers you receive (GF.Whispers)
   Tally.lua            how this character's applications went (GF.Tally)
   Probe.lua            /nf groupfinder probe and /nf groupfinder ping <name>
   View/
@@ -88,8 +108,10 @@ NaowhForever_Utilities/GroupFinder/
     Picked.lua         the panel's Picked Group view and applying (GF.UI.Picked)
     Filters.lua        the panel's Filters view, with My filters (GF.UI.Filters)
     Whispers.lua       the panel's Whispers view (GF.UI.WhispersView)
+    Players.lua        the panel's Players view (GF.UI.PlayersView)
     Listing.lua        the panel beside the game's Listing screen (GF.UI.Listing)
-    Panel.lua          the panel, the Browse screen's Apply button, and when they show (GF.UI.Panel)
+    Panel.lua          the panel, the Browse screen's Apply and all-languages Refresh buttons, and when
+                       they show (GF.UI.Panel)
     SettingsPage.lua   its settings page (Group Finder/Settings)
   README.md            this file
 ```
@@ -153,13 +175,20 @@ kills.
 - **Your application** (`GF.Comms.sent`, one by leader: `GF.Comms.SentTo(name)`): `id`, `name`,
   `dungeon`, `deadline`, `acked`, `declined`, `roles` (applied as), `invitedAs`.
 - **Your group** (`GF.Group`): what Naowh Forever players are told while it is listed: `min` (tenths),
-  `tanks`, `healers`, `damage` still wanted, and `note`. Inviting takes one from the role's count.
+  `tanks`, `healers`, `damage` still wanted, and `note`, and `size`, the listed activity's size. Inviting
+  takes one from the role's count. What a group of a size wants of a role: `GF.Group.Expected(size, role)`.
+- **A marked player** (`GF.Players.Get(name)`): `name`, `class`, `mark` (`Players.LIKED` or
+  `Players.AVOID`, or nil) and `note`, in `groupFinderPlayers.marks` in the account settings by name key.
+  The players you grouped with lately (`GF.Players.Recent()`): `name`, `class`, `level`, `where`, `at`.
 - Events (`GF.Listen(what, fn)`): `listings` (true when the search failed), `listing`, `card`, `noreply`,
   `offline`, `applicant`, `newApplicant`, `received`, `declined`, `invitedAs`, `withdrawn`, `expired`,
-  `applicantExpired`, `applied`, `joined`, `group`, `filter`, `tally`.
+  `applicantExpired`, `applied`, `joined`, `group`, `filter`, `tally`, `players`.
 
 ## Why
 
+- In China (`ns.CHINA`, see the Core README) a card never carries a Gear Score or BiS progress, both
+  are dropped from a card as it is read along with a listing's minimum, the minimum score steppers, the
+  saved minimum filter and the two sharing rows are left out, and `%score%` fills in nothing.
 - Robin, 2026-11-15: players know the game's own group finder, so the module adds to it instead of being
   a window of its own.
 - Rows are decorated from a post-hook on `LFGBrowseSearchEntry_Update`, the function every row's init and
@@ -173,9 +202,17 @@ kills.
 - Apply uses `UIPanelButtonTemplate` so it matches the game's Send Message and Group Invite beside it.
 - The panel follows the game's tab with HookScript on `LFGBrowseFrame` and `LFGListingFrame`, and the
   picked group with a post-hook on `LFGBrowseFrame:UpdateButtonState`, which the game calls on every
-  selection change.
-- There is no Whisper button of ours: the game's Send Message is beside Apply, and opening chat from
-  addon code would taint the chat box.
+  selection change. While Group Finder Roles shows its own list over the game's, the picked group is
+  that list's (`ns.FinderRolesSelected`, post-hook on `ns.FinderRolesChanged`) and its rows are
+  decorated through `ns.FinderRolesRowDrawn` and `ns.FinderRolesEachRow`; `ns.FinderRolesStyleStop` gives
+  that list the leftmost member square, or the leftmost pill on a row with no squares, so the row's playstyle ends before it. The invite whisper there
+  follows the row menu's or our Group Invite button's invite: a post-hook on `C_PartyInfo.InviteUnit`
+  sends it when the name is the leader of the solo listing `ns.FinderRolesMenu` last named. A post-hook on
+  `ns.FinderRolesMenuItems(root, id)` adds Apply or Ask to Join to that list's row menu, on the same terms
+  as the button, and checks the listing again when clicked.
+- This module adds no Whisper button: the game's Send Message is beside Apply, and opening chat from
+  addon code would taint the chat box. Group Finder Roles' row menu has a Whisper of its own, sent
+  without the chat box.
 - The game's finder is load-on-demand, so everything waits for it with `EventUtil.ContinueOnAddOnLoaded`.
 - The Dungeon Journal's Find Group stays hidden: opening the game's finder from addon code taints its
   panel layout (CONTRIBUTING), and the module no longer has a window of its own (`ns.OpenGroupFinder`).
@@ -187,7 +224,8 @@ kills.
 - Ask to Join and the invite whisper are sent with `C_ChatInfo.SendChatMessage` from the button's click,
   never by opening the chat box: an addon filling the chat box taints it.
 - Placeholders are `%class%` (in your client's language, lower case), `%level%`, `%spec%` (the BiS
-  List's spec, short), `%role%` (the roles you apply as), `%score%` (your Gear Score) and `%dungeon%`.
+  List's spec, short), `%role%` (the roles you apply as), `%score%` (your Gear Score), `%dungeon%`,
+  `%need%` (who your listed group still needs, from Looking For) and `%loot%` (your loot rules).
   A line over 255 letters, or one during chat lockdown, is not sent and chat says why.
 - The Whispers list has no "where is this player": a /who from addon code can open the game's Who
   list from addon code, which taints it.
@@ -219,6 +257,13 @@ kills.
   own applications and acknowledgements go through.
 - The send queue keeps to `BURST` at once then `RATE` a second, holds during chat lockdown, and waits
   again when the game answers with its own throttle.
+- An activity finds its Journal dungeon by the dungeon's `activity` ID, else by its name, else the longest
+  dungeon name it starts with, else the one dungeon whose name starts with it, else the one dungeon on its
+  instance. Dire Maul's wings share one instance and their translated names need not match the game's
+  activity names, so each wing has its activity ID (813 East, 814 West, 815 North, GroupFinderActivity,
+  build 1.60.1.71139, through wago.tools).
+- Before Dire Maul was split, cards and card requests named it `DireMaul`. A request for that key is
+  answered for the wing your own listing is for, so an older client still gets your kills and quests.
 - Listings are not read in chat-messaging lockdown, when the search results are secret. A listing or
   member with a secret field is skipped. Members' roles are the ones they signed up as (`lfgRoles`),
   as Group Finder Roles reads them.
@@ -263,6 +308,50 @@ kills.
 - A full queue keeps a sent application or an applicant: Withdraw returns false, and Decline says in
   chat to try again.
 
+- The open-spot counts by size (`EXPECTED` in Group.lua) are what a usual group of that size runs with,
+  so the Open Spot For filters and the open squares work for 10, 20 and 40-player listings too. A size
+  between two rows uses the smaller one.
+- Listing a different size resets Looking For to that size's counts; an update of the same listing
+  keeps what you set, so a party listing still starts at 1/1/3 as before.
+- Marks are kept by name key (`Comms.Key`), like every other name here, so a player on another realm
+  keeps their realm in the key.
+- Marks are capped at `MARKS_MAX` and the recent list at `RECENT_MAX`: both live in the account settings.
+- The roster is read on `GROUP_ROSTER_UPDATE`; a player is "new" when they were not in the last read. The
+  first read after turning the module on (or a reload) only seeds it: no warning, and the recent list keeps
+  its times. A member the game still names `UNKNOWNOBJECT` is skipped until their name loads.
+- A note is cut at `NOTE_MAX` letters, not bytes, so a note in another alphabet is never cut inside a letter.
+- `%need%` counts `Group.Open`, so a spot held for an invited player is not offered again.
+- Invited applicants are found in the whole raid, not only your subgroup, once the group is a raid.
+- The Reply and Loot Rules boxes only lose focus on Escape: the search box's clear-on-Escape would wipe a
+  saved reply and stop the replies.
+- A Browse row cannot be reordered (the list's data provider is the game's), so liked players, friends
+  and guild members get a pill instead of moving to the top, and avoided ones can be dimmed by a filter.
+- The reply to whispers goes out from `CHAT_MSG_WHISPER`, whispers being the one chat type an addon may
+  send without a click. It answers each player once while you are the listed leader, never a GM, a
+  member of your group or yourself, and nothing during chat lockdown. Who was answered is forgotten when
+  the listing ends or the reply or loot rules change, and is capped at `REPLIED_MAX`, so two leaders
+  replying to each other stop after one reply each.
+- A reply longer than 255 letters once filled in is not sent, and chat says so once per reply text.
+- Post Loot Rules sends to raid or party chat from the link's click.
+- Forever's finder searches with no language filter (`LFGBrowse_DoSearch` passes nil), which finds only
+  listings in the client's language, and it has no language picker. Search All Languages lays a button
+  of ours over the game's Refresh (same place and art; the game's is faded with SetAlpha, never hidden)
+  whose click runs one `C_LFGList.Search` with every language from `GetAvailableLanguageSearchFilter`.
+  The results reach the game's list through `GetFilteredSearchResults` like its own.
+- `C_LFGList.Search` from addon code is blocked inside the game's own code paths: after the game's
+  search from `LFG_LIST_ACTIVE_ENTRY_UPDATE` (#550) and from a post-hook on the category menu's pick
+  (seen in game 2026-12-09). A click on a button of our own is where it runs, so that is the only place
+  it is called. The game's own searches (picking a category, listing, delisting) stay in the client's
+  language until Refresh.
+- One all-languages search at a time, `LANGUAGE_GAP` seconds apart, none while the game's own search
+  runs (`LFGBrowseFrame.searching`, as the game's Refresh is disabled then), none in combat, and none in
+  chat messaging lockdown, where our button steps aside and the game's Refresh shows again. Entering and
+  leaving combat and lockdown redraw the button (an event frame made and registered only while the
+  setting is on); the redraw waits a frame, since the lockdown check reads false during the event.
+- Our search does not set the game's `searching` flag or call its `UpdateResults`: writing into the
+  game's finder from addon code taints it (#550). So there is no spinner while ours runs, and a category
+  pick during it starts the game's own search too; whichever answer comes last fills the list.
+
 ## Settings
 
 | Key | Default | What it is |
@@ -277,12 +366,17 @@ kills.
 | `applySound` | `false` | a sound when someone applies to your group |
 | `panelOpen` | `true` | the panel beside the game's window |
 | `applyNote` | `""` | the note you apply with, kept |
-| `applyRoles` | `0` | the roles you apply as; 0 is the game's saved roles |
+| `applyRoles` | `0` | the roles you apply as; 0 is the game's saved roles, none while the client has none to give (`C_LFGListRoles.GetRoles()` can return nil on Forever) |
 | `filters` | `false` | the filters as they were left, as plain data |
 | `presets` | `false` | My filters, by name |
 | `askMessage` | `"Hi! I am a %spec% %class%, level %level%. Inv please"` | Ask to Join's whisper |
 | `inviteWhisper` | `false` | Whisper on Invite |
 | `inviteMessage` | `"Hey! Want to join %dungeon%?"` | the whisper with an invite |
+| `autoReply` | `false` | Reply to Whispers While Listed, its switch in `Core/Features.lua` |
+| `replyMessage` | `"Hi! We need %need% for %dungeon%. %loot%"` | the reply |
+| `lootRules` | `""` | your loot rules, for `%loot%` and Post Loot Rules |
+| `warnAvoided` | `false` | Warn When an Avoided Player Joins, its switch in `Core/Features.lua` |
+| `allLanguages` | `false` | Search All Languages, its switch in `Core/Features.lua` |
 
 The search text lasts until a reload; every other filter is kept. The applications tally is kept
 per character (`groupFinderTally` in the account settings, by GUID).
@@ -294,7 +388,8 @@ per character (`groupFinderTally` in the account settings, by GUID).
   names across realms, the listings, the filters and the advanced filter, asking leaders for cards, a
   listed leader's `L`, inviting as a role, applying with roles and a note, setting your role on joining,
   players on their own, saved filters and My filters, Ask to Join, the invite whisper, the whispers list,
-  the probe, and the budgets.
+  open spots by group size, marked players and the recent list, the Avoid filter and warning, the reply
+  to whispers and posting loot rules, the probe, and the budgets.
 - The panel, the strip and the row parts have no offline test: check them in game.
 - In game: `/nf groupfinder probe`, and `/nf groupfinder ping <name>` between two players with the
   Group Finder on; the one pinged needs a listing up in the game's Group Finder.

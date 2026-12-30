@@ -32,6 +32,7 @@ local SLIDER_TRACK_W, SLIDER_TRACK_H, SLIDER_THUMB = 120, 4, 12
 local SLIDER_BOX_W, SLIDER_BOX_H, SLIDER_MAX = 40, 22, 100
 local PALETTE_SIZE, PALETTE_GAP, PALETTE_EDGE_ALPHA = 22, 4, 0.6
 local DIM_ALPHA = 0.3
+local DROPDOWN_ALPHA, SECTION_ALPHA = 0.45, 0.03
 local HIT_PAD = 4
 local RULE_ALPHA = 0.6
 local FALLBACK_ROW_W = 910
@@ -260,7 +261,7 @@ end
 local function OpenDropdownMenu(btn)
     local menuHeight = btn._menuHeight
     if type(menuHeight) == "function" then menuHeight = menuHeight() end
-    btn._menu = ns.DropdownMenu(btn, function(desc) FillDropdown(btn, desc) end, menuHeight or MENU_HEIGHT)
+    btn._menu = ns.DropdownMenu(btn, function(desc) FillDropdown(btn, desc) end, menuHeight or MENU_HEIGHT, btn._search)
 end
 
 local function CloseDropdownMenu(btn)
@@ -293,7 +294,7 @@ function UI.BuildDropdownControl(parent, ddW, fLevel, values, order, get, set)
     local btn = CreateFrame("Button", nil, parent)
     btn:SetSize(ddW or DROPDOWN_W, DROPDOWN_H)
     if fLevel then btn:SetFrameLevel(fLevel) end
-    local bg = ns.Solid(btn, "BACKGROUND", T.panel, 1)
+    local bg = ns.Solid(btn, "BACKGROUND", T.panel, ns.foreverSkin and 1 or DROPDOWN_ALPHA)
     bg:SetAllPoints()
     local border = ns.Border(btn, BLACK)
     local lbl = ns.Font(btn, DROPDOWN_TEXT_SIZE, nil)
@@ -925,7 +926,11 @@ function W:SectionHeader(parent, text, yOffset, inset, fold)
     sep:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     ns.Hairline(sep, "h")
     sep:Hide()
-    if ns.foreverSkin then
+    if not ns.foreverSkin then
+        local band = ns.Shared.Parts.Band(f, nil, T.accent, SECTION_ALPHA)
+        band:SetAlpha(fold and 0.5 or 1)
+        f.band = band
+    else
         ForeverHeader(f, text, fold)
         lbl:Hide()
         sep:Hide()
@@ -981,6 +986,7 @@ function W:FoldHeader(parent, text, yOffset, forceOpen, boxed)
     local open = forceOpen or openFolds[text]
     f.arrow:SetRotation(open and CHEVRON_DOWN or 0)
     f._open = open
+    if f.band then f.band:SetAlpha(open and 1 or 0.5) end
     if f.bar then
         f.arrow:Hide()
         ns.Shared.Parts.PaintForeverBar(f.bar, open, true)
@@ -1277,7 +1283,8 @@ local function ScrollBar(parent, scroll, width, gap)
     return bar, thumb
 end
 
-local function ScrollGrip(bar, thumb, scroll)
+function UI.ScrollGrip(bar, thumb, scroll, idle)
+    idle = idle or T.muted
     bar:EnableMouse(false)
     local grip = CreateFrame("Frame", nil, bar)
     grip:SetAllPoints()
@@ -1289,7 +1296,7 @@ local function ScrollGrip(bar, thumb, scroll)
     end)
     grip:SetScript("OnLeave", function()
         if bar.thumbArt then return ns.Shared.Parts.PaintForeverThumb(bar, false) end
-        thumb:SetColorTexture(T.muted.r, T.muted.g, T.muted.b, SCROLL.thumbAlpha)
+        thumb:SetColorTexture(idle.r, idle.g, idle.b, SCROLL.thumbAlpha)
     end)
     local grabY, grabValue
     local function CursorY()
@@ -1305,7 +1312,7 @@ local function ScrollGrip(bar, thumb, scroll)
     end
     grip:SetScript("OnMouseDown", function(self, button)
         if button ~= "LeftButton" then return end
-        StopGlide(scroll)
+        if scroll then StopGlide(scroll) end
         grabY, grabValue = CursorY(), bar:GetValue()
         local _, middle = thumb:GetCenter()
         if math.abs(grabY - middle) > thumb:GetHeight() / 2 then grabY = middle end
@@ -1322,7 +1329,7 @@ function UI.SlimScroll(parent, width, gap)
     local scroll = CreateFrame("ScrollFrame", nil, parent)
     local bar, thumb = ScrollBar(parent, scroll, width, gap)
     if ns.foreverSkin then ns.Shared.Parts.ForeverScrollArrows(bar, scroll, gap, thumb) end
-    local grip = ScrollGrip(bar, thumb, scroll)
+    local grip = UI.ScrollGrip(bar, thumb, scroll)
     local function Sync(self, _, range)
         range = range or self:GetVerticalScrollRange()
         local shown = self:GetHeight()
@@ -1575,15 +1582,16 @@ function UI._PlayLSMSound(v)
     if type(v) == "string" then
         PlaySoundFile(v, "Master")
     elseif type(v) == "number" then
-        PlaySound(v, "Master")
+        -- Addons register shared media sounds by sound kit ID or by file ID; a file ID won't play as a kit.
+        if not PlaySound(v, "Master") then PlaySoundFile(v, "Master") end
     end
 end
 
-local soundPaths
+local soundPaths, plainSoundKeys
 local soundProvider
 local function SoundRegistered(_, mediatype)
     if mediatype == "sound" then
-        soundPaths = nil
+        soundPaths, plainSoundKeys = nil, nil
     end
 end
 
@@ -1602,22 +1610,40 @@ local function WatchProvider(provider)
     end
     provider.RegisterCallback(UI, "LibSharedMedia_Registered", SoundRegistered)
     soundProvider = provider
-    soundPaths = nil
+    soundPaths, plainSoundKeys = nil, nil
 end
 
-function UI.SoundPathFor(key)
-    if not key or key == NO_SOUND then return nil end
-    local bundled = BundledVoicePath(key)
-    if bundled then return bundled end
+local function Uncoloured(key)
+    return (key:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+local function SoundPaths()
     local provider = SharedMedia()
     if not provider then return nil end
     WatchProvider(provider)
     if not soundPaths then
         local paths, names, order = UI.BuildAlertSoundTables()
         UI.AppendSharedMediaSounds(paths, names, order)
-        soundPaths = paths
+        soundPaths, plainSoundKeys = paths, {}
+        for key in pairs(paths) do plainSoundKeys[Uncoloured(key)] = key end
     end
-    return soundPaths[key]
+    return soundPaths
+end
+
+-- A sound key copied out of a text box lost its name's colour codes; it still finds the sound it named.
+function UI.SoundKey(key)
+    if not key or key == NO_SOUND or BundledVoicePath(key) then return key end
+    local paths = SoundPaths()
+    if not paths or paths[key] then return key end
+    return plainSoundKeys[Uncoloured(key)] or key
+end
+
+function UI.SoundPathFor(key)
+    if not key or key == NO_SOUND then return nil end
+    local bundled = BundledVoicePath(key)
+    if bundled then return bundled end
+    local paths = SoundPaths()
+    return paths and paths[UI.SoundKey(key)]
 end
 
 function ns.SoundChoices()

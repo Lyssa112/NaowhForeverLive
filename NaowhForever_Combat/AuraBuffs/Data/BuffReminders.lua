@@ -15,13 +15,14 @@ D.FLASKS = {
 }
 
 D.ELIXIRS = {
-    { stat = "Agility", items = { 13452, 9187, 8949, 3390, 2457 }, auras = { 17538, 11334, 11328, 3160, 2374 },
-        amounts = { 25, 25, 15, 8, 4 } },
-    { stat = "Strength", items = { 250351, 250349, 13453, 9206, 3391, 2454 },
-        auras = { 1250986, 1250984, 17537, 11405, 3164, 2367 }, amounts = { 25, 10, 18, 25, 8, 4 } },
-    { stat = "Strength and Agility", items = { 250350 }, auras = { 1250985 } },
-    { stat = "Agility and Intellect", items = { 250328 }, auras = { 1250918 } },
-    { stat = "Attack Power", items = { 12820, 246948 }, auras = { 17038 } },
+    { stat = "Agility", items = { 13452, 9187, 250328, 8949, 3390, 2457 },
+        auras = { 17538, 11334, 1250918, 11328, 3160, 2374 }, amounts = { 25, 25, 25, 15, 8, 4 } },
+    { stat = "Critical Strike", items = { 250351, 250337, 250338, 250348 },
+        auras = { 1250986, 1250940, 1250941, 1250981, 17538 }, amounts = { 25, 25, 25, 25 },
+        stats = { "Strength", "Intellect", "Spirit", "Spirit" } },
+    { stat = "Strength", items = { 250350, 250349, 13453, 9206, 3391, 6662, 2454, 12451 },
+        auras = { 1250985, 1250984, 17537, 11405, 3164, 8212, 2367, 16323 }, amounts = { 18, 10, 18, 25, 8, 8, 4, 30 } },
+    { stat = "Attack Power", items = { 12820, 246948, 12460 }, auras = { 17038, 16329 } },
     { stat = "Physical damage", items = { 247755 }, auras = { 1245249 } },
     { stat = "Spell damage", items = { 13454, 9155, 217398, 250342, 247754 },
         auras = { 17539, 11390, 439959, 1250971, 1245244 } },
@@ -31,18 +32,17 @@ D.ELIXIRS = {
     { stat = "Frost Power", items = { 17708 }, auras = { 21920 } },
     { stat = "Nature Power", items = { 250343 }, auras = { 1250972 } },
     { stat = "Healing", items = { 250333, 250332, 250331, 250330 }, auras = { 1250926, 1250925, 1250924, 1250922 } },
-    { stat = "Intellect", items = { 250337, 250354, 13447, 9179, 250353, 3383 },
-        auras = { 1250940, 1250989, 17535, 11396, 1250988, 3166 }, amounts = { 25, 10, 18, 25, 6, 3 } },
-    { stat = "Spirit", items = { 250348, 250338, 250347, 250346, 250345, 250344 },
-        auras = { 1250981, 1250941, 1250979, 1250978, 1250976, 1250974 }, amounts = { 25, 25, 18, 10, 6, 3 } },
+    { stat = "Intellect", items = { 250354, 13447, 9179, 250353, 3383 },
+        auras = { 1250989, 17535, 11396, 1250988, 3166 }, amounts = { 10, 18, 25, 6, 3 }, second = { [13447] = "Spirit" } },
+    { stat = "Spirit", items = { 250347, 250346, 250345, 250344 },
+        auras = { 1250979, 1250978, 1250976, 1250974 }, amounts = { 18, 10, 6, 3 } },
     { stat = "Armor", items = { 13445, 8951, 3389, 5997 }, auras = { 11348, 11349, 3220, 673 },
         amounts = { 450, 250, 150, 50 }, scroll = "Protection" },
-    { stat = "Health", items = { 250335, 250334, 3825, 2458 }, auras = { 1250931, 1250928, 3593, 2378 } },
-    { stat = "Health and Armor", items = { 250329 }, auras = { 1250920 } },
+    { stat = "Health", items = { 250335, 250334, 250329, 3825, 2458 }, auras = { 1250931, 1250928, 1250920, 3593, 2378 } },
     { stat = "Shadow Resistance", items = { 9088 }, auras = { 11371 } },
     { stat = "Mageblood", items = { 250341, 20007, 250340, 250339 }, auras = { 1250948, 24363, 1250944, 1250942 } },
-    { stat = "Regeneration", items = { 250336 }, auras = { 1250932 } },
-    { stat = "Troll's Blood", items = { 20004, 3826, 3388, 3382 }, auras = { 24361, 3223, 3222, 3219 } },
+    { stat = "Health Regeneration", items = { 250336, 20004, 3826, 3388, 3382 },
+        auras = { 1250932, 24361, 3223, 3222, 3219 } },
 }
 
 D.WEAPON_ITEMS = {
@@ -80,7 +80,8 @@ D.SCROLLS = {
         amounts = { 60, 120, 180, 240 } },
     { stat = "Spirit", items = { 1181, 1712, 4424, 10306 }, auras = { 8112, 8113, 8114, 12177 }, raid = "spirit",
         amounts = { 3, 7, 11, 15 } },
-    { stat = "Stamina", items = { 1180, 1711, 4422, 10307 }, auras = { 8099, 8100, 8101, 12178 }, raid = "stamina" },
+    { stat = "Stamina", items = { 1180, 1711, 4422, 10307 }, auras = { 8099, 8100, 8101, 12178 }, raid = "stamina",
+        amounts = { 4, 8, 12, 16 } },
     { stat = "Strength", items = { 954, 2289, 4426, 10310 }, auras = { 8118, 8119, 8120, 12179 },
         amounts = { 5, 9, 13, 17 } },
 }
@@ -88,86 +89,137 @@ D.SCROLLS = {
 D.DEFAULT_GROUPS = { food = { items = {}, auras = {}, wellFed = true }, flask = { items = D.FLASKS.items, auras = D.FLASKS.auras },
     battle = { items = {}, auras = {} }, scroll = { items = {}, auras = {}, carried = true } }
 D.ELIXIR_AURAS = {}
+D.GROUP_KEY = {}
 for _, elixir in ipairs(D.ELIXIRS) do
+    elixir.key = "battle:" .. elixir.stat
     for _, id in ipairs(elixir.items) do
         table.insert(D.DEFAULT_GROUPS.battle.items, id)
         D.ELIXIR_AURAS[id] = elixir.auras
+        D.GROUP_KEY[id] = elixir.key
     end
     for _, id in ipairs(elixir.auras) do table.insert(D.DEFAULT_GROUPS.battle.auras, id) end
 end
 
+D.TOTEM_RANGE_SPELL = 131
 D.RAID = {
     { key = "intellect", name = "Arcane Intellect", class = "MAGE", skip = { WARRIOR = true, ROGUE = true },
-        spells = { 10157, 10156, 1461, 1460, 1459, 23028 } },
-    { key = "stamina", name = "Power Word: Fortitude", class = "PRIEST",
-        spells = { 10938, 10937, 2791, 1245, 1244, 1243, 21564, 21562 } },
+        camp = 1229513, spells = { 10157, 10156, 1461, 1460, 1459, 23028 }, amounts = { 31, 22, 15, 7, 2, 31 },
+        groups = { { 23028, 10157 } } },
+    { key = "stamina", name = "Power Word: Fortitude", class = "PRIEST", camp = 1230124,
+        spells = { 10938, 10937, 2791, 1245, 1244, 1243, 21564, 21562 }, amounts = { 70, 56, 42, 26, 10, 4, 70, 56 },
+        groups = { { 21564, 10938 }, { 21562, 10937 } } },
     { key = "spirit", name = "Divine Spirit", class = "PRIEST", talent = true,
-        skip = { WARRIOR = true, ROGUE = true },
-        spells = { 27841, 14819, 14818, 14752, 27681 } },
-    { key = "wild", name = "Mark of the Wild", class = "DRUID",
-        spells = { 9885, 9884, 8907, 5234, 6756, 5232, 1126, 21850, 21849 } },
+        skip = { WARRIOR = true, ROGUE = true }, camp = 1229718,
+        spells = { 27841, 14819, 14818, 14752, 27681 }, amounts = { 40, 33, 23, 17, 40 }, groups = { { 27681, 27841 } } },
+    { key = "shadow", name = "Shadow Protection", class = "PRIEST", off = true,
+        spells = { 10958, 10957, 976, 27683 }, groups = { { 27683, 10958 } } },
+    { key = "wild", name = "Mark of the Wild", class = "DRUID", camp = 1230653,
+        spells = { 9885, 9884, 8907, 5234, 6756, 5232, 1126, 21850, 21849 }, groups = { { 21850, 9885 }, { 21849, 9884 } } },
     { key = "blessing", name = "Paladin Blessings", class = "PALADIN",
         spells = { 25291, 19838, 19837, 19836, 19835, 19834, 19740, 25916, 25782,
             25290, 19854, 19853, 19852, 19850, 19742, 25918, 25894,
             20217, 25898, 19979, 19978, 19977, 25890 } },
+    { key = "windfury", name = "Windfury Totem", class = "SHAMAN", totem = true, off = true,
+        skip = { MAGE = true, PRIEST = true, WARLOCK = true, HUNTER = true },
+        help = "Only checks you; as a shaman, counts the melee near you who are missing it.",
+        spells = { 10614, 10613, 8512 }, auras = { 10612, 10609, 8515 } },
 }
 
-local raidSpells = {}
-for _, family in ipairs(D.RAID) do raidSpells[family.key] = family.spells end
+local raidFamily = {}
+for _, family in ipairs(D.RAID) do raidFamily[family.key] = family end
 D.SCROLL_AURAS = {}
 for _, scroll in ipairs(D.SCROLLS) do
     local auras = {}
     for _, id in ipairs(scroll.auras) do auras[#auras + 1] = id end
-    for _, id in ipairs(raidSpells[scroll.raid] or {}) do auras[#auras + 1] = id end
+    local raid = raidFamily[scroll.raid]
+    for _, id in ipairs(raid and raid.spells or {}) do auras[#auras + 1] = id end
+    scroll.key = "scroll:" .. scroll.stat
     for _, id in ipairs(scroll.items) do
         D.SCROLL_AURAS[id] = auras
+        D.GROUP_KEY[id] = scroll.key
         table.insert(D.DEFAULT_GROUPS.scroll.items, id)
     end
 end
 
-D.OUTRANKED_BY = {}
-local function AddOutranked(items, amounts, others, otherAmounts)
+D.OUTRANKED_BY, D.SECOND_OUTRANKED_BY = {}, {}
+local function AddOutranked(into, items, amounts, others, otherAmounts)
     for i, id in ipairs(items) do
-        local auras = D.OUTRANKED_BY[id] or {}
+        local auras = into[id] or {}
         for j, aura in ipairs(others) do
             if otherAmounts[j] > amounts[i] then auras[#auras + 1] = aura end
         end
-        if #auras > 0 then D.OUTRANKED_BY[id] = auras end
+        if #auras > 0 then into[id] = auras end
     end
 end
 
 for _, elixir in ipairs(D.ELIXIRS) do
-    for _, scroll in ipairs(D.SCROLLS) do
-        if elixir.amounts and scroll.amounts and scroll.stat == (elixir.scroll or elixir.stat) then
-            AddOutranked(elixir.items, elixir.amounts, scroll.auras, scroll.amounts)
-            AddOutranked(scroll.items, scroll.amounts, elixir.auras, elixir.amounts)
+    for i, id in ipairs(elixir.amounts and elixir.items or {}) do
+        local stat = elixir.stats and elixir.stats[i] or elixir.scroll or elixir.stat
+        local second = elixir.second and elixir.second[id]
+        local item, amount = { id }, { elixir.amounts[i] }
+        if elixir.stats then D.SECOND_OUTRANKED_BY[id] = {} end
+        for _, scroll in ipairs(D.SCROLLS) do
+            local into = scroll.stat == stat and D.OUTRANKED_BY or scroll.stat == second and D.SECOND_OUTRANKED_BY
+            if into then
+                AddOutranked(into, item, amount, scroll.auras, scroll.amounts)
+                AddOutranked(D.OUTRANKED_BY, scroll.items, scroll.amounts, { elixir.auras[i] }, amount)
+                local raid = raidFamily[scroll.raid]
+                if raid then AddOutranked(into, item, amount, raid.spells, raid.amounts) end
+            end
+        end
+        for _, other in ipairs(second and D.ELIXIRS or {}) do
+            for j, aura in ipairs(other.amounts and other.auras or {}) do
+                if (other.stats and other.stats[j] or other.stat) == second and other.amounts[j] >= amount[1] then
+                    table.insert(D.SECOND_OUTRANKED_BY[id], aura)
+                end
+            end
         end
     end
 end
 
+for _, scroll in ipairs(D.SCROLLS) do
+    local raid = raidFamily[scroll.raid]
+    if raid then
+        raid.outranked = {}
+        AddOutranked(raid.outranked, raid.spells, raid.amounts, scroll.auras, scroll.amounts)
+    end
+end
+
+-- Mongoose sorts as Agility but also overwrites a critical strike elixir, so one of those up blocks it.
+local mongoose = D.OUTRANKED_BY[13452] or {}
+for _, aura in ipairs({ 1250986, 1250940, 1250941, 1250981 }) do mongoose[#mongoose + 1] = aura end
+D.OUTRANKED_BY[13452] = mongoose
+
 D.ATTRACTOR = { items = { 281371, 275730 }, auras = { 1297774 } }
 
+D.MISTLETOE = 21519
+D.CACHE = 12384
+D.JUJU = { [12451] = true, [12455] = true, [12457] = true, [12458] = true, [12460] = true }
+D.BATTLE_WITHOUT_CACHE = { items = {}, auras = D.DEFAULT_GROUPS.battle.auras }
+for _, id in ipairs(D.DEFAULT_GROUPS.battle.items) do
+    if not D.JUJU[id] then table.insert(D.BATTLE_WITHOUT_CACHE.items, id) end
+end
 D.OTHER = {
-    { name = "Kreeg's Stout Beatdown", items = { 18284 }, auras = { 22790 } },
-    { name = "Stamina drinks", items = { 21151, 18269, 21114, 17048, 20709 },
-        auras = { 25804, 22789, 25722, 20875, 25037 } },
-    { name = "Juju Power", items = { 12451 }, auras = { 16323, 11405 } },
-    { name = "Juju Might", items = { 12460 }, auras = { 16329, 17038 } },
+    { name = "Rum", items = ns.RUM_ITEMS,
+        auras = { 460332, 25804, 22789, 25722, 20875, 25037 } },
+    { name = "Holiday Event", items = { 18284, D.MISTLETOE }, auras = { 22790, 26004 } },
+    { name = "Juju Ember", items = { 12455 }, auras = { 16326 } },
+    { name = "Juju Chill", items = { 12457 }, auras = { 16325 } },
     { name = "Juju Guile", items = { 12458 }, auras = { 16327 } },
-    { name = "Zanza", items = { 20079, 20081, 20080 }, auras = { 24382, 24383, 24417 } },
-    { name = "R.O.I.D.S.", items = { 8410 }, auras = { 10667 } },
-    { name = "Lung Juice Cocktail", items = { 8411 }, auras = { 10668 } },
-    { name = "Ground Scorpok Assay", items = { 8412 }, auras = { 10669 } },
-    { name = "Cerebral Cortex Compound", items = { 8423 }, auras = { 10692 } },
-    { name = "Gizzard Gum", items = { 8424 }, auras = { 10693 } },
+    { name = "Zanza", items = { 20079, 20081, 20080, 8410, 8411, 8412, 8423, 8424 },
+        auras = { 24382, 24383, 24417, 10667, 10668, 10669, 10692, 10693 } },
+    { name = "Hit food", items = { 22237, 23327 }, auras = { 27723, 29332 } },
+    { name = "Bogling Root", items = { 5206 }, auras = { 5665 } },
     { name = "Dragonbreath Chili", items = { 12217 }, auras = { 15852 } },
 }
 
 D.DEFAULT_GROUPS.other = { items = {}, auras = {}, carried = true }
 D.OTHER_AURAS = {}
 for _, family in ipairs(D.OTHER) do
+    family.key = "other:" .. family.name
     for _, id in ipairs(family.items) do
         D.OTHER_AURAS[id] = family.auras
+        D.GROUP_KEY[id] = family.key
         table.insert(D.DEFAULT_GROUPS.other.items, id)
     end
 end
@@ -176,7 +228,7 @@ D.PROFESSION_COOLDOWNS = {
     { key = "arcanite", spell = 17187, skill = 171, hours = 47,
         shares = { 17559, 17560, 17561, 17562, 17563, 17564, 17565, 17566, 22430, 25146, 1289305, 1317279 } },
     { key = "saltShaker", spell = 19566, item = 15846, skill = 165 },
-    { key = "mooncloth", spell = 18560, skill = 197, hours = 95 },
+    { key = "mooncloth", spell = 18560, skill = 197, minRank = 230, hours = 95 },
     { key = "dedicatedStudy", spell = 1225469, cast = true },
 }
 
@@ -188,40 +240,88 @@ D.POISON_ITEMS = {
     9186, 6951, 5237,
 }
 
+D.IMBUE_SCROLLS = {
+    [10] = { 277502, 277501, 277500, 277503, 277494, 277497, 277496, 277495, 277487, 277486, 277485, 274947 },
+    [15] = { 277498, 277488, 275067 },
+    [7] = { 277489 },
+}
+local imbueScrolls = {}
+for _, items in pairs(D.IMBUE_SCROLLS) do
+    for _, id in ipairs(items) do imbueScrolls[#imbueScrolls + 1] = id end
+end
+
+D.SOUL_LINK = 19028
+D.LINK_BUFF = 25228
+D.DEMONIC_SACRIFICE = 18788
+D.DEMONIC_PACT = 425464
+D.SUMMON_DEMON = { key = "summonDemon", name = "Summon Demon", class = "WARLOCK", off = true, demon = true,
+    help = "While no demon is out. A click summons the one you last had; hover to pick another.",
+    spells = { 688, 697, 712, 713, 691 }, kinds = { 23, 16, 17, 302, 15 },
+    auras = { 18789, 18792, 18791, 18791, 18790 } }
+
 D.PERSONAL = {
+    { key = "soulLink", name = "Soul Link", class = "WARLOCK", off = true, toggle = true,
+        help = "Remind me to link to my living demon.", spells = { D.SOUL_LINK }, auras = { D.SOUL_LINK, D.LINK_BUFF } },
     { key = "demonArmor", name = "Demon Armor", class = "WARLOCK",
         spells = { 11735, 11734, 11733, 1086, 706, 696, 687, 403619 } },
-    { key = "demonicSacrifice", name = "Demonic Sacrifice", class = "WARLOCK", off = true,
-        help = "Your sacrificed demon's buff. A click sacrifices the demon you have out.",
-        spells = { 18788 }, auras = { 18789, 18790, 18791, 18792 } },
+    { key = "demonicSacrifice", name = "Demonic Sacrifice", class = "WARLOCK", off = true, sacrifice = true,
+        help = "Your sacrificed demon's buff. A click summons a demon, then sacrifices it; hover to pick one.",
+        spells = { D.DEMONIC_SACRIFICE }, auras = { 18789, 18790, 18791, 18792 } },
+    D.SUMMON_DEMON,
     { key = "firestone", name = "Firestone", class = "WARLOCK", weapons = { 16 }, off = true, conjure = true,
         help = "A Firestone on your main hand. A click with none in your bags creates one.",
         spells = { 17953, 17952, 17951, 6366 }, items = { 13701, 13700, 13699, 1254 } },
     { key = "spellstone", name = "Spellstone", class = "WARLOCK", weapons = { 16 }, off = true, conjure = true,
         help = "A Spellstone on your main hand. A click with none in your bags creates one.",
         spells = { 17728, 17727, 2362 }, items = { 13603, 13602, 5522 } },
+    { key = "soulstone", name = "Soulstone", class = "WARLOCK", group = true, off = true, conjure = true,
+        help = "Reminds you while nobody in your group has your Soulstone.",
+        spells = { 20757, 20756, 20755, 20752, 693 }, items = { 16896, 16895, 16893, 16892, 5232 },
+        auras = { 20765, 20764, 20763, 20762, 20707 } },
+    { key = "healthstone", name = "Healthstone", class = "WARLOCK", bags = true, any = true, off = true,
+        help = "While you carry no Healthstone. A click creates the best one you can.",
+        spells = { 11730, 11729, 5699, 6202, 6201 }, items = ns.HEALTHSTONES },
     { key = "mageArmor", name = "Mage Armor", class = "MAGE",
-        spells = { 22783, 22782, 6117, 10220, 10219, 7320, 7302, 7301, 7300, 168 } },
+        help = "Any mage armor counts. A click casts the armor you last had up, until then the best one you know; hover it to pick another.",
+        spells = { 22783, 22782, 6117, 10220, 10219, 7320, 7302, 7301, 7300, 168 },
+        lines = { { 22783, 22782, 6117 }, { 10220, 10219, 7320, 7302, 7301, 7300, 168 } } },
+    { key = "manaGem", name = "Mana Gem", class = "MAGE", bags = true, off = true,
+        help = "Click to conjure a gem, or use NF Mana Gem in Smart Macros to use your best one.",
+        spells = { 10054, 10053, 3552, 759 }, items = { 8008, 8007, 5513, 5514 } },
+    { key = "imbueScroll", name = "Imbue Scroll", class = "MAGE", weapons = { 16 }, fits = D.IMBUE_SCROLLS,
+        help = "Reminds you while you carry a Scroll of Imbue that fits your main hand and no imbue is on it; "
+            .. "hover it to pick another.",
+        spells = { 1302310 }, items = imbueScrolls },
     { key = "poisons", name = "Poisons", class = "ROGUE", weapons = { 16, 17 }, spells = { 2842 },
         items = D.POISON_ITEMS },
     { key = "battleShout", name = "Battle Shout", class = "WARRIOR", seconds = "battleShoutSeconds",
         spells = { 25289, 11551, 11550, 11549, 6192, 5242, 6673 } },
     { key = "innerFire", name = "Inner Fire", class = "PRIEST",
         spells = { 10952, 10951, 1006, 602, 7128, 588 } },
-    { key = "shadowform", name = "Shadowform", class = "PRIEST", spells = { 15473 } },
-    { key = "aspect", name = "Aspect", class = "HUNTER", own = true,
+    { key = "shadowform", name = "Shadowform", class = "PRIEST", toggle = true, spells = { 15473 } },
+    { key = "aspect", name = "Aspect", class = "HUNTER", own = true, toggle = true,
         help = "Any aspect you cast yourself; another hunter's Pack or Wild does not count.",
         spells = { 25296, 14322, 14321, 14320, 14319, 14318, 13165, 13163, 5118, 13159,
             1299447, 1299446, 1299445, 13161, 20190, 20043 } },
-    { key = "trueshot", name = "Trueshot Aura", class = "HUNTER",
+    { key = "trueshot", name = "Trueshot Aura", class = "HUNTER", toggle = true,
         spells = { 20906, 20905, 19506, 1299348, 1299346 } },
     { key = "huntersMark", name = "Hunter's Mark on Elites", class = "HUNTER", target = true,
         help = "A hostile elite, rare elite or boss targeted out of combat without Hunter's Mark.",
         spells = { 14325, 14324, 14323, 1130 } },
+    { key = "feedPet", name = "Feed Pet", class = "HUNTER", pet = true, off = true,
+        help = "Reminds you while your pet is not happy. A click feeds it the first food from your Pet Food list "
+            .. "in your bags; hover it to pick another, or drop a food on it to add that one first.",
+        spells = { 6991 } },
     { key = "thorns", name = "Thorns", class = "DRUID", others = true, spells = { 9910, 9756, 8914, 1075, 782, 467 } },
     { key = "righteousFury", name = "Righteous Fury", class = "PALADIN", tankTalent = 20127, off = true,
         help = "Only with Redoubt learned, or while you are your group's tank.",
         spells = { 25780 } },
+    { key = "paladinAura", name = "Paladin Aura", class = "PALADIN", own = true, off = true,
+        help = "Any aura you cast yourself; a click casts the one you last had up.",
+        spells = { 10293, 10292, 1032, 10291, 643, 10290, 465, 10301, 10300, 10299, 10298, 7294, 19746,
+            19896, 19895, 19876, 19898, 19897, 19888, 19900, 19899, 19891, 20218 },
+        lines = { { 10293, 10292, 1032, 10291, 643, 10290, 465 }, { 10301, 10300, 10299, 10298, 7294 }, { 19746 },
+            { 19896, 19895, 19876 }, { 19898, 19897, 19888 }, { 19900, 19899, 19891 }, { 20218 } } },
     { key = "imbue", name = "Weapon Imbue", class = "SHAMAN", weapons = { 16 },
         spells = { 16362, 10486, 8235, 8232, 16342, 16341, 16339, 8030, 8027, 8024,
             16356, 16355, 10456, 8038, 8033, 16316, 16315, 16314, 10399, 8019, 8018, 8017 } },

@@ -26,7 +26,12 @@ local made = 0
 local created = {}
 local METHODS = {
     SetScript = function(f, script, fn) f.scripts[script] = fn end,
-    HookScript = function(f, script, fn) f.hooks[script] = fn end,
+    HookScript = function(f, script, fn)
+        f.hooks[script] = fn
+        local all = rawget(f, "allHooks") or {}
+        f.allHooks = all
+        all[#all + 1] = { script = script, fn = fn }
+    end,
     GetParent = function(f) return rawget(f, "parent") end,
     SetText = function(f, text) f.text = text end,
     Show = function(f) f.shown = true end,
@@ -40,16 +45,25 @@ local METHODS = {
     SetTextColor = function(f, r, g, b) f.r, f.g, f.b = r, g, b end,
     SetWidth = function(f, w) f.w = w end,
     SetHeight = function(f, h) f.h = h end,
+    SetSize = function(f, w, h) f.w, f.h = w, h end,
+    SetFrameLevel = function(f, level) f.level = level end,
+    SetColorTexture = function(f, r) f.color = r end,
     SetTexCoord = function(f, l) f.crop = l end,
     GetFrameLevel = function() return 1 end,
     GetStringWidth = function() return 40 end,
     GetText = function(f) return rawget(f, "text") end,
     GetWidth = function(f) return rawget(f, "w") or 300 end,
     GetHeight = function(f) return rawget(f, "h") or 37 end,
-    SetPoint = function(f, point, relative, _, x)
+    SetPoint = function(f, point, relative, ...)
+        local x = select(2, ...)
         local points = rawget(f, "points")
         if not points then points = {}; f.points = points end
         points[point] = relative
+        local args = rawget(f, "args")
+        if not args then args = {}; f.args = args end
+        local held = args[point]
+        if not held then held = {}; args[point] = held end
+        held[1], held[2], held[3], held[4] = relative, ...
         if point == "BOTTOMRIGHT" then f.right = x end
     end,
     ClearAllPoints = function(f)
@@ -133,7 +147,8 @@ local S = {
     Default = function(key) return QOL_DEFAULTS[key] end,
 }
 state.values = { enabled = true, characterPanel = false, inspectPanel = false, inspectPanelScore = true,
-    inspectPanelBadge = true, inspectPanelShareBis = false, naowhScoreCompare = "max" }
+    inspectPanelBadge = true, inspectPanelShareBis = false, inspectPanelEnchantText = true,
+    naowhScoreCompare = "max" }
 
 local SCORE = { player = 26.4 }
 local COMPLETE = { player = true }
@@ -202,6 +217,7 @@ local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.up
 function ns.OnApply(fn) local was = ns.Apply ns.Apply = function(...) was(...) fn(...) end end
 ns.BiS = {
     On = function() return true end,
+    Settings = S,
     OnListChange = NOTHING,
     Lists = { CurrentSpec = NOTHING },
     View = {
@@ -211,6 +227,10 @@ ns.BiS = {
             return badge
         end,
         PaintEnchantBadge = NOTHING,
+        EnchantText = function(parent) return Frame(parent) end,
+        PaintEnchantText = function(text, link, enchanted, bare)
+            text.link, text.enchanted, text.bare = link, enchanted, bare
+        end,
     },
 }
 -- One enchant, for a chest (INVTYPE_CHEST, inventory type 5): a chest can be enchanted, a neck or
@@ -359,6 +379,13 @@ for _, path in ipairs(panelFiles) do files[#files + 1] = path end
 Load(files, env)
 function ns.ContextMenu(owner, fn) menus[#menus + 1] = { owner = owner, fn = fn } end
 local IP = ns.InspectPanel
+local movers = {}
+local movable = ns.CharacterPanel.Movable
+ns.CharacterPanel.Movable = function(window, key, isOn)
+    local mover = movable(window, key, isOn)
+    movers[key] = mover
+    return mover
+end
 local Test = IP._TheirBiSTest
 ns.Shared.ForeverNew.items[101] = true
 
@@ -407,6 +434,12 @@ check("the window a pane wider, its tabs' frames kept on the left", frame.w == 3
     and env.InspectPaperDollFrame.points.BOTTOMRIGHT == frame and env.InspectPaperDollFrame.right == -233
     and env.InspectGuildFrame.right == -233)
 check("the inset keeps its width", frame.Inset.right == -6 - 233)
+local drag = movers.inspectPanelPosition
+check("the window dragged by its title bar while the panel is on", drag and drag.window == frame
+    and drag.isOn == IP.On and drag.strip.shown ~= false)
+S.Set("inspectPanel", false)
+check("not while it is off", drag.strip.shown == false)
+S.Set("inspectPanel", true)
 hooks.FrameTemplate_SetButtonBarHeight(frame, 26)
 check("and again when the game moves its bottom (the guild tab's button bar)", frame.Inset.right == -6 - 233)
 check("the game's art faded, never hidden", frame.NineSlice.alpha == 0 and frame.PortraitContainer.alpha == 0
@@ -457,6 +490,14 @@ check("the green arrow on what would be an upgrade for you, only there", f.marks
     and h.marks.up.shown == false)
 check("an orange dot on a slot an enchanter could enchant that has none", c.bare.shown == true
     and c.bare.opts.tip == "No enchant" and n.bare.shown == false and f.bare.shown == false)
+check("enchant text beside a slot that takes one, right of a left-side slot", c.enchant.link ~= nil
+    and c.enchant.enchanted == true and c.enchant.bare == false and c.enchant.points.LEFT == chest
+    and f.enchant.points.RIGHT == feet)
+check("and beside the head, whose enchants come from reputation, never flagged as missing one", h.enchant ~= nil
+    and h.enchant.enchanted == true and h.enchant.bare == false and h.bare.shown == false)
+S.Set("inspectPanelEnchantText", false)
+check("Enchant Text off: painted without it", c.enchant.enchanted == false)
+S.Set("inspectPanelEnchantText", true)
 tooltip.owner = feet
 tooltip.lines = {}
 state.itemTooltip(tooltip)
@@ -788,6 +829,13 @@ check("at most ANSWERS_MAX in a window, however many ask", #sent == burst + 10)
 state.now = state.now + 20
 for _, fn in ipairs(timers) do fn() end
 check("an ask with no answer expires", pending.guid == nil)
+ns.CHINA = true
+state.now = state.now + 20
+local china = #sent
+Asked("China-One")
+AskAgain()
+check("in China: asks for you go unanswered and none go out", #sent == china and pending.guid == nil)
+ns.CHINA = false
 S.Set("inspectPanelShareBis", false)
 local off = #sent
 Asked("Late-One")
@@ -875,7 +923,7 @@ local function Card(flag)
 end
 local offCard, offStore = Card(0)
 check("flag 0: no badge row, the score row first", offCard.rows[1].key == "inspectPanelScore"
-    and #offCard.rows == 2 and offCard.summary(offStore) == "With their Gear Score")
+    and #offCard.rows == 3 and offCard.rows[3].key == "inspectPanelEnchantText" and offCard.summary(offStore) == "With their Gear Score")
 local onCard, onStore = Card(1)
 check("flag 1: the badge row first; Share Your BiS works with the card off", onCard.rows[1].key == "inspectPanelBadge"
     and onCard.rows[3].key == "inspectPanelShareBis" and onCard.rows[3].always == true

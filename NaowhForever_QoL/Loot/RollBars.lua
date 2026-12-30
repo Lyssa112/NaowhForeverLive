@@ -8,6 +8,7 @@ local Parts = ns.Shared.Parts
 local Items = ns.Shared.Items
 local St = ns.Shared.Style
 local STATE = Enum.EncounterLootDropRollState
+local MASTER_LOOT = Enum.LootMethod.Masterlooter
 
 local FRAMES = 4
 local FLAT = "Interface\\Buttons\\WHITE8X8"
@@ -26,12 +27,21 @@ local FLASH_RINGS, FLASH_PEAK, FLASH_FALLOFF, FLASH_LEVEL = 8, 1, 1.5, 7
 local FLASH_IN, FLASH_FADE = 0.2, 0.4
 local PAD, GAP, BUTTON_GAP, TEXT_INSET, STAR_GAP = 4, 6, 4, 3, 2
 local ICON_ZOOM = 0.08
+local DEFAULT_BG = { r = 0.06, g = 0.06, b = 0.07 }
+local PLAIN = { r = 1, g = 1, b = 1 }
+local CHOSEN = 0.005
+local ICON_FRAME, ICON_FRAME_DROP = 42 / 34, 2 / 34
+local BLIZZARD_ICON_FRAME, BLIZZARD_ICON_FRAME_DROP = 42, -2
+local ART_RAISE, BAR_ART_RAISE = 4, 2
+local OVER_RAISE, OVER_ART_RAISE = 3, ART_RAISE + 1
+local FOREVER_TIME_PLACE = "center"
 local DISABLED_ALPHA = 0.35
 local BOE_RGB = { r = 1, g = 0.82, b = 0 }
 local BIND_ON_EQUIP = Enum.ItemBind and Enum.ItemBind.OnEquip or 2
 local MS, MINUTE = 1000, 60
 local SETTINGS_PAGE, SETTINGS_CARD = "QoL/Loot & Items", "QoL/Loot & Items:lootRollBars"
-local EVENTS = { "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_CLEAR_HISTORY" }
+local EVENTS = { "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_CLEAR_HISTORY", "GROUP_LEFT", "CHAT_MSG_LOOT",
+    "CANCEL_LOOT_ROLL" }
 local BUTTONS = { "NeedButton", "GreedButton", "TransmogButton", "PassButton" }
 local ATLAS = { NeedButton = "need", GreedButton = "greed", TransmogButton = "transmog", PassButton = "pass" }
 local ROLL_TYPE = { NeedButton = 1, GreedButton = 2, TransmogButton = 4, PassButton = 0 }
@@ -44,12 +54,21 @@ local TEXT_MOVER = "Roll Bars"
 local TEXT_MINUTES = "%d:%02d"
 local TEXT_BOE = ns.L("BoE")
 local TEXT_OFF_SPEC = ns.L("off spec")
+local TEXT_OFF_SPEC_ROLL = ns.L("off spec %d")
+local WON_ICON = 14
+local WON_MARK = CreateAtlasMarkup("lootroll-icon-checkmark", WON_ICON, WON_ICON) .. " "
 local TEXT_NOBODY = ns.L("Nobody yet")
 local TEXT_WAITING = ns.L("%d still choosing")
 local TEXT_WON = ns.L("Won by %s")
 local TEXT_WON_ROLL = ns.L("Won by %s (%d)")
 local TEXT_ALL_PASSED = ns.L("Everyone passed")
+local TEXT_GIVEN = ns.L("Given to %s")
+local RECEIVED = {
+    { text = LOOT_ITEM }, { text = LOOT_ITEM_MULTIPLE },
+    { text = LOOT_ITEM_SELF, self = true }, { text = LOOT_ITEM_SELF_MULTIPLE, self = true },
+}
 local GRACE = 5
+local MAX_WAIT = 300
 local TEXT_EUI_SKIN = ns.L("Roll Bars: EllesmereUI's Blizzard Skin also restyles the roll popups. Turn off its Loot "
     .. "Roll Popups (EllesmereUI > Blizzard Skin) and reload, or the two looks mix.")
 local TEXT_EUI_OFF = ns.L("Roll Bars turned off EllesmereUI's skin for the roll popups. Reload to finish.")
@@ -65,8 +84,9 @@ local SAMPLES = {
       fill = 0.55,
       who = { GreedButton = { { "Ysolde", "MAGE" }, { "Kerrin", "ROGUE" } }, PassButton = { { "Thorne", "WARRIOR" } } } },
     { id = 15211, name = "Militant Shortsword", quality = 2, ilvl = 31, boe = true, canGreed = true, reasonNeed = 1,
-      fill = 0.3, waiting = 2,
-      who = { PassButton = { { "Maela", "PALADIN" }, { "Brask", "HUNTER" }, { "Kerrin", "ROGUE" } } } },
+      fill = 0.3,
+      who = { GreedButton = { { "Maela", "PALADIN", false, 87, true }, { "Brask", "HUNTER", false, 41 } },
+              PassButton = { { "Kerrin", "ROGUE" } } } },
 }
 
 local RollBars = {}
@@ -75,7 +95,7 @@ ns.RollBars = RollBars
 local skins, ours, saved, keyOf = {}, {}, {}, {}
 local anchor, events, unlocked, testing
 local samples = {}
-local results, resultPool = {}, {}
+local results, resultPool, picked = {}, {}, {}
 local order, seq, warned = {}, 0, false
 
 local function On()
@@ -86,6 +106,12 @@ local function Active()
     return On() and not InputUtil.IsGamepadUIEnabled()
 end
 RollBars.On = On
+
+local function TimePlace()
+    if ns.foreverSkin and S.Raw("lootRollBarsTimePos") == nil then return FOREVER_TIME_PLACE end
+    return S.Get("lootRollBarsTimePos")
+end
+RollBars.TimePlace = TimePlace
 
 local function Snapshot(region)
     local points = {}
@@ -108,6 +134,12 @@ local function TimeText(timer, value)
     s.time:SetText(sec >= MINUTE and TEXT_MINUTES:format(math.floor(sec / MINUTE), sec % MINUTE) or sec)
 end
 
+local function RollText(e)
+    local text = e.offSpec and TEXT_OFF_SPEC or ""
+    if e.roll then text = e.offSpec and TEXT_OFF_SPEC_ROLL:format(e.roll) or e.roll end
+    return e.winner and WON_MARK .. text or text
+end
+
 local function ButtonEnter(b)
     local s = skins[b:GetParent():GetParent()]
     if not (s and s.styled and S.Get("lootRollBarsWho")) then return end
@@ -121,13 +153,55 @@ local function ButtonEnter(b)
     if list and #list > 0 then
         for _, e in ipairs(list) do
             local c = e.class and RAID_CLASS_COLORS[e.class] or HIGHLIGHT_FONT_COLOR
-            tip:AddDoubleLine(e.name, e.roll or e.offSpec and TEXT_OFF_SPEC or "", c.r, c.g, c.b, muted.r, muted.g, muted.b)
+            tip:AddDoubleLine(e.name, RollText(e), c.r, c.g, c.b, muted.r, muted.g, muted.b)
         end
     else
         tip:AddLine(TEXT_NOBODY, muted.r, muted.g, muted.b)
     end
     if who and who.waiting > 0 then tip:AddLine(TEXT_WAITING:format(who.waiting), muted.r, muted.g, muted.b) end
     tip:Show()
+end
+
+local function ItemLink(f)
+    if ours[f] then return GetLootRollItemLink(f.rollID) end
+    return skins[f].copy.link
+end
+
+local function ItemEnter(hit)
+    local f = hit.row
+    if ours[f] then
+        GroupLootFrameIconFrame_OnEnter(f.IconFrame)
+        return
+    end
+    local link = ItemLink(f)
+    if not link then return end
+    GameTooltip:SetOwner(f.IconFrame, "ANCHOR_RIGHT")
+    GameTooltip:SetHyperlink(link)
+    CursorUpdate(hit)
+end
+
+local function ItemUpdate(hit)
+    if GameTooltip:IsOwned(hit.row.IconFrame) then CursorUpdate(hit) end
+end
+
+local function ItemLeave()
+    GameTooltip:Hide()
+    ResetCursor()
+end
+
+local function ItemClick(hit)
+    local link = ItemLink(hit.row)
+    if link then HandleModifiedItemClick(link) end
+end
+
+local function ItemHit(f, parent)
+    local hit = CreateFrame("Button", nil, parent)
+    hit.row, hit.hasItem = f, true
+    hit:SetScript("OnEnter", ItemEnter)
+    hit:SetScript("OnLeave", ItemLeave)
+    hit:SetScript("OnClick", ItemClick)
+    if f.result then hit:SetScript("OnUpdate", ItemUpdate) end
+    return hit
 end
 
 local function Skin(f)
@@ -164,6 +238,7 @@ local function Skin(f)
     s.bg = f:CreateTexture(nil, "BACKGROUND", nil, -7)
     s.bg:SetAllPoints()
     s.border = ns.Border(f, BLACK)
+    if ns.foreverSkin then s.art = Parts.ForeverFrameArt(f) end
     s.barBorder = ns.Border(f.Timer, BLACK)
     ns.PixelInset(s.barBorder._frame, -1, f.Timer)
     s.over = CreateFrame("Frame", nil, f.Timer)
@@ -189,18 +264,8 @@ local function Skin(f)
         b:HookScript("OnEnter", ButtonEnter)
     end
     f.Timer:HookScript("OnValueChanged", TimeText)
-    if ours[f] then
-        s.nameHit = CreateFrame("Button", nil, f)
-        s.nameHit:SetScript("OnEnter", function() GroupLootFrameIconFrame_OnEnter(f.IconFrame) end)
-        s.nameHit:SetScript("OnLeave", function()
-            GameTooltip:Hide()
-            ResetCursor()
-        end)
-        s.nameHit:SetScript("OnClick", function()
-            local link = GetLootRollItemLink(f.rollID)
-            if link then HandleModifiedItemClick(link) end
-        end)
-    end
+    if ours[f] or f.result then s.nameHit = ItemHit(f, f) end
+    if f.result then ItemHit(f, f.IconFrame):SetAllPoints() end
     skins[f] = s
     return s
 end
@@ -236,11 +301,28 @@ local function Font(fs, size)
     Parts.HudFont(fs, S.Get("lootRollBarsFont"), size, S.Get("lootRollBarsOutline"))
 end
 
+local function Chosen(c)
+    return c ~= nil and (math.abs(c.r - DEFAULT_BG.r) > CHOSEN or math.abs(c.g - DEFAULT_BG.g) > CHOSEN
+        or math.abs(c.b - DEFAULT_BG.b) > CHOSEN)
+end
+
+local function Background()
+    local c = S.Get("lootRollBarsBgColor")
+    if not ns.foreverSkin or Chosen(c) then return c end
+    return ns.ThemeTint("bg", DEFAULT_BG)
+end
+
+local function Tint(art, c)
+    for _, piece in pairs(art.pieces) do piece:SetVertexColor(c.r, c.g, c.b, 1) end
+end
+
 local function SetShown(f, s, on)
     s.bg:SetShown(on)
-    s.border._frame:SetShown(on and S.Get("lootRollBarsBorder"))
-    s.barBorder._frame:SetShown(on and S.Get("lootRollBarsBarBorder"))
-    s.iconBorder._frame:SetShown(on and S.Get("lootRollBarsIconBorder") ~= "none")
+    s.border._frame:SetShown(on and S.Get("lootRollBarsBorder") and not s.art)
+    if s.art then s.art:SetShown(on and S.Get("lootRollBarsBorder")) end
+    s.barBorder._frame:SetShown(on and S.Get("lootRollBarsBarBorder") and not s.barArt)
+    if s.barArt then s.barArt:SetShown(on) end
+    s.iconBorder._frame:SetShown(on and S.Get("lootRollBarsIconBorder") ~= "none" and not s.gameIcon)
     s.time:SetShown(on)
     s.ilvl:SetShown(on)
     s.boe:SetShown(on)
@@ -269,13 +351,20 @@ function RollBars.Style(f, w, h)
     f:SetSize(w, h)
     f.Background:Hide()
     f.Border:Hide()
-    f.IconFrame.Border:Hide()
+    s.gameIcon = ns.foreverSkin and S.Get("lootRollBarsIconBorder") == "quality" or false
+    f.IconFrame.Border:SetShown(s.gameIcon)
     SetShown(f, s, true)
 
     local iconFrame = f.IconFrame
     iconFrame:ClearAllPoints()
     iconFrame:SetPoint("LEFT", PAD + S.Get("lootRollBarsIconX"), S.Get("lootRollBarsIconY"))
     iconFrame:SetSize(icon, icon)
+    if s.gameIcon then
+        local frame = iconFrame.Border
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", iconFrame, "CENTER", 0, -icon * ICON_FRAME_DROP)
+        frame:SetSize(icon * ICON_FRAME, icon * ICON_FRAME)
+    end
     iconFrame.Icon:ClearAllPoints()
     iconFrame.Icon:SetAllPoints()
     iconFrame.Icon:SetTexCoord(ICON_ZOOM, 1 - ICON_ZOOM, ICON_ZOOM, 1 - ICON_ZOOM)
@@ -288,7 +377,7 @@ function RollBars.Style(f, w, h)
     Font(s.ilvl, small)
     Font(s.boe, small)
     s.boeAt = S.Get("lootRollBarsBoePos")
-    local bg = S.Get("lootRollBarsBgColor")
+    local bg = Background()
     s.bg:SetColorTexture(bg.r, bg.g, bg.b, S.Get("lootRollBarsBgAlpha"))
 
     local timer = f.Timer
@@ -297,8 +386,11 @@ function RollBars.Style(f, w, h)
     timer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD + icon + GAP, PAD)
     timer:SetPoint("BOTTOMRIGHT", -PAD, PAD)
     timer:SetHeight(barH)
-    timer:SetStatusBarTexture(texture)
-    timer.Background:SetTexture(texture)
+    s.barArt = ns.foreverSkin and Parts.ForeverStatusBar(timer) or nil
+    if not s.barArt then
+        timer:SetStatusBarTexture(texture)
+        timer.Background:SetTexture(texture)
+    end
 
     local mid = -(PAD + (h - 2 * PAD - barH) / 2)
     local c = f.LootButtonContainer
@@ -324,7 +416,7 @@ function RollBars.Style(f, w, h)
     Font(s.barName, size)
     f.Name:SetWordWrap(false)
     s.star:SetSize(size, size)
-    s.nameAt, s.timeAt = S.Get("lootRollBarsNamePos"), S.Get("lootRollBarsTimePos")
+    s.nameAt, s.timeAt = S.Get("lootRollBarsNamePos"), TimePlace()
     s.nameLeft = PAD + icon + GAP
     s.nameRight = PAD + 3 * bs + 2 * BUTTON_GAP + GAP
     s.mid = mid
@@ -441,25 +533,41 @@ function RollBars.Paint(f, d)
         s.time:SetText(math.floor(d.fill * MINUTE))
     end
     local q = ITEM_QUALITY_COLORS[d.quality] or ITEM_QUALITY_COLORS[Enum.ItemQuality.Common]
-    local nameRGB = S.Get("lootRollBarsNameColor") == "custom" and S.Get("lootRollBarsNameRGB") or q
+    local nameMode = S.Get("lootRollBarsNameColor")
+    local nameRGB = nameMode == "custom" and S.Get("lootRollBarsNameRGB")
+        or nameMode == "theme" and ns.foreverSkin and T.fg or q
     f.Name:SetVertexColor(nameRGB.r, nameRGB.g, nameRGB.b)
     local edge = S.Get("lootRollBarsIconBorder") == "black" and BLACK or q
     s.iconBorder:SetColor(edge.r, edge.g, edge.b, 1)
-    local bar = S.Get("lootRollBarsBarColor") == "accent" and T.accent or q
-    f.Timer:SetStatusBarColor(bar.r, bar.g, bar.b, 1)
-    local back = S.Get("lootRollBarsBarBg") == "custom" and S.Get("lootRollBarsBarBgColor") or bar
-    f.Timer.Background:SetVertexColor(back.r, back.g, back.b, S.Get("lootRollBarsBarBgAlpha"))
+    if s.gameIcon then
+        local atlas = ColorManager and ColorManager.GetAtlasDataForLootBorderItemQuality
+            and ColorManager.GetAtlasDataForLootBorderItemQuality(d.quality)
+        if atlas then f.IconFrame.Border:SetAtlas(atlas) end
+    end
+    if s.barArt then
+        f.Timer:SetStatusBarColor(1, 1, 1, 1)
+        f.Timer.Background:SetVertexColor(1, 1, 1, 1)
+    else
+        local bar = S.Get("lootRollBarsBarColor") == "accent" and T.accent or q
+        f.Timer:SetStatusBarColor(bar.r, bar.g, bar.b, 1)
+        local back = S.Get("lootRollBarsBarBg") == "custom" and S.Get("lootRollBarsBarBgColor") or bar
+        f.Timer.Background:SetVertexColor(back.r, back.g, back.b, S.Get("lootRollBarsBarBgAlpha"))
+    end
     local level = f:GetFrameLevel()
     f.Timer:SetFrameLevel(level + 1)
     s.barBorder._frame:SetFrameLevel(level + 2)
-    s.over:SetFrameLevel(level + 3)
+    if s.barArt then s.barArt:SetFrameLevel(level + BAR_ART_RAISE) end
+    if s.art then s.art:SetFrameLevel(level + ART_RAISE) end
+    s.over:SetFrameLevel(level + (s.art and OVER_ART_RAISE or OVER_RAISE))
     s.ilvl:SetText(S.Get("lootRollBarsItemLevel") and d.ilvl or "")
     s.boe:SetText(S.Get("lootRollBarsBoe") and d.boe and TEXT_BOE or "")
     PlaceBoe(f, s)
     local bis = d.bis and S.Get("lootRollBarsBis") and true or false
     Glow(f, s, bis and S.Get("lootRollBarsBisGlow"), f.rollID or d)
-    local frame = bis and BIS or S.Get("lootRollBarsBorderColor") == "quality" and q or BLACK
+    local border = S.Get("lootRollBarsBorderColor")
+    local frame = bis and BIS or border == "quality" and q or border == "theme" and ns.foreverSkin and T.line or BLACK
     s.border:SetColor(frame.r, frame.g, frame.b, 1)
+    if s.art then Tint(s.art, frame == BLACK and PLAIN or frame) end
     PlaceName(f, s, bis, nameRGB)
     RollBars.SetRolls(f, d.who or s.who)
 end
@@ -473,6 +581,12 @@ local function Restore(f)
     f.Background:Show()
     f.Border:Show()
     f.IconFrame.Border:Show()
+    if ns.foreverSkin then
+        local frame = f.IconFrame.Border
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", 0, BLIZZARD_ICON_FRAME_DROP)
+        frame:SetSize(BLIZZARD_ICON_FRAME, BLIZZARD_ICON_FRAME)
+    end
     for _, key in ipairs(MOVED) do Put(f[key], snap[key]) end
     for _, key in ipairs(BUTTONS) do Put(f.LootButtonContainer[key], snap[key]) end
     f.IconFrame.Icon:SetTexCoord(0, 1, 0, 1)
@@ -511,6 +625,13 @@ local function Plain(v)
     if not issecretvalue(v) then return v end
 end
 
+local function ByRoll(a, b)
+    if a.offSpec ~= b.offSpec then return b.offSpec end
+    local x, y = a.roll or 0, b.roll or 0
+    if x ~= y then return x > y end
+    return a.n < b.n
+end
+
 local function Who(info)
     local who, rolls = { waiting = 0 }, info.rollInfos or {}
     for i = 1, #rolls do
@@ -520,11 +641,14 @@ local function Who(info)
         if key then
             local list = who[key] or {}
             who[key] = list
-            list[#list + 1] = { name = Plain(r.playerName) or "?", class = Plain(r.playerClass),
-                offSpec = state == STATE.NeedOffSpec, roll = Plain(r.roll) }
+            list[#list + 1] = { name = Plain(r.playerName) or "?", class = Plain(r.playerClass), n = i,
+                offSpec = state == STATE.NeedOffSpec, roll = Plain(r.roll), winner = Plain(r.isWinner) == true }
         elseif state == STATE.NoRoll then
             who.waiting = who.waiting + 1
         end
+    end
+    for _, key in ipairs(BUTTONS) do
+        if who[key] then table.sort(who[key], ByRoll) end
     end
     return who
 end
@@ -566,7 +690,7 @@ local function RemoveResult(r)
     end
     if r.expire then r.expire:Cancel() end
     r.expire = nil
-    skins[r].drop, skins[r].who, skins[r].done = nil, nil, nil
+    skins[r].drop, skins[r].who, skins[r].done, skins[r].rollID, skins[r].given = nil, nil, nil, nil, nil
     skins[r].won:SetText("")
     r:Hide()
     resultPool[#resultPool + 1] = r
@@ -575,7 +699,7 @@ end
 
 local function Expire(r, seconds)
     if r.expire then r.expire:Cancel() end
-    r.expire = C_Timer.NewTimer(seconds, function()
+    r.expire = C_Timer.NewTimer(math.min(math.max(tonumber(seconds) or 0, 0), MAX_WAIT), function()
         r.expire = nil
         RemoveResult(r)
     end)
@@ -589,13 +713,23 @@ local function Finish(r, text)
     Expire(r, S.Get("lootRollBarsWinnerTime"))
 end
 
+local function SomeoneElseLoots()
+    local method, partyID, raidID = C_PartyInfo.GetLootMethod()
+    if method ~= MASTER_LOOT then return false end
+    return partyID ~= 0 and not (raidID and UnitIsUnit("raid" .. raidID, "player"))
+end
+
 local function Closed(f)
     if f:IsShown() then return end
     local s = skins[f]
     local d = s and s.styled and s.data
-    if not (d and Active() and S.Get("lootRollBarsWinner")) then return end
+    if not (d and Active() and S.Get("lootRollBarsWinner")) or SomeoneElseLoots() then return end
     s.data = nil
-    local r = table.remove(resultPool) or RollBars.NewSample(anchor)
+    local r = table.remove(resultPool)
+    if not r then
+        r = RollBars.NewSample(anchor)
+        r.result = true
+    end
     RollBars.Style(r)
     local copy = { sample = true, closed = true, fill = 0 }
     for k, v in pairs(d) do copy[k] = v end
@@ -605,6 +739,7 @@ local function Closed(f)
     rs.copy = copy
     rs.time:SetText("")
     rs.drop, rs.who, rs.seq = s.drop, s.who, s.seq
+    rs.rollID = f.rollID
     RollBars.SetRolls(r, s.who)
     WonLabel(r):SetText("")
     results[#results + 1] = r
@@ -612,7 +747,7 @@ local function Closed(f)
     if s.won then
         Finish(r, s.won)
     else
-        Expire(r, (f.Timer:GetValue() or 0) / MS + GRACE)
+        Expire(r, s.ends - GetTime() + GRACE)
     end
     s.won, s.drop = nil, nil
     Place()
@@ -651,6 +786,9 @@ local function OnDrop(encounterID, lootKey)
     if not (settled and S.Get("lootRollBarsWinner")) then return end
     if ours[target] then
         skins[target].won = WonText(info)
+    elseif skins[target].given then
+        skins[target].given = nil
+        WonLabel(target):SetText(WonText(info))
     else
         Finish(target, WonText(info))
     end
@@ -672,7 +810,76 @@ local function FindDrop(f, link)
     end
 end
 
+local function Pattern(text)
+    local p = text:gsub("%%%d%$", "%%"):gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
+    return "^" .. p:gsub("%%s", "(.+)"):gsub("%%d", "%%d+") .. "$"
+end
+
+local function Waiting(match, value)
+    for _, r in ipairs(results) do
+        local rs = skins[r]
+        if not rs.done and match(rs, value) then return r end
+    end
+end
+
+local function SameItem(rs, id) return rs.copy and Items.IDFrom(rs.copy.link) == id end
+local function SameRoll(rs, rollID) return rs.rollID == rollID end
+
+local function Given(r, name)
+    local enc, key = (skins[r].drop or ""):match("^(%d+):(%d+)$")
+    local info = enc and C_LootHistory.GetSortedInfoForDrop(tonumber(enc), tonumber(key))
+    local settled = info and Settled(info)
+    Finish(r, settled and WonText(info) or TEXT_GIVEN:format(name))
+    skins[r].given = not settled
+end
+
+-- Picking closes the popup with CANCEL_LOOT_ROLL too, so only a roll you never picked is cut short.
+local function Cancelled(rollID)
+    local r = not picked[rollID] and Waiting(SameRoll, rollID)
+    if r then Expire(r, GRACE) end
+end
+
+local function OnLoot(message)
+    if not results[1] or issecretvalue(message) then return end
+    for _, received in ipairs(RECEIVED) do
+        if type(received.text) == "string" then
+            received.pattern = received.pattern or Pattern(received.text)
+            local a, b = message:match(received.pattern)
+            if a then
+                local link, name = a, b
+                if not (link and link:find("|H", 1, true)) then link, name = b, a end
+                if received.self then name = UnitName("player") end
+                local id = link and Items.IDFrom(link)
+                local r = id and Waiting(SameItem, id)
+                if r and name then Given(r, name) end
+                return
+            end
+        end
+    end
+end
+
+local function Abandon()
+    if IsInGroup() then return end
+    for i = #results, 1, -1 do
+        local r = results[i]
+        if not skins[r].done then RemoveResult(r) end
+    end
+end
+
 local function OnEvent(_, event, encounterID, lootKey)
+    if event == "GROUP_LEFT" then
+        C_Timer.After(0, Abandon)
+        return
+    end
+    if event == "CHAT_MSG_LOOT" then
+        OnLoot(encounterID)
+        return
+    end
+    if event == "CANCEL_LOOT_ROLL" then
+        if issecretvalue(encounterID) then return end
+        C_Timer.After(0, function() Cancelled(encounterID) end)
+        return
+    end
     if event == "LOOT_HISTORY_CLEAR_HISTORY" then
         for _, s in pairs(skins) do s.drop = nil end
         return
@@ -756,6 +963,7 @@ local function OnSetup(f)
     local fresh = s.rollID ~= f.rollID
     if fresh then
         s.rollID, s.drop, s.who, s.won = f.rollID, nil, nil, nil
+        s.ends = GetTime() + (GetLootRollTimeLeft(f.rollID) or 0) / MS
         seq = seq + 1
         s.seq = seq
         if not warned and not S.Get("lootRollBarsEuiOff") and C_AddOns.IsAddOnLoaded(EUI_SKIN) then
@@ -814,7 +1022,9 @@ function RollBars.Samples()
         local who = { waiting = sample.waiting or 0 }
         for key, rolled in pairs(sample.who) do
             who[key] = {}
-            for j, e in ipairs(rolled) do who[key][j] = { name = e[1], class = e[2], offSpec = e[3] } end
+            for j, e in ipairs(rolled) do
+                who[key][j] = { name = e[1], class = e[2], offSpec = e[3], roll = e[4], winner = e[5] }
+            end
         end
         d.who = who
         d.name = C_Item.GetItemNameByID(sample.id) or sample.name
@@ -841,9 +1051,8 @@ local function PaintTest()
         f:SetShown(testing == true)
     end
     local last = samples[#samples]
-    local d = list[#list]
-    WonLabel(last):SetText(S.Get("lootRollBarsWinner")
-        and TEXT_WON_ROLL:format(ClassName(d.who.PassButton[1].name, d.who.PassButton[1].class), 87) or "")
+    local w = list[#list].who.GreedButton[1]
+    WonLabel(last):SetText(S.Get("lootRollBarsWinner") and TEXT_WON_ROLL:format(ClassName(w.name, w.class), w.roll) or "")
     Place()
 end
 
@@ -887,10 +1096,15 @@ local function Apply()
         for _, f in ipairs(samples) do f:Hide() end
         while results[1] do RemoveResult(results[1]) end
         for f in pairs(ours) do Restore(f) end
-        if anchor then anchor.mover:Hide() end
+        if anchor then
+            anchor.mover:Hide()
+            GroupLootContainer:EnableMouse(true)
+        end
         return
     end
     Created()
+    -- The container is a Button sized to Blizzard's 100px slots; once the rolls move it still blocks world clicks.
+    GroupLootContainer:EnableMouse(false)
     PlaceAnchor()
     if not events then
         events = CreateFrame("Frame")
@@ -932,5 +1146,6 @@ boot:RegisterEvent("PLAYER_LOGIN")
 boot:SetScript("OnEvent", function()
     hooksecurefunc("GroupLootFrame_SetupItemDisplay", OnSetup)
     hooksecurefunc("GroupLootContainer_Update", Place)
+    hooksecurefunc("RollOnLoot", function(rollID) picked[rollID] = true end)
     Apply()
 end)

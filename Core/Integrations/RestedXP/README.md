@@ -52,6 +52,8 @@ Core/Integrations/RestedXP/
   runs before every addon has loaded.
 - `dividerColor` and `chromeColor` are ours, not RestedXP's fields. The bars need a white fill to
   show the theme's color.
+- RestedXP's arrow is set to the LOW strata (`ARROW_STRATA`). It was left on UIParent's MEDIUM, the
+  same as the auction house and the docked Market, and drew over them.
 - Naowh's arrow image is drawn at a percent of RestedXP's arrow frame. With a glow the kite fills
   only 76% of the image (`GLOW_FILL`, see Tools/media/make_media.py), so that image is drawn larger to
   keep the kite the same size. RestedXP's Arrow Size setting resizes the frame silently, so its
@@ -259,6 +261,9 @@ Core/Integrations/RestedXP/
   that still say 0/8 (an objective it skips, like a loot it says not to go out of the way for), and a
   full bar under 0/8 would say the opposite of the number. Only `buy` tags are counted from the bags, as
   another tag's `id` or `qty` can mean something else.
+- V2 draws a separate shadow outside Active Items even when its fill and border match.
+  Fade only that shadow while the custom window is on. RestedXP owns the frame size,
+  position and background visibility.
 - The Active Targets and Active Items windows (`RXPTargetFrame`, `RXPItemFrame`) take the look of the
   active step's box: the colors of their v2 background and border textures are set in place after
   RestedXP restyles them (and after the targets' `RenderTargetFrameBackground`, which settings call alone, where
@@ -282,12 +287,15 @@ Core/Integrations/RestedXP/
   each asks `ns.RXPWindowActive()` first). Shift because RestedXP's buttons run their macro, spell or item on the press
   of a plain click (`type1`, `AnyDown`), and a pressed modifier is not matched by that unprefixed attribute, so the
   press that starts the drag does not run it first. A spell, a toy, an item in a bag or one worn is picked up where it
-  is. A macro has no place to be picked up from, so a real one is made: one macro of the character's, named
-  `RXP Active Item`, written again with the button's text and picture each time one is dragged, so that the
-  character's 18 macros do not fill up and no macro of the player's is written over: only the character's macros are
-  looked in (those after the `MAX_ACCOUNT_MACROS` account ones), so an account macro of that name is left alone too.
-  It is one macro, so what an earlier drag left on a bar becomes the latest one's. Over 255 letters or with all 18 of
-  the character's macros made, it says so and picks nothing up; in a fight nothing is.
+  is. A macro has no place to be picked up from, so a real one is made: a macro of the character's, named
+  `RXP Active Item`, for each text dragged. A drag of a text already made picks that macro up again, so the same
+  button dragged twice adds nothing. A new text first takes over one of ours that is on no action slot
+  (`GetActionInfo` over `ACTION_SLOTS`), and only makes a macro when every one of ours is on a bar, so what an earlier
+  drag left on a bar keeps doing what it did, and a guide's many buttons do not fill the 18 macro slots. That also
+  holds if the game ever hands a body back changed, so it never matches. Only the character's macros are looked in
+  (those after the `MAX_ACCOUNT_MACROS` account ones), so no macro of the player's and no account macro of that name is
+  touched. Over 255 letters, or with all 18 of the character's macros made and ours all on bars, it says so and picks
+  nothing up; in a fight nothing is.
   The buttons are on the widget of the window (`activeItemWindow`) since RestedXP 4.11.39, and were on its frame
   (`activeItemFrame`) before; `Items` takes the widget where there is one.
 - The Active Items window, where RestedXP puts the macro, spell and item buttons of a step (the /sit macro of a die
@@ -412,6 +420,18 @@ Core/Integrations/RestedXP/
 - The style is the window's own setting (Step Icons, in the window's (V2) fold, beside its scale) and is
   only in force while the window is wished for (`RXPIconStyle` is RestedXP's own otherwise, the choice
   kept), so the table is left alone for a player who does not use the window.
+- Show Flight Timers (the window's (V2) fold, beside Step Icons) is RestedXP's own option, `showFlightTimers`, not a
+  Naowh one: it is read from and written to RestedXP's profile as its own settings panel does, and the bars it
+  draws while the player flies are shown or hidden at once (`ShowTimers`, `HideTimers`), so the two places are one
+  setting and nothing is kept by Naowh. The row is there only when RestedXP has the flight times it needs
+  (`RXP.FPDB`), as its panel hides the option without them. An unset value reads as on, RestedXP's default.
+- RestedXP's flight timer is turned off once for each character, at login, while the window is on, RestedXP has
+  its flight times and the Naowh Flight Timer is on with the QoL addon loaded (`RXPFlightTimersDefault`, kept by GUID
+  in `rxpFlightOff`, which the switch sets too): the Naowh Flight Timer (QoL, Travel)
+  draws the same bar and the same time on the flight map, so the two would show twice. Only the option is written,
+  and no bar is touched, as none can be running at login. What the player sets after, here or in RestedXP's own
+  settings, is theirs and is not written again. Nothing is written while the window is off: RestedXP's own window
+  stays as RestedXP has it, and so does a player's without the Naowh Flight Timer, so they keep one.
 - The two placeholders RestedXP shows on its target buttons until a unit has a portrait are not in
   `RXP.icons` either (file IDs, not escapes): the Naowh window takes them (see the Active Targets bullet) and
   `RXPIconTexture(glyph)` gives it a glyph's file in the style picked, or nothing without one.
@@ -440,6 +460,20 @@ Core/Integrations/RestedXP/
   waypoint's own line when the guide gave it one, the line it belongs to, the step's first open line), and only then "Guide destination": most
   waypoints have no quest and no title. A name that is the only objective line is not repeated under it.
 - The feed clears only a destination it placed (`ns.ClearGuideWaypoint(details)`): turned on with RestedXP not loaded, it left nothing and cleared Follow Polestar's pin.
+- RestedXP tracks the quest of each step itself (`SetSuperTrackedQuestID` as a step loads), which looks the same
+  as you clicking a quest. `details.ownsQuest` tells Journeys the two apart: a quest of an active step, by its own
+  ID or the one `RXP.GetQuestId` turns it into, or the one a step tracks, is the guide's; any other is your pick
+  and takes over. With the active steps unreadable every quest counts as the guide's, so the route holds.
+- RestedXP loads the same step again when a sticky step ends, and tracks its quest again over the one you picked. It
+  only does so inside `RXP.SetStep`, and the game reports the change after that call, so a quest of the guide's found
+  tracked as `SetStep` ends was not your click (`ns.RestedXPTracked`, read once).
+- RestedXP's arrow moves from point to point inside one step. While something of yours has the way that brings nothing
+  back (`ns.GuideWaypointTaken`); the guide's next step does.
+- Dead or a ghost, the pin rests so the game can point at your corpse, and the feed reads nothing:
+  RestedXP swaps its arrow's target for a corpse one without a map, which read as the guide having no
+  destination. The first refresh once you are alive puts the pin back, unless you picked something else.
+  A step marked `ignorecorpse` is one to do as a ghost, so its pin stays. RestedXP refreshes its target
+  while you are dead too, so this needs no events.
 - RestedXP's guide arrow stays as it is beside the pin. No RestedXP settings, frames, frame scripts or guide completion state are changed.
 
 - With the guide arrow hidden, map refreshes may be intermediate; the guide target is read after the

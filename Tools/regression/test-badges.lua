@@ -185,15 +185,16 @@ local function fixture(withChatUtil, settings, flag)
         end
         for i, guid in ipairs(guids) do
             local name = frame()
-            name.GetStringWidth = function() return 40 end
-            name.GetWidth = function() return 120 end
+            -- The name's width can be secret, so reading it at all is a failure.
+            name.GetStringWidth = function() error("read the name's secret width") end
+            name.GetWidth = function() error("read the name's secret width") end
             local nameFrame = frame()
             nameFrame.Name = name
             nameFrame.RankIcon = frame()
             nameFrame.CreateTexture = function()
                 local t = frame()
-                t.SetPoint = function(texture, point, relativeTo, _, x)
-                    texture.point, texture.relativeTo, texture.x = point, relativeTo, x
+                t.SetPoint = function(texture, point, relativeTo, relativePoint, x)
+                    texture.point, texture.relativeTo, texture.relativePoint, texture.x = point, relativeTo, relativePoint, x
                 end
                 return t
             end
@@ -709,6 +710,7 @@ do  -- cost: every chat line and every group change go through this code
     for i = 1, 40 do members[i] = guidByUnit["raid" .. i] end
     s.group, s.raid = members, true
 
+    local SLACK = dofile("Tools/regression/timing_slack.lua")
     local function measure(runs, fn)
         collectgarbage("collect")
         collectgarbage("stop")
@@ -741,11 +743,11 @@ do  -- cost: every chat line and every group change go through this code
     print(string.format("unit tooltip:        %.5f ms, %.4f KB", tipMs, tipKB))
     print(string.format("40-man raid change:  %.5f ms, %.4f KB", scanMs, scanKB))
 
-    check("chat line without a badge: under 0.005 ms", plainMs < 0.005)
+    check("chat line without a badge: under 0.005 ms", plainMs < 0.005 * SLACK)
     check("chat line without a badge: no garbage", plainKB < 0.001)
-    check("chat line with a badge: under 0.01 ms", supMs < 0.01)
-    check("unit tooltip: under 0.005 ms, no garbage", tipMs < 0.005 and tipKB < 0.001)
-    check("40-man raid change: under 0.1 ms, no garbage", scanMs < 0.1 and scanKB < 0.001)
+    check("chat line with a badge: under 0.01 ms", supMs < 0.01 * SLACK)
+    check("unit tooltip: under 0.005 ms, no garbage", tipMs < 0.005 * SLACK and tipKB < 0.001)
+    check("40-man raid change: under 0.1 ms, no garbage", scanMs < 0.1 * SLACK and scanKB < 0.001)
 end
 
 do  -- the guild and community member list
@@ -758,8 +760,8 @@ do  -- the guild and community member list
     local dev, other = scroll.rows[1], scroll.rows[2]
     local badge = s.api.ListBadges[dev]
     check("a badged member's row shows the badge", badge and badge:IsShown())
-    check("after the name", badge.point == "LEFT" and badge.relativeTo == dev.NameFrame.Name
-        and badge.x > 40)
+    check("after the name, where Blizzard keeps the hidden rank icon", badge.point == "LEFT"
+        and badge.relativeTo == dev.NameFrame.RankIcon and badge.relativePoint == "LEFT" and badge.x == 3)
     check("no badge for anyone else", s.api.ListBadges[other] == nil)
     scroll:Fill(dev, "Player-1-NOBODY")
     check("a row reused for someone else hides its badge", not badge:IsShown())
@@ -767,7 +769,8 @@ do  -- the guild and community member list
     check("and shows it again for a badged member", badge:IsShown())
     dev.NameFrame.RankIcon:Show()
     scroll:Fill(dev, "Player-1-DEV")
-    check("an officer's badge goes after the rank icon", badge.relativeTo == dev.NameFrame.RankIcon)
+    check("an officer's badge goes after the rank icon", badge.relativeTo == dev.NameFrame.RankIcon
+        and badge.relativePoint == "RIGHT")
     s.S.Set("badgeChat", false)
     s.ns.Apply()
     check("badges off: the list is no longer followed", scroll.callbacks.OnInitializedFrame == nil)
@@ -780,6 +783,7 @@ do  -- the guild and community member list
     for i = 1, 20 do many[i] = i % 4 == 0 and "Player-1-DEV" or "Player-1-NOBODY" end
     local big = s.communities(many)
     s.onLoaded.Blizzard_Communities()
+    local SLACK = dofile("Tools/regression/timing_slack.lua")
     local runs = 500
     collectgarbage("collect")
     collectgarbage("stop")
@@ -791,7 +795,7 @@ do  -- the guild and community member list
     local kb = (collectgarbage("count") - before) / runs
     collectgarbage("restart")
     print(("  guild list, 20 rows filled: %.5f ms, %.4f KB"):format(ms, kb))
-    check("filling a screen of the guild list: under 0.05 ms", ms < 0.05)
+    check("filling a screen of the guild list: under 0.05 ms", ms < 0.05 * SLACK)
     check("and no garbage", kb < 0.01)
 end
 

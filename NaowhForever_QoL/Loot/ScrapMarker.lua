@@ -1,5 +1,6 @@
 -- ScrapMarker.lua: the QoL Junk Marker (ns.ScrapMarker): junk marks and rules, sold at the next vendor.
 local ns = _G.NaowhForever
+local BagGUID = ns.Shared.Items and ns.Shared.Items.BagGUID
 
 local S = ns.QoLSettings
 local T = ns.THEME
@@ -29,6 +30,7 @@ local LEVELS_RANGE = { 5, 30, 1 }
 local EMPTY = {}
 local LAST_BAG = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS
 local BAGANATOR_CORNER = { corner = "top_right", priority = 1 }
+local MAIL_ICON = "Interface\\MailFrame\\Mail-Icon"
 
 local FOR_ALL = {
     [WEAPON] = { [14] = true, [20] = true },
@@ -58,7 +60,7 @@ local NEVER_RULED = { [""] = true, INVTYPE_BODY = true, INVTYPE_TABARD = true, I
     INVTYPE_QUIVER = true, INVTYPE_NON_EQUIP_IGNORE = true }
 local QUEST_GEAR = { [5092] = true, [5093] = true, [5094] = true }
 
-local RULE_WEAR, RULE_OLD = ns.L("Can't wear"), ns.L("Outlevelled")
+local RULE_WEAR, RULE_OLD, RULE_GREY = ns.L("Can't wear"), ns.L("Outlevelled"), ns.L("Grey")
 local TIPS = {
     sell = { ns.L("Junk: sold at the next vendor"), ns.L("Junk by rule: sold at the next vendor") },
     ask = { ns.L("Junk: offered at the next vendor"), ns.L("Junk by rule: offered at the next vendor") },
@@ -70,6 +72,7 @@ local NOT_SCRAP = {
     value = ns.L(" has no sell price, so it can't be junk."),
     bis = ns.L(" is on your BiS list, so it can't be junk."),
     set = ns.L(" is in a gear set, so it can't be junk."),
+    locked = ns.L(" is locked, so it can't be junk."),
 }
 local VENDOR = { { sell = "Sell", ask = "Ask First", none = "Nothing" }, { "sell", "ask", "none" } }
 local SCOPE = { { account = "Account", char = "This Character" }, { "account", "char" } }
@@ -98,14 +101,16 @@ local BANK_TIPS = {
     ask = ns.L("Bank: offered at the next character bank"),
     none = ns.L("Bank"),
 }
+local TEXT_MAIL_TIP = ns.L("Mail: attached when you open the Send tab")
 
 local marks, hooked, bagOf, slotOf = {}, {}, {}, {}
 local installed, registered, events = false, false, nil
-local baganator
+local baganator, junkPlugin
 local owners = {}
 local atMerchant, offerPending = false, false
 local selling, generation, scheduledFor, pending = false, 0, 0, false
-local nextBag, nextSlot, sold, earned, spared = 0, 1, 0, 0, 0
+local sale, saleSize, nextSlot, checked, saleMode = {}, 0, 1, 0
+local sold, earned, spared = 0, 0, 0
 local showMark = true
 local setItems, setsDirty, watchingSets = {}, true, false
 local guid, class
@@ -126,13 +131,25 @@ local function BankMarked(id)
     return ns.BankMarker and ns.BankMarker.IsMarked(id)
 end
 
+local function MailOn()
+    return ns.MailMarker and ns.MailMarker.On()
+end
+
+local function MailMarked(id)
+    return ns.MailMarker and ns.MailMarker.IsMarked(id)
+end
+
+local function Locked(id)
+    return ns.ItemLocked ~= nil and ns.ItemLocked(id) == true
+end
+
 local function On()
     return S.Get("enabled") and S.Get("scrapMarker") == true
 end
 Scrap.On = On
 
 local function Active()
-    return On() or BankOn()
+    return On() or BankOn() or MailOn()
 end
 
 function Scrap.Modifier()
@@ -190,7 +207,7 @@ local function Protection(id)
     if not S.Get("scrapMarkerProtect") then return nil end
     if setsDirty then RebuildSets() end
     if setItems[id] then return "set" end
-    if ns.IsBisItem and ns.IsBisItem(id) then return "bis" end
+    if ns.OnBisLists and ns.OnBisLists(id) then return "bis" end
 end
 
 local function CanWear(classID, sub)
@@ -201,9 +218,13 @@ local function CanWear(classID, sub)
 end
 
 local function RuleMatch(id)
-    local wear, old = S.Get("scrapRuleWear"), S.Get("scrapRuleOld")
-    if not (wear or old) or Kept()[id] or QUEST_GEAR[id] or BankMarked(id) then return nil end
+    local wear, old, grey = S.Get("scrapRuleWear"), S.Get("scrapRuleOld"), S.Get("scrapRuleGrey")
+    if not (wear or old or grey) or Kept()[id] or QUEST_GEAR[id] or BankMarked(id) or MailMarked(id) then return nil end
     local _, _, _, equipLoc, _, classID, sub = GetItemInfoInstant(id)
+    if grey and classID ~= QUEST_CLASS and classID ~= KEY_CLASS then
+        local name, _, quality, _, _, _, _, _, _, _, price = GetItemInfo(id)
+        if name and quality == POOR and price and price > 0 and not Protection(id) then return RULE_GREY end
+    end
     if (classID ~= WEAPON and classID ~= ARMOR) or NEVER_RULED[equipLoc or ""] then return nil end
     local name, _, quality, itemLevel, minLevel, _, _, _, _, _, price = GetItemInfo(id)
     if not name or not price or price == 0 or Protection(id) then return nil end
@@ -216,7 +237,7 @@ end
 Scrap.RuleMatch = RuleMatch
 
 local function State(id)
-    if QUEST_GEAR[id] or BankMarked(id) then return nil end
+    if QUEST_GEAR[id] or BankMarked(id) or MailMarked(id) or Locked(id) then return nil end
     if AccountMarks()[id] or CharMarks()[id] then return MARKED end
     if RuleMatch(id) then return RULED end
 end
@@ -240,6 +261,7 @@ function Scrap.MarkedIDs(out)
 end
 
 local function Refusal(id, bag, slot)
+    if Locked(id) then return NOT_SCRAP.locked end
     local _, _, _, _, _, classID = GetItemInfoInstant(id)
     if classID == QUEST_CLASS or QUEST_GEAR[id] then return NOT_SCRAP.quest end
     if classID == KEY_CLASS then return NOT_SCRAP.key end
@@ -264,16 +286,27 @@ local function NewMark(button, over)
     return mark
 end
 
+local function SetIcon(mark, bank, mail)
+    if bank then
+        mark.icon:SetTexture(St.BAG)
+    elseif mail then
+        mark.icon:SetTexture(MAIL_ICON)
+    else
+        mark.icon:SetAtlas(St.SCRAP_ATLAS)
+    end
+end
+
 local function Paint(button, over, id)
     local mark = marks[button]
     local bank = id and BankMarked(id)
-    local state = id and (bank or (showMark and On() and State(id)))
+    local mail = id and MailMarked(id)
+    local state = id and (bank or mail or (showMark and On() and State(id)))
     if not state then
         if mark then mark:Hide() end
         return
     end
     mark = mark or NewMark(button, over)
-    if bank then mark.icon:SetTexture(St.BAG) else mark.icon:SetAtlas(St.SCRAP_ATLAS) end
+    SetIcon(mark, bank, mail)
     mark:SetAlpha(state == RULED and RULE_ALPHA or 1)
     mark:Show()
 end
@@ -339,16 +372,16 @@ local function BaganatorPaint(mark, details)
     if not Active() or not (button.GetBagID and button:GetBagID()) then return false end
     HookClick(button, BaganatorClick)
     showMark = S.Get("scrapMarkerShow")
-    local bank = BankMarked(details.itemID)
-    local state = bank or (showMark and On() and State(details.itemID))
+    local bank, mail = BankMarked(details.itemID), MailMarked(details.itemID)
+    local state = bank or mail or (showMark and On() and State(details.itemID))
     if not state then return false end
-    if bank then mark.icon:SetTexture(St.BAG) else mark.icon:SetAtlas(St.SCRAP_ATLAS) end
+    SetIcon(mark, bank, mail)
     mark:SetAlpha(state == RULED and RULE_ALPHA or 1)
     return true
 end
 
 local function BaganatorJunk(_, _, id)
-    if BankMarked(id) then return false end
+    if BankMarked(id) or MailMarked(id) then return false end
     local _, _, quality, _, _, _, _, _, _, _, price = GetItemInfo(id)
     return (quality == POOR and price ~= nil and price > 0) or Scrap.IsScrap(id)
 end
@@ -357,7 +390,9 @@ local function Repaint()
     if not installed then return end
     Bags.RepaintGame(GameBag)
     if registered then Bags.RefreshEllesmere() end
-    if baganator then baganator.RequestItemButtonsRefresh() end
+    if baganator and type(baganator.RequestItemButtonsRefresh) == "function" then
+        baganator.RequestItemButtonsRefresh()
+    end
 end
 
 local function Changed()
@@ -379,6 +414,7 @@ function Scrap.Mark(id, link, bag, slot)
         return false
     end
     if ns.BankMarker and ns.BankMarker.HasMark and ns.BankMarker.HasMark(id) then ns.BankMarker.Clear(id) end
+    if ns.MailMarker and ns.MailMarker.HasMark(id) then ns.MailMarker.Clear(id) end
     local keep = ns.AccountSettings().scrapKeep
     if keep then keep[id] = nil end
     if S.Get("scrapMarkerScope") == "char" and Me() then
@@ -417,6 +453,7 @@ function Scrap.AddAll(ids)
     local list = (S.Get("scrapMarkerScope") == "char" and Me()) and WritableChar() or Writable("scrapItems")
     for i = 1, #ids do
         if ns.BankMarker and ns.BankMarker.HasMark and ns.BankMarker.HasMark(ids[i]) then ns.BankMarker.Clear(ids[i]) end
+        if ns.MailMarker and ns.MailMarker.HasMark(ids[i]) then ns.MailMarker.Clear(ids[i]) end
         list[ids[i]] = true
     end
     Changed()
@@ -431,9 +468,14 @@ end
 
 function Toggle(id, bag, slot)
     local link = GetContainerItemLink(bag, slot) or (TEXT_ITEM .. id)
+    if MailMarked(id) then
+        ns.MailMarker.Clear(id, link)
+        return
+    end
     if BankOn() then
         if BankMarked(id) then
             ns.BankMarker.Clear(id, link)
+            if MailOn() then ns.MailMarker.Mark(id, link, bag, slot) end
         elseif not On() or State(id) then
             ns.BankMarker.Mark(id, link)
         elseif not Scrap.Mark(id, link, bag, slot) then
@@ -441,7 +483,13 @@ function Toggle(id, bag, slot)
         end
         return
     end
-    if State(id) then Scrap.Unscrap(id, link) else Scrap.Mark(id, link, bag, slot) end
+    if not MailOn() then
+        if State(id) then Scrap.Unscrap(id, link) else Scrap.Mark(id, link, bag, slot) end
+    elseif On() and State(id) then
+        if not ns.MailMarker.Mark(id, link, bag, slot) then Scrap.Unscrap(id, link) end
+    elseif not On() or not Scrap.Mark(id, link, bag, slot) then
+        ns.MailMarker.Mark(id, link, bag, slot)
+    end
 end
 
 local function Forget(list)
@@ -497,10 +545,21 @@ local function AtMerchant()
 end
 
 local function CanSell()
-    return selling and On() and S.Get("scrapMarkerVendor") ~= "none" and AtMerchant()
+    return selling and On() and S.Get("scrapMarkerVendor") == saleMode and AtMerchant() and not GetCursorInfo()
+end
+
+local function Observe()
+    while checked < nextSlot - 1 do
+        checked = checked + 1
+        local row = sale[checked]
+        if row.requested and not GetContainerItemID(row.bag, row.slot) then
+            sold, earned = sold + 1, earned + row.value
+        end
+    end
 end
 
 local function Finish()
+    Observe()
     if sold > 0 then
         local line = (sold == 1 and TEXT_SOLD_ONE or TEXT_SOLD):format(sold, Parts.Coins(earned))
         if spared > 0 then line = line .. TEXT_KEPT:format(spared) end
@@ -521,47 +580,48 @@ end
 
 local function Sell()
     if AskPanel then AskPanel:Hide() end
-    if not AtMerchant() then return end
+    if selling or not AtMerchant() or S.Get("scrapMarkerVendor") ~= saleMode then return end
     generation = generation + 1
     selling, sold, earned, spared = true, 0, 0, 0
-    nextBag, nextSlot = BACKPACK_CONTAINER, 1
+    nextSlot, checked = 1, 0
     scheduledFor = generation
     Step()
 end
 
-local function SellSlot(bag, slot)
+local function SellSlot(row)
+    local bag, slot = row.bag, row.slot
     local info = GetContainerItemInfo(bag, slot)
     local id = Sellable(info)
-    if not id then return false end
+    if id ~= row.id or (info.stackCount or 1) ~= row.count or info.hyperlink ~= row.link
+        or (BagGUID and (not row.guid or row.guid ~= BagGUID(bag, slot))) then return false end
     if Protection(id) then
         spared = spared + 1
         return false
     end
     if not CanSell() or GetContainerItemID(bag, slot) ~= id then return nil end
-    local price = SellPrice(id)
+    row.requested = true
     C_Container.UseContainerItem(bag, slot)
-    sold = sold + 1
-    earned = earned + (price or 0) * (info.stackCount or 1)
     return true
 end
 
 function Step()
     pending = false
     if scheduledFor ~= generation or not selling then return end
+    Observe()
     local sales = 0
-    while nextBag <= LAST_BAG do
-        local slots = GetContainerNumSlots(nextBag)
-        while nextSlot <= slots do
-            local bag, slot = nextBag, nextSlot
-            nextSlot = slot + 1
-            local sale = SellSlot(bag, slot)
-            if sale == nil then return Finish() end
-            if sale then
-                sales = sales + 1
-                if sales >= BATCH then return Schedule() end
-            end
+    while nextSlot <= saleSize do
+        local row = sale[nextSlot]
+        nextSlot = nextSlot + 1
+        local sent = SellSlot(row)
+        if sent == nil then return Finish() end
+        if sent then
+            sales = sales + 1
+            if sales >= BATCH then return Schedule() end
         end
-        nextBag, nextSlot = nextBag + 1, 1
+    end
+    for i = checked + 1, nextSlot - 1 do
+        local row = sale[i]
+        if row.requested and GetContainerItemID(row.bag, row.slot) == row.id then return Schedule() end
     end
     Finish()
 end
@@ -575,7 +635,8 @@ local function CountText(n)
     return text
 end
 
-local function CollectSale()
+local function CollectSale(mode)
+    saleSize, saleMode = 0, mode
     wipe(askIDs)
     wipe(askCount)
     wipe(askValue)
@@ -584,8 +645,14 @@ local function CollectSale()
         for slot = 1, GetContainerNumSlots(bag) do
             local info = GetContainerItemInfo(bag, slot)
             local id = Sellable(info)
-            if id and not Protection(id) then
+            if id and (mode == "sell" or not Protection(id)) then
                 local count, value = info.stackCount or 1, (SellPrice(id) or 0) * (info.stackCount or 1)
+                saleSize = saleSize + 1
+                local row = sale[saleSize] or {}
+                sale[saleSize] = row
+                row.bag, row.slot, row.id, row.link = bag, slot, id, info.hyperlink
+                row.guid = BagGUID and BagGUID(bag, slot)
+                row.count, row.value, row.requested = count, value, false
                 if not askCount[id] then
                     askIDs[#askIDs + 1] = id
                     askCount[id], askValue[id] = 0, 0
@@ -622,7 +689,8 @@ local function HideAsk()
 end
 
 local function ShowAsk()
-    local total = CollectSale()
+    if selling then return end
+    local total = CollectSale(S.Get("scrapMarkerVendor"))
     if #askIDs == 0 then return end
     if not AskPanel then
         AskPanel = Parts.SidePanel({ { TEXT_SELL, Sell }, { TEXT_NOT_NOW, HideAsk } }, NewAskView, One)
@@ -638,6 +706,8 @@ local function Offer()
     if not AtMerchant() or not On() then return end
     local mode = S.Get("scrapMarkerVendor")
     if mode == "sell" then
+        if selling then return end
+        CollectSale(mode)
         Sell()
     elseif mode == "ask" then
         ShowAsk()
@@ -674,6 +744,11 @@ local function OnItem(tooltip, data)
         tooltip:AddLine(BANK_TIPS[S.Get("bankMarkerMode")] or BANK_TIPS.ask, c.r, c.g, c.b)
         return
     end
+    if MailMarked(id) then
+        local c = T.accent
+        tooltip:AddLine(TEXT_MAIL_TIP, c.r, c.g, c.b)
+        return
+    end
     if not On() then return end
     local state = State(id)
     if not state then return end
@@ -704,13 +779,16 @@ local function Apply()
             bags.UnregisterItemOverlayIcon(OVERLAY)
         end
     end
-    local api = active and not baganator and Bags.Baganator()
-    if api then
+    local api = active and Bags.Baganator()
+    if api and baganator ~= api and type(api.RegisterCornerWidget) == "function" then
         baganator = api
         api.RegisterCornerWidget(TEXT_BAGANATOR, OVERLAY, BaganatorPaint, BaganatorInit, BAGANATOR_CORNER, true)
+    end
+    if api and junkPlugin ~= api and type(api.RegisterJunkPlugin) == "function" then
+        junkPlugin = api
         api.RegisterJunkPlugin(TEXT_BAGANATOR, OVERLAY, BaganatorJunk)
     end
-    if selling and not (on and S.Get("scrapMarkerVendor") ~= "none") then Finish() end
+    if selling and not (on and S.Get("scrapMarkerVendor") == saleMode) then Finish() end
     if AskPanel and not (on and S.Get("scrapMarkerVendor") == "ask") then AskPanel:Hide() end
     if not active then
         for _, mark in pairs(marks) do mark:Hide() end
@@ -735,9 +813,13 @@ local function Apply()
 end
 
 S.OnChange(function(key)
-    if key == "enabled" or key:find("^scrap") or key:find("^bankMarker") then Apply() end
+    if key == "enabled" or key:find("^scrap") or key:find("^bankMarker") or key == "mailMarker" then Apply() end
 end)
-ns.OnApply(Apply)
+ns.OnApply(function()
+    if selling then Finish() end
+    if AskPanel then AskPanel:Hide() end
+    Apply()
+end)
 
 local Group = Shared.Settings.Group
 
@@ -772,6 +854,8 @@ Shared.Settings.Page("QoL/Loot & Items", S):Card({
         { key = "scrapMarkerSave", label = "Save Marks", toggle = true,
           help = "Keep a mark after the item leaves your bags, so the next one you loot is junk too." },
         Group("Rules"),
+        { key = "scrapRuleGrey", label = "Grey Items", toggle = true,
+          help = "Every grey item with a sell price counts as junk." },
         { key = "scrapRuleWear", label = "Gear You Can't Wear", toggle = true,
           help = "Armour and weapons your class can never use count as junk." },
         { key = "scrapRuleOld", label = "Old Common Gear", toggle = true,

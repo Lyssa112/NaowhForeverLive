@@ -80,7 +80,7 @@ local function AddQuestLine(id, indent)
     local level = TEXT_LEVEL:format(Q.Level(id))
     if Q.Repeatable(id) then level = TEXT_REPEATABLE .. level end
     if Q.Dungeon(id) and not Q.Battleground(id) then level = TEXT_DUNGEON .. level end
-    GameTooltip:AddDoubleLine((indent or "") .. Q.Name(id), level, c.r, c.g, c.b, c.r, c.g, c.b)
+    GameTooltip:AddDoubleLine((indent or "") .. Q.Title(id), level, c.r, c.g, c.b, c.r, c.g, c.b)
 end
 
 local function NextSteps(id)
@@ -116,6 +116,8 @@ local function XPAtLevel(xp, questLevel)
     end
     return step * math.floor((xp + math.floor(step / 2)) / step)
 end
+
+Q.XPAtLevel = XPAtLevel
 
 local function HasGains(id)
     local gains = Q.Gains(id)
@@ -189,9 +191,13 @@ local function Redraw()
     if added and WorldMapFrame:IsShown() then provider:RefreshAllData() end
 end
 
+local function OnHiddenChanged()
+    if not (On() and added and OpenMap.UpdatePinData(provider)) then Redraw() end
+end
+
 local function OnQuestEvent()
     Q.Stale()
-    Redraw()
+    OnHiddenChanged()
 end
 
 local function HideButton(root, id)
@@ -217,8 +223,32 @@ function NaowhForeverQuestGiverPinMixin:Paint(giver, size)
     wipe(self.quests)
     for i, id in ipairs(giver.quests) do self.quests[i] = id end
     self.grey = giver.grey
+    self.repeatable, self.dungeon = giver.repeatable, giver.dungeon
     self:SetSize(size, size)
     SetMark(self.Icon, giver)
+end
+
+function provider:OpenMapPinKey(mapID, giver)
+    return ("%s:%s:%s"):format(mapID, giver.x, giver.y)
+end
+
+function provider:CopyOpenMapPinData(giver)
+    local data = { quests = { unpack(giver.quests) } }
+    for key, value in pairs(giver) do if key ~= "quests" then data[key] = value end end
+    return data
+end
+
+function provider:UpdateOpenMapPin(pin, giver)
+    local same = pin.grey == giver.grey and pin.repeatable == giver.repeatable
+        and pin.dungeon == giver.dungeon and #pin.quests == #giver.quests
+    if same then
+        for i, id in ipairs(giver.quests) do
+            if pin.quests[i] ~= id then same = false; break end
+        end
+    end
+    if same then return end
+    pin:Paint(giver, S.Get("mapPinSize"))
+    if GameTooltip:IsOwned(pin) then pin:OnMouseEnter() end
 end
 
 function NaowhForeverQuestGiverPinMixin:OnAcquired(giver, x, y)
@@ -269,21 +299,22 @@ function NaowhForeverQuestGiverPinMixin:OnClick(button)
 end
 
 function provider:RemoveAllData()
+    OpenMap.ForgetPins(self)
     self:GetMap():RemoveAllPinsByTemplate(TEMPLATE)
 end
 
-function provider:RefreshAllData()
-    self:RemoveAllData()
+function provider:RefreshAllData(_, entering)
+    if not entering then self:RemoveAllData() end
     if not On() then return end
     local map = self:GetMap()
-    local maps, any = OpenMap.Maps(map), false
+    local maps, any = OpenMap.PinMaps(self, entering), false
     for _, mapID in ipairs(maps) do any = any or Q.HasGivers(mapID) end
     if not any then return end
     Q.Update()
     for _, mapID in ipairs(maps) do
         for _, giver in ipairs(Q.Givers(mapID, S.Get("mapGrey"), S.Get("mapChainsOnly"), not S.Get("mapPvP"))) do
             local x, y = OpenMap.Spot(map, mapID, giver.x / PERCENT, giver.y / PERCENT)
-            if x then map:AcquirePin(TEMPLATE, giver, x, y) end
+            if x then OpenMap.PlacePin(self, map, mapID, x, y, TEMPLATE, giver, x, y) end
         end
     end
 end
@@ -291,7 +322,7 @@ end
 local function Apply()
     if On() then
         if not added then
-            WorldMapFrame:AddDataProvider(provider)
+            OpenMap.AddPinProvider(WorldMapFrame, provider, On)
             added = true
         end
         if not events then
@@ -315,8 +346,8 @@ local function OnLogin(self)
 end
 
 hooksecurefunc(S, "Set", OnSet)
-hooksecurefunc(Q, "SetHidden", Redraw)
-hooksecurefunc(Q, "ShowHidden", Redraw)
+hooksecurefunc(Q, "SetHidden", OnHiddenChanged)
+hooksecurefunc(Q, "ShowHidden", OnHiddenChanged)
 ns.OnApply(Apply)
 
 local boot = CreateFrame("Frame")

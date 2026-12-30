@@ -51,6 +51,7 @@ local function Setup(opts)
             if k == "GetWidth" then return function(self) return self.width or 0 end end
             if k == "SetEnabled" then return function(self, on) self.enabled = on and true or false end end
             if k == "SetAlpha" then return function(self, a) self.alpha = a end end
+            if k == "SetAtlas" then return function(self, atlas) self.atlas = atlas end end
             if k == "HasFocus" then return function() return false end end
             if k == "CreateTexture" then return function(self) return Frame("Texture", self) end end
             if k == "SetPoint" then return function(self, point, x, y)
@@ -73,6 +74,10 @@ local function Setup(opts)
     function env.GameTooltip:AddLine(text) t.tips[#t.tips + 1] = text end
     env.ERR_NOT_ENOUGH_MONEY = "You don't have enough money."
     env.GameTooltip_Hide = function() end
+    env.GameTooltip_AddErrorLine = function(_, text) t.tips[#t.tips + 1] = text end
+    env.AUCTION_HOUSE_DROPDOWN_SET_FAVORITE = "Set Favorite"
+    env.AUCTION_HOUSE_DROPDOWN_REMOVE_FAVORITE = "Remove Favorite"
+    env.AUCTION_HOUSE_FAVORITES_MAXED_TOOLTIP = "Favorites full"
     env.GameTooltip_SuppressAutomaticCompareItem = function(tip) tip.suppressAutomaticCompareItem = true end
     env.BreakUpLargeNumbers = tostring
 
@@ -147,6 +152,7 @@ local function Setup(opts)
         return money
     end
     ns.Shared.Parts = {
+        BACK_BUTTON = "Button4",
         RowBands = function(row) row.stripe, row.hover = Frame("Texture", row), Frame("Texture", row) end,
         ItemIcon = function(parent)
             local icon = Frame("Frame", parent)
@@ -185,6 +191,7 @@ local function Setup(opts)
     t.M.Pages = {}
     t.charts = {}
     t.M.Window = { Covering = function() return t.covering end }
+    t.M.Dock = { Shown = function() return t.docked end }
     t.M.Chart = { New = function(parent)
         local chart = Frame("Frame", parent)
         function chart.Paint(self, itemID) self.item = itemID end
@@ -192,7 +199,8 @@ local function Setup(opts)
         return chart
     end }
     Load({ "NaowhForever_Market/View/Style.lua", "NaowhForever_Market/View/Listed.lua",
-        "NaowhForever_Market/View/Quantity.lua", "NaowhForever_Market/UI/Sell.lua" }, env)
+        "NaowhForever_Market/View/Quantity.lua", "NaowhForever_Market/UI/Sell.lua",
+        "NaowhForever_Market/UI/SellCover.lua" }, env)
     t.page = t.M.Pages.sell
     local holder = Frame("Frame")
     t.page.Build(holder)

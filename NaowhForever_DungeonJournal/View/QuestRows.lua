@@ -53,13 +53,18 @@ local SIDE = { A = ns.L("Alliance"), H = ns.L("Horde"), B = ns.L("Alliance and H
 local SAID_BELOW = { prereq = true, prereqLog = true }
 
 local TEXT_CODE_END = "|r"
+local TEXT_UNAVAILABLE = ns.L("Not offered on Forever yet")
+local TEXT_NEEDS_SKILL = ns.L("Needs %s %d")
 local TEXT_WAYPOINT = ns.L("Waypoint")
 local TEXT_LEVEL = ns.L("Level")
+local TEXT_EXPERIENCE = ns.L("Experience")
 local TEXT_PICKED_UP = ns.L("   picked up from %d")
 local TEXT_FOR = ns.L("For")
 local TEXT_EVERYONE = ns.L("everyone")
 local TEXT_STARTS = ns.L("Starts")
 local TEXT_CHAIN = ns.L("Chain")
+local TEXT_LEADS_TO = ns.L("Leads to")
+local TEXT_OPTIONAL = ns.L(" (optional breadcrumb)")
 local TEXT_AFTER, TEXT_THEN = ns.L("after "), ns.L("then ")
 local TEXT_STEP_OF = ns.L("step %d of %d")
 local TEXT_SHARING = ns.L("Sharing")
@@ -83,6 +88,9 @@ local TEXT_MORE = ns.L(" and %d more")
 local TEXT_HAND_IN_HINT = ns.L("Pin: a waypoint to who takes it    Right-click: Share, Link")
 local TEXT_SHARE_HINT = ns.L("Right-click: Share, Link")
 local TEXT_TOO_HARD = ns.L("It is level %d, five or more above you, so it will be hard for now.")
+local TEXT_UNCONFIRMED = ns.L(" (unconfirmed)")
+local TEXT_HIDDEN = ns.L(" (hidden)")
+local TEXT_UNCONFIRMED_TIP = ns.L("Only in the game's data so far: no one has confirmed it can be picked up.")
 local TEXT_CLICK_DETAILS = ns.L("Click: details    ")
 local TEXT_MENU_HINT = ns.L("Right-click: Share, Link, Track")
 local TEXT_PIN_HINT = ns.L("    Pin: waypoint")
@@ -138,7 +146,7 @@ local function StatusWords(entry)
     local text = STATUS[shown]
     if shown == "low" then text = text:format(Quests.MinLevel(entry.quest)) end
     if shown == "tooHigh" then text = text:format(entry.level) end
-    if shown == "lost" then text = text:format(Quests.StepName(entry.lostTo)) end
+    if shown == "lost" then text = entry.lostTo and text:format(Quests.StepName(entry.lostTo)) or TEXT_UNAVAILABLE end
     return text
 end
 
@@ -166,6 +174,11 @@ local function ProgressLines(entry)
             end
         end
     end
+end
+
+local function ObjectiveLine(entry)
+    local text = not entry.inLog and Quests.Text(entry.quest)
+    if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
 end
 
 local function Fact(label, text)
@@ -208,9 +221,12 @@ local function DetailLines(entry)
     if entry.level then
         Fact(TEXT_LEVEL, entry.level .. (need and ns.Color("muted", TEXT_PICKED_UP:format(need)) or ""))
     end
+    local xp = Quests.GivesXP() and Quests.XP(quest, UnitLevel("player")) or 0
+    if xp > 0 then Fact(TEXT_EXPERIENCE, BreakUpLargeNumbers(xp)) end
     Fact(TEXT_FOR, ForWhom(quest))
     local where = quest[QUEST.WHERE]
     if where and where ~= "" then Fact(TEXT_STARTS, Plain(where)) end
+    if quest.to then Fact(TEXT_LEADS_TO, Quests.StepName(quest.to) .. ns.Color("muted", TEXT_OPTIONAL)) end
     ChainFact(quest)
     local shareable = quest[QUEST.SHAREABLE]
     if shareable == true then
@@ -282,6 +298,10 @@ local function TooHighLine(entry)
     if entry.tooHigh then GameTooltip:AddLine(TEXT_TOO_HARD:format(entry.level), 1, 1, 1, true) end
 end
 
+local function UnconfirmedLine(entry)
+    if entry.quest.unconfirmed then GameTooltip:AddLine(TEXT_UNCONFIRMED_TIP, RED.r, RED.g, RED.b, true) end
+end
+
 local function WarningLines(entry)
     for _, line in ipairs(Quests.Warnings(entry.quest, warnings)) do
         GameTooltip:AddLine(line, RED.r, RED.g, RED.b, true)
@@ -293,6 +313,26 @@ local function RepLine(entry)
     if not need then return end
     local color = Rep.Meets(need) and HAVE_RGB or RED
     GameTooltip:AddLine(Rep.NeedText(need), color.r, color.g, color.b, true)
+end
+
+local function RankIn(line, ...)
+    for i = 1, select("#", ...) do
+        local index = select(i, ...)
+        if index then
+            local _, _, rank, _, _, _, skillLine = GetProfessionInfo(index)
+            if skillLine == line then return rank end
+        end
+    end
+    return 0
+end
+
+local function SkillLine(entry)
+    local need = Quests.Skill(entry.quest)
+    if not need then return end
+    local line, rank = need[1], need[2]
+    local color = RankIn(line, GetProfessions()) >= rank and HAVE_RGB or RED
+    GameTooltip:AddLine(TEXT_NEEDS_SKILL:format(C_TradeSkillUI.GetTradeSkillDisplayName(line), rank), color.r, color.g,
+        color.b, true)
 end
 
 local function TurnInCard(entry)
@@ -308,9 +348,12 @@ local function QuestCard(row, entry)
     end
     if not SAID_BELOW[entry.kind] then GameTooltip:AddLine(StatusText(entry)) end
     TooHighLine(entry)
+    UnconfirmedLine(entry)
     RepLine(entry)
+    SkillLine(entry)
     WarningLines(entry)
     ProgressLines(entry)
+    ObjectiveLine(entry)
     GameTooltip:AddLine(TEXT_BLANK)
     DetailLines(entry)
     View.QuestPanel.AddRewardLines(entry)
@@ -366,6 +409,7 @@ local function RowLeave(row)
 end
 
 local function QuestMouseUp(row, button)
+    if button == Parts.BACK_BUTTON then return end
     if button ~= "RightButton" and IsModifiedClick("CHATLINK") then
         local link = View.QuestLink(row.entry)
         if link then ChatFrameUtil.InsertLink(link) end
@@ -374,7 +418,7 @@ local function QuestMouseUp(row, button)
     elseif row:GetParent().questInline then
         local view, entry = row:GetParent(), row.entry
         if not (entry.loggedID or Quests.Chain(entry.quest) or View.QuestPanel.HasRewards(entry)
-            or Quests.MinRep(entry.quest)) then return end
+            or Quests.MinRep(entry.quest) or Quests.Text(entry.quest)) then return end
         view.openQuest = view.openQuest ~= entry.quest and entry.quest or nil
         view:Redraw()
     elseif row.entry.loggedID then
@@ -513,7 +557,7 @@ local function SetChain(chain, entry)
     chain.icon:SetTexture(CHAIN)
     chain.chained = entry.steps ~= nil
     chain.label:SetText(chain.chained and TEXT_FRACTION:format(entry.step, entry.steps) or TEXT_ONE_OF_ONE)
-    chain.tip = chain.chained and TEXT_CHAIN_STEP:format(entry.step, entry.steps) or TEXT_ALONE
+    chain.tip = chain.chained and TEXT_CHAIN_STEP:format(entry.at, entry.steps) or TEXT_ALONE
 end
 
 local function SetSlots(row, entry)
@@ -537,14 +581,20 @@ local function SetTitle(row, entry, width, compact, tight)
     row.title:SetTextColor(color.r, color.g, color.b)
     row.forever = entry.quest ~= nil and IsForever("quests", entry.quest[QUEST.ID])
     local name = row.forever and entry.name .. ForeverInline(SMALL_SIZE, CARD_DROP) or entry.name
+    if entry.quest and entry.quest.unconfirmed then name = name .. ns.Color("muted", TEXT_UNCONFIRMED) end
+    if entry.quest and Quests.IsHidden(entry.quest) then name = name .. ns.Color("muted", TEXT_HIDDEN) end
     if entry.level then
         local level = "[" .. entry.level .. "] "
         name = (muted and level or J.Colored(GetQuestDifficultyColor(entry.level), level)) .. name
     end
     row.title:SetText(name)
     row.where:SetWidth(compact and row:GetWidth() - left or width)
-    row.where:SetText(Plain(entry.where))
-    row.where:SetShown(not tight)
+    local where = Plain(entry.where)
+    local says = entry.inLog or entry.kind == "lost"
+    local gap = entry.inLog and TEXT_SPACER or St.PLACE_DOT
+    if says then where = tight and StatusText(entry) or StatusText(entry) .. gap .. where end
+    row.where:SetText(where)
+    row.where:SetShown(not tight or says)
     row.name:SetSize(math.max(1, math.min(math.ceil(row.title:GetStringWidth()), width)),
         math.ceil(row.title:GetStringHeight()) + NAME_PAD)
 end
@@ -597,7 +647,7 @@ Kinds.quest = {
         local width = row:GetWidth() - TITLE_LEFT - RIGHT_W - GAP * 2 - row.spill
         SetTitle(row, entry, width, compact, tight)
         local height = QUEST_TOP + math.ceil(row.title:GetStringHeight()) + QUEST_BOTTOM
-        if not tight then height = height + QUEST_LINE_GAP + math.ceil(row.where:GetStringHeight()) end
+        if row.where:IsShown() then height = height + QUEST_LINE_GAP + math.ceil(row.where:GetStringHeight()) end
         PlaceIcons(row, compact)
         return height
     end,

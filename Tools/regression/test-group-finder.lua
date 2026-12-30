@@ -34,7 +34,7 @@ check("the Recommended setup leaves it off", Read("Core/Profiles/Presets.lua"):f
     and Read("Tools/build/presets.lua"):find('"NaowhForever_GroupFinder" } }', 1, true) ~= nil)
 
 local files = TocFiles("^NaowhForever_Utilities/GroupFinder/.*%.lua$")
-check("the module loads its files through its XML", #files == 21 and files[1]:find("GroupFinder.lua$") ~= nil)
+check("the module loads its files through its XML", #files == 23 and files[1]:find("GroupFinder.lua$") ~= nil)
 local rules = {}
 for _, path in ipairs(files) do
     if not (path:find("/View/") or path:find("/UI/") and not path:find("/UI/SettingsPage%.lua$")) then
@@ -69,12 +69,15 @@ end
 local DUNGEONS = { DEADMINES,
     Dungeon("ScarletMonasteryGraveyard", "Scarlet Monastery - Graveyard", 189),
     Dungeon("ScarletMonasteryLibrary", "Scarlet Monastery - Library", 189),
-    Dungeon("DireMaul", "Dire Maul", 429),
+    Dungeon("DireMaulEast", "Dire Maul - East", 429),
+    Dungeon("DireMaulWest", "Dire Maul - West", 429),
+    Dungeon("DireMaulNorth", "Dire Maul - North", 429),
     Dungeon("ExcavationSite", "Excavation Site: Wetlands", 2998),
     Dungeon("SunkenTemple", "Sunken Temple", 109),
     Dungeon("LowerBlackrockSpire", "Lower Blackrock Spire", 229),
     Dungeon("UpperBlackrockSpire", "Upper Blackrock Spire", 229),
 }
+DUNGEONS[4].activity, DUNGEONS[5].activity, DUNGEONS[6].activity = 813, 814, 815
 local BY_KEY = {}
 for _, dungeon in ipairs(DUNGEONS) do BY_KEY[dungeon.key] = dungeon end
 
@@ -109,7 +112,7 @@ for id = 1, 50 do
     end
 end
 
-local function Fixture(values)
+local function Fixture(values, region)
     local state = {
         now = 1000, frames = 0, events = {}, prefixes = {}, sent = {}, timers = {}, printed = {},
         filters = {}, ignored = {}, locked = false, listed = true, result = 0, infoCalls = 0, searches = {},
@@ -117,7 +120,7 @@ local function Fixture(values)
         kills = { [2741] = { n = 3 }, [2742] = { n = 2 }, [2743] = { n = 0 }, [2746] = { n = 120 }, [2747] = { n = 1 } },
         bis = true, roles = { tank = true, healer = false, dps = true },
         keys = { "I" }, overrides = {}, overrideSets = 0, combat = false, gamepad = false,
-        character = {}, chat = {},
+        character = {}, chat = {}, account = {}, raid = false, roster = {}, zone = "Elwynn Forest",
     }
     local settings = {}
     for k, v in pairs(values or {}) do settings[k] = v end
@@ -164,6 +167,7 @@ local function Fixture(values)
         Get = function(key) return BY_KEY[key] end,
         Dungeons = function() return DUNGEONS end,
         Suggested = function() return DEADMINES end,
+        SPLITS = { DireMaul = { into = { "DireMaulEast", "DireMaulWest", "DireMaulNorth" } } },
         Kills = {
             Counted = function(boss) return boss.encounters ~= nil end,
             Count = function(boss)
@@ -189,6 +193,7 @@ local function Fixture(values)
     local SPEC = { key = "fury-warrior", name = "Fury Warrior" }
     local ns = {
         Apply = NOTHING,
+        AccountSettings = function() return state.account end,
         L = Locale.L,
         GamepadStandDown = function() return state.gamepad end,
         Journal = Journal,
@@ -237,6 +242,17 @@ local function Fixture(values)
             return frame
         end,
         GetTime = function() return state.now end,
+        GetRealZoneText = function(id)
+            if id == nil then return state.zone end
+            return id == 429 and "Dire Maul" or ""
+        end,
+        GetInstanceInfo = function() return state.instance or "Elwynn Forest", state.instance and "party" or "none" end,
+        IsInRaid = function() return state.raid end,
+        GetNumSubgroupMembers = function() return state.raid and 0 or #state.roster end,
+        GetNumGroupMembers = function() return state.raid and #state.roster or #state.roster + 1 end,
+        UnitInParty = function(name) return state.inParty ~= nil and state.inParty[name] == true end,
+        UnitInRaid = function() return nil end,
+        UNKNOWNOBJECT = "Unknown",
         C_Timer = { After = function(delay, fn) state.timers[#state.timers + 1] = { at = state.now + delay, fn = fn } end },
         C_ChatInfo = {
             RegisterAddonMessagePrefix = function(prefix) state.prefixes[#state.prefixes + 1] = prefix end,
@@ -314,6 +330,7 @@ local function Fixture(values)
         end,
         ClearOverrideBindings = function() for key in pairs(state.overrides) do state.overrides[key] = nil end end,
         InCombatLockdown = function() return state.combat end,
+        GetCurrentRegion = function() return region end,
     }, { __index = _G })
     env._G = env
     state.env = env
@@ -385,12 +402,19 @@ do
     state.ns.Apply()
     check("a profile reload keeps one registration each", state.events.CHAT_MSG_ADDON == 1)
 
-    check("the settings page declares Your Card, On the Group Finder and Messages", #state.cards == 3
+    check("the settings page declares Your Card, On the Group Finder, Messages and Players", #state.cards == 4
         and state.pages["Group Finder/Settings"] ~= nil and state.cards[1].id == "card" and state.cards[2].id == "finder"
-        and state.cards[3].id == "messages")
-    check("four switches each on the first two, the two messages and their switch on the third",
-        #state.cards[1].rows == 4 and #state.cards[2].rows == 4 and #state.cards[3].rows == 3)
+        and state.cards[3].id == "messages" and state.cards[4].id == "players")
+    check("four switches on the first, five on the second, the messages and their switches on the third, the warning on the fourth",
+        #state.cards[1].rows == 4 and #state.cards[2].rows == 5 and #state.cards[3].rows == 6
+        and #state.cards[4].rows == 1)
     check("Whisper on Invite starts off", state.defaults.inviteWhisper == false)
+    check("the reply to whispers and the Avoid warning start off, from their switches in Core/Features.lua",
+        state.defaults.autoReply == false and state.defaults.warnAvoided == false
+        and state.env.NaowhForever.FEATURES.groupFinder.autoReply == false
+        and state.env.NaowhForever.FEATURES.groupFinder.warnAvoided == false)
+    check("Search All Languages starts off, from its switch in Core/Features.lua", state.defaults.allLanguages == false
+        and state.env.NaowhForever.FEATURES.groupFinder.allLanguages == false)
     check("Set My Role starts off, from its switch in Core/Features.lua", state.defaults.autoRole == false
         and state.env.NaowhForever.FEATURES.groupFinder.autoRole == false)
     for _, card in ipairs(state.cards) do
@@ -444,6 +468,19 @@ local function Same(a, b)
         end
     end
     return true
+end
+
+do
+    local state = Fixture({ enabled = true }, 5)
+    local Card = state.GF.Card
+    local mine = Card.Mine("Deadmines")
+    check("in China, your card carries no Gear Score and no BiS progress", state.env.NaowhForever.CHINA == true
+        and mine.score == nil and mine.bisHave == nil and mine.bisTotal == nil and mine.spec == "fury-warrior")
+    local back, group = Card.New(), {}
+    check("in China, a listing's score, BiS and minimum are dropped as they are read",
+        Card.Decode("1 L 42 1 20 TD - 211 3/9 Deadmines - - 120 112", back, group) == "L"
+        and back.score == nil and back.bisHave == nil and back.bisTotal == nil and group.min == 0
+        and back.dungeon == "Deadmines" and group.damage == 2)
 end
 
 local SIZES = {}
@@ -514,7 +551,7 @@ do
     check("it reads back with its note, its quests and then its kills left off to fit", kind == "A"
         and note == longNote and back.hasQuests and back.nHave == 0 and back.nNeed == 0 and not back.hasKills)
 
-    big.spec, big.score, big.dungeon = "beast-mastery-hunter", 612, "DireMaul"
+    big.spec, big.score, big.dungeon = "beast-mastery-hunter", 612, "DireMaulNorth"
     big.nKills = 19
     for i = 20, Card.MAX_KILLS do big.kills[i] = nil end
     for i = 1, Card.MAX_QUESTS do big.have[i], big.need[i] = 98800 + i, 98900 + i end
@@ -650,6 +687,12 @@ do
     state.Advance(Comms.ANSWERS_WINDOW)
     Comms.OnMessage("1 Q 9 -", "Browser99")
     check("and answered again in the next window", #state.sent == before + Comms.ANSWERS_MAX + 1)
+    state.Advance(Comms.ANSWERS_WINDOW)
+    state.entry = { activityIDs = { 815 } }
+    Comms.OnMessage("1 Q 7 DireMaul", "Old")
+    check("a request for Dire Maul from before the split is answered for your listing's wing",
+        state.sent[#state.sent].target == "Old" and state.sent[#state.sent].text:find(" DireMaulNorth ", 1, true) ~= nil)
+    state.entry = nil
 
     for _ = 1, Comms.SENDER_MAX + 3 do Comms.OnMessage("1 Q 6 -", "Spammer") end
     check("a sender over its cap is dropped", Comms.dropped.flood == 3)
@@ -806,7 +849,15 @@ do
     local Card = state.GF.Card
     check("an activity named as the dungeon", Listings.DungeonOf(1) == "Deadmines")
     check("a Scarlet Monastery wing by its name", Listings.DungeonOf(2) == "ScarletMonasteryGraveyard")
-    check("a dungeon's part by its prefix", Listings.DungeonOf(3) == "DireMaul")
+    check("a Dire Maul wing by its name", Listings.DungeonOf(3) == "DireMaulEast")
+    ACTIVITIES[14] = { fullName = "Dire Maul (North)", mapID = 429 }
+    ACTIVITIES[813] = { fullName = "Maglio Infausto (Est)", mapID = 429 }
+    ACTIVITIES[814] = { fullName = "Maglio Infausto (Ovest)", mapID = 429 }
+    ACTIVITIES[815] = { fullName = "Maglio Infausto (Nord)", mapID = 429 }
+    check("a wing in brackets", Listings.DungeonOf(14) == "DireMaulNorth")
+    check("a Dire Maul wing by its activity, in any language", Listings.DungeonOf(813) == "DireMaulEast"
+        and Listings.DungeonOf(814) == "DireMaulWest" and Listings.DungeonOf(815) == "DireMaulNorth")
+    ACTIVITIES[14], ACTIVITIES[813], ACTIVITIES[814], ACTIVITIES[815] = nil, nil, nil, nil
     check("a shorter name when only one dungeon fits", Listings.DungeonOf(4) == "ExcavationSite")
     check("another name by its instance", Listings.DungeonOf(5) == "SunkenTemple")
     check("an instance two dungeons share is not guessed", Listings.DungeonOf(6) == nil)
@@ -878,6 +929,9 @@ do
     check("and nothing is read until the next search", Listings.Read() == 0 and state.infoCalls == calls)
     frame:onEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
     check("the next search reads again", Listings.Read() == 50 and Listings.state == "ready")
+    for id = 51, 120 do RESULTS[id], INFOS[id], COUNTS[id], PLAYERS[id] = id, INFOS[1], COUNTS[1], PLAYERS[1] end
+    check("every listing of a big search is read", Listings.Read(true) == 120 and Listings.ById(120) ~= nil)
+    for id = 51, 120 do RESULTS[id], INFOS[id], COUNTS[id], PLAYERS[id] = nil, nil, nil, nil end
     state.S.Set("enabled", false)
     check("off: listings forgotten", Listings.n == 0 and Listings.state == "none" and next(state.events) == nil)
 end
@@ -1159,7 +1213,7 @@ do
     check("no minimum and no note", id == 7 and text:find(" %- 102$") ~= nil and kind == "L" and note == nil and got.min == 0)
     local big = Card.New()
     big.class, big.level, big.roles, big.spec, big.score = 11, 60, 7, "beast-mastery-hunter", 612
-    big.bisHave, big.bisTotal, big.dungeon = 40, 40, "DireMaul"
+    big.bisHave, big.bisTotal, big.dungeon = 40, 40, "DireMaulNorth"
     big.hasKills, big.nKills, big.hasQuests, big.nHave, big.nNeed = true, 19, true, Card.MAX_QUESTS, Card.MAX_QUESTS
     for i = 1, 19 do big.kills[i] = Card.KILL_CAP end
     for i = 1, Card.MAX_QUESTS do big.have[i], big.need[i] = 98800 + i, 98900 + i end
@@ -1248,6 +1302,9 @@ do
     check("with no application, your one saved role, else none", GF.Roles.For(nil) == nil)
     state.roles = { tank = false, healer = true, dps = false }
     check("and with one saved role, that one", GF.Roles.For(nil) == Card.HEALER)
+    state.roles = nil
+    check("no saved roles from the client reads as none", Card.SavedRoles() == 0
+        and GF.Filter.MyRoles() == 0 and GF.Roles.For(nil) == nil)
     state.roles = { tank = true, healer = false, dps = true }
     state.S.Set("enabled", false)
     check("off: nothing listened to", next(state.events) == nil)
@@ -1510,6 +1567,302 @@ do
     check("Clear empties it", #Whispers.log == 0)
     state.S.Set("enabled", false)
     check("off: whispers are not listened to", state.events.CHAT_MSG_WHISPER == nil)
+end
+
+do
+    local state = Fixture({ enabled = true })
+    local GF = state.GF
+    local Card, Filter, Group = GF.Card, GF.Filter, GF.Group
+    ACTIVITIES[9] = { fullName = "Molten Core", shortName = "", mapID = 409, maxNumPlayers = 40,
+        minLevelSuggestion = 60, maxLevelSuggestion = 60 }
+    ACTIVITIES[10] = { fullName = "Upper Blackrock Spire", shortName = "", mapID = 229, maxNumPlayers = 10,
+        minLevelSuggestion = 55, maxLevelSuggestion = 60 }
+    local function Entry(activity, tanks, healers, damage)
+        return { activity = activity, tanks = tanks, healers = healers, damage = damage, leader = "Raider",
+            nMembers = 0, members = {}, numMembers = tanks + healers + damage }
+    end
+    local party, raid, ten = Entry(1, 1, 0, 2), Entry(9, 1, 3, 12), Entry(10, 2, 1, 3)
+    check("a party's open spots are still one tank, one healer and three damage less who is there",
+        Filter.Open(party, Card.TANK) == 0 and Filter.Open(party, Card.HEALER) == 1 and Filter.Open(party, Card.DAMAGE) == 1)
+    check("a 40-player raid's open spots count for its size", Filter.Open(raid, Card.TANK) == 3
+        and Filter.Open(raid, Card.HEALER) == 5 and Filter.Open(raid, Card.DAMAGE) == 16)
+    check("and a 10-player one's for its", Filter.Open(ten, Card.TANK) == 0 and Filter.Open(ten, Card.HEALER) == 1
+        and Filter.Open(ten, Card.DAMAGE) == 3)
+    Filter.roles[Card.TANK] = true
+    check("so Open Spot For Tank keeps a raid that wants more tanks", Filter.Pass(raid) and not Filter.Pass(ten))
+    Filter.roles[Card.TANK] = nil
+    check("a size the table does not know uses the nearest smaller one", Group.Expected(25, Card.HEALER) == 4
+        and Group.Expected(nil, Card.DAMAGE) == 3 and Group.Expected(1, Card.TANK) == 1)
+
+    check("your group starts as a party", Group.size == 5 and Group.tanks == 1 and Group.damage == 3)
+    Group.damage = 2
+    state.entry = { activityIDs = { 1 } }
+    state.Fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    check("listing a party keeps what you set", Group.damage == 2)
+    state.entry = { activityIDs = { 9 } }
+    state.Fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    check("listing a raid looks for a raid", Group.size == 40 and Group.tanks == 4 and Group.healers == 8
+        and Group.damage == 28)
+    Group.healers = 6
+    state.Fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    check("an update of the same listing keeps your counts", Group.healers == 6)
+    state.entry = { activityIDs = SECRET }
+    state.Fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    check("a hidden listing changes nothing", Group.size == 40 and Group.healers == 6)
+    state.entry = nil
+    state.Fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    check("nor does no listing", Group.size == 40)
+    ACTIVITIES[11] = { fullName = "Questing", shortName = "", mapID = 0, maxNumPlayers = 0,
+        minLevelSuggestion = 0, maxLevelSuggestion = 0 }
+    state.entry = { activityIDs = { 11 } }
+    state.Fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    check("an activity with no player cap counts as a party", Group.size == 5 and Group.tanks == 1)
+
+    local listed = Fixture()
+    listed.entry = { activityIDs = { 9 } }
+    listed.S.Set("enabled", true)
+    check("turning it on while listed for a raid reads the raid's size", listed.GF.Group.size == 40
+        and listed.GF.Group.healers == 8)
+end
+
+do
+    local state = Fixture({ enabled = true })
+    local GF = state.GF
+    local Filter, Listings, Players = GF.Filter, GF.Listings, GF.Players
+    check("nothing is saved before you mark anyone", Players.Mark("Bob") == nil and #Players.Recent() == 0)
+    Players.SetMark("Bob-Home", Players.AVOID, "MAGE")
+    check("a mark is kept under the player's name, your realm left out",
+        Players.Mark("Bob") == Players.AVOID and Players.Get("Bob-Home").name == "Bob"
+        and Players.Get("Bob").class == "MAGE")
+    check("in the account settings", state.account.groupFinderPlayers.marks.bob ~= nil
+        or next(state.account.groupFinderPlayers.marks) ~= nil)
+    Players.SetMark("Bob", Players.AVOID)
+    check("marking again clears it, and a player with no mark or note is forgotten",
+        Players.Mark("Bob") == nil and next(state.account.groupFinderPlayers.marks) == nil)
+    Players.SetMark("Bob", Players.LIKED)
+    Players.SetMark("Bob", Players.AVOID)
+    check("the other mark replaces it", Players.Mark("Bob") == Players.AVOID)
+    Players.SetNote("Bob", "  pulls\nearly |cffff0000x  " .. string.rep("z", 100))
+    local note = Players.Get("Bob").note
+    check("a note loses control characters, escapes and spare spaces, and is cut to its limit",
+        #note == Players.NOTE_MAX and not note:find("[%c|]") and note:sub(1, 6) == "pulls ")
+    Players.SetNote("Bob", string.rep(string.char(208, 175), 70))
+    note = Players.Get("Bob").note
+    check("a note in another alphabet is cut by letters, never inside one", #note == 2 * Players.NOTE_MAX)
+    Players.SetMark("Bob", Players.AVOID)
+    check("clearing the mark keeps the note", Players.Mark("Bob") == nil and Players.Get("Bob").note ~= nil)
+    Players.SetNote("Bob", "")
+    check("emptying the note then forgets them", Players.Get("Bob") == nil)
+    check("an empty note on nobody saves nothing", Players.SetNote("Nobody", "") == false and Players.Get("Nobody") == nil)
+
+    local n = Listings.Read(true)
+    local entry
+    for i = 1, n do
+        if Listings.entries[i].nMembers >= 2 then entry = Listings.entries[i] break end
+    end
+    local member = entry.members[2].name
+    check("no marks: nobody liked or avoided", Players.Worst(entry) == nil and Players.Count(entry, Players.AVOID) == 0)
+    Players.SetMark(entry.members[1].name, Players.LIKED)
+    check("a liked member marks the group Liked", Players.Worst(entry) == Players.LIKED
+        and Players.Count(entry, Players.LIKED) == 1)
+    Players.SetMark(member, Players.AVOID)
+    local worst, record = Players.Worst(entry)
+    check("an avoided one wins, with who it is", worst == Players.AVOID and record.name == member)
+    check("Pass ignores marks until you ask", Filter.Pass(entry))
+    Filter.avoid = true
+    check("Hide Players I Marked Avoid dims the group", not Filter.Pass(entry) and Filter.Count() == 1)
+    Filter.Changed()
+    check("and is kept with your filters", state.S.Get("filters").avoid == true)
+    Filter.Reset()
+    check("Reset turns it off", Filter.avoid == false and Filter.Pass(entry))
+    Filter.expr = "avoided > 0 and liked == 1"
+    check("the typed filter knows liked and avoided", Filter.Pass(entry))
+    Filter.expr = "avoided == 0"
+    check("and filters by them", not Filter.Pass(entry))
+    Filter.expr = ""
+
+    state.names = { party1 = "Eve", party2 = "Bob-Other", party3 = "Unknown" }
+    state.roster = { 1, 2, 3 }
+    state.instance = "The Deadmines"
+    state.Fire("GROUP_ROSTER_UPDATE")
+    local recent = Players.Recent()
+    check("players who join are kept, newest first, with where you were", #recent == 2
+        and recent[1].name == "Bob-Other" and recent[2].name == "Eve" and recent[1].where == "The Deadmines"
+        and recent[1].class == "WARRIOR" and recent[1].level == 20)
+    state.Fire("GROUP_ROSTER_UPDATE")
+    check("a roster update with the same players adds nobody, nor a player not loaded yet", #Players.Recent() == 2)
+    Players.SetMark("Mal", Players.AVOID)
+    Players.SetNote("Mal", "ninja")
+    state.names.party3 = "Mal"
+    state.roster = { 1, 2, 3 }
+    state.Fire("GROUP_ROSTER_UPDATE")
+    check("an avoided player joining says nothing while the warning is off", #state.printed == 0
+        and Players.Recent()[1].name == "Mal")
+    state.roster = { 1, 2 }
+    state.Fire("GROUP_ROSTER_UPDATE")
+    state.S.Set("warnAvoided", true)
+    state.roster = { 1, 2, 3 }
+    state.Fire("GROUP_ROSTER_UPDATE")
+    check("with it on, chat says who joined, with your note", #state.printed == 1
+        and state.printed[1]:find("Mal", 1, true) and state.printed[1]:find("ninja", 1, true))
+    check("a player who comes back moves to the top once", #Players.Recent() == 3)
+    state.S.Set("enabled", false)
+    check("off: the roster is not listened to", state.events.GROUP_ROSTER_UPDATE == nil)
+    local top = Players.Recent()[1]
+    top.at = 1
+    state.S.Set("enabled", true)
+    check("on again: the group you are in is taken as it is, without a warning or new times", #state.printed == 1
+        and Players.Recent()[1] == top and top.at == 1)
+    state.names.party4 = SECRET
+    state.roster = { 1, 2, 3, 4 }
+    state.Fire("GROUP_ROSTER_UPDATE")
+    check("a hidden name is skipped", #Players.Recent() == 3)
+    for i = 1, Players.RECENT_MAX + 10 do
+        state.names["party" .. i] = "P" .. i
+    end
+    state.roster = {}
+    for i = 1, Players.RECENT_MAX + 10 do state.roster[i] = i end
+    state.Fire("GROUP_ROSTER_UPDATE")
+    check("the recent list keeps its limit", #Players.Recent() == Players.RECENT_MAX)
+end
+
+do
+    local state = Fixture({ enabled = true })
+    local GF = state.GF
+    local Whispers, Group = GF.Whispers, GF.Group
+    local frame = state.Frame("CHAT_MSG_WHISPER")
+    local function Whisper(from, flags)
+        frame:onEvent("CHAT_MSG_WHISPER", "lf more?", from, "", "", "", flags or "", 0, 0, "", 0, 1, "")
+    end
+    state.entry = { activityIDs = { 1 } }
+    Whisper("Ann")
+    check("the reply is off from the start", #state.chat == 0)
+    state.S.Set("autoReply", true)
+    state.S.Set("lootRules", "MS > OS")
+    Group.tanks, Group.healers, Group.damage = 0, 1, 2
+    Whisper("Ann")
+    check("on and listed, a whisper gets your reply, filled in", #state.chat == 1 and state.chat[1].target == "Ann"
+        and state.chat[1].channel == "WHISPER"
+        and state.chat[1].text == "Hi! We need 1 healer and 2 dps for The Deadmines. MS > OS")
+    Whisper("Ann")
+    check("once per player", #state.chat == 1)
+    Whisper("Gm", "GM")
+    check("never to a GM", #state.chat == 1)
+    state.inParty = { Pal = true }
+    Whisper("Pal")
+    check("nor to someone already in your group", #state.chat == 1)
+    Whisper("Die Man")
+    check("nor to yourself", #state.chat == 1)
+    state.locked = true
+    Whisper("Cy")
+    state.locked = false
+    check("nothing during chat lockdown", #state.chat == 1)
+    state.leader, state.inGroup = false, true
+    Whisper("Dee")
+    check("only the group's leader replies", #state.chat == 1)
+    state.leader, state.inGroup = nil, false
+    Group.tanks, Group.healers, Group.damage = 2, 0, 0
+    Whisper("Dee")
+    check("counts read as words", state.chat[#state.chat].text:find("need 2 tanks for", 1, true) ~= nil)
+    Group.damage = 0
+    Group.tanks = 0
+    check("a full group needs no one", Whispers.Needs() == "no one")
+    Group.healers = 1
+    GF.Comms.applicants[1] = { name = "Heals", invited = true, as = GF.Card.HEALER }
+    check("a spot held for an invited player is not offered", Whispers.Needs() == "no one")
+    GF.Comms.applicants[1] = nil
+    Group.healers = 0
+    state.S.Set("replyMessage", string.rep("y", 300))
+    Whisper("Eli")
+    Whisper("Fay")
+    check("a reply too long is not sent, and said once", #state.chat == 2 and #state.printed == 1)
+    state.S.Set("replyMessage", "Hi %need%")
+    Whisper("Ann")
+    check("changing the reply lets everyone have the new one", #state.chat == 3)
+    state.listed = false
+    state.Fire("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    state.listed = true
+    Whisper("Ann")
+    check("so does the listing ending", #state.chat == 4)
+    state.listed = false
+    Whisper("Gus")
+    check("and nobody is answered while you are not listed", #state.chat == 4)
+
+    state.S.Set("lootRules", "")
+    check("posting no loot rules says so", Whispers.PostLoot() == false and state.printed[#state.printed]:find("loot rules", 1, true))
+    state.S.Set("lootRules", "MS > OS, 1 SR")
+    check("nor outside a group", Whispers.PostLoot() == false)
+    state.inGroup = true
+    check("in a party they go to party chat", Whispers.PostLoot() == true
+        and state.chat[#state.chat].channel == "PARTY" and state.chat[#state.chat].text == "MS > OS, 1 SR")
+    state.raid = true
+    check("in a raid to raid chat", Whispers.PostLoot() == true and state.chat[#state.chat].channel == "RAID")
+    state.S.Set("enabled", false)
+    check("off: nothing listened to", state.events.CHAT_MSG_WHISPER == nil)
+end
+
+do
+    local state = Fixture()
+    local env = state.env
+    env.LFGUtil_GetFilteredActivities = function(category) return CATEGORY_ACTIVITIES[category] end
+    env.LFGBrowseFrame = {
+        CategoryDropdown = { value = 1, GetValue = function(self) return self.value end },
+        ActivityDropdown = { selectedValues = {} },
+    }
+    local available = { "enUS", "deDE", "frFR", "ruRU" }
+    env.C_LFGList.GetAvailableLanguageSearchFilter = function() return available end
+    local Search = state.GF.Search
+    local function Last() return state.searches[#state.searches] end
+
+    state.S.Set("enabled", true)
+    check("all languages off: no search", Search.AllLanguagesOn() == false and Search.AllLanguages() == false
+        and #state.searches == 0)
+    check("all languages off: no combat or lockdown events", state.events.PLAYER_REGEN_DISABLED == nil
+        and state.events.ADDON_RESTRICTION_STATE_CHANGED == nil)
+    state.S.Set("allLanguages", true)
+    check("on: combat and lockdown changes heard once", state.events.PLAYER_REGEN_DISABLED == 1
+        and state.events.PLAYER_REGEN_ENABLED == 1 and state.events.ADDON_RESTRICTION_STATE_CHANGED == 1)
+    local redrawn = 0
+    state.GF.Listen("allLanguages", function() redrawn = redrawn + 1 end)
+    state.Fire("PLAYER_REGEN_DISABLED")
+    check("and each one redraws the button", redrawn == 1)
+    state.ns.Apply()
+    check("a profile reload registers them once", state.events.PLAYER_REGEN_DISABLED == 1)
+    check("on: a search is allowed", Search.AllLanguagesOn() and Search.CanSearchAll())
+    env.LFGBrowseFrame.searching = true
+    check("not while the game's own search runs", Search.CanSearchAll() == false)
+    env.LFGBrowseFrame.searching = false
+    check("one search, of the category's activities", Search.AllLanguages() == true and #state.searches == 1
+        and Last()[1] == 1 and table.concat(Last()[7], ",") == table.concat(CATEGORY_ACTIVITIES[1], ","))
+    check("in every language the game offers", Count(Last()[4]) == 4 and Last()[4].enUS and Last()[4].deDE
+        and Last()[4].frFR and Last()[4].ruRU)
+    check("nothing else while it waits", Search.CanSearchAll() == false and Search.AllLanguages() == false
+        and #state.searches == 1)
+    state.Fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    check("its results end the wait, but not the gap between searches", Search.CanSearchAll() == false)
+    state.Advance(5)
+    check("after the gap it can search again", Search.CanSearchAll())
+    env.LFGBrowseFrame.ActivityDropdown.selectedValues = { 3 }
+    check("the picked activities when there are some", Search.AllLanguages() == true and #Last()[7] == 1
+        and Last()[7][1] == 3)
+    state.Advance(15)
+    check("no answer in time ends the wait", Search.CanSearchAll())
+    env.LFGBrowseFrame.CategoryDropdown.value = 0
+    check("no category: no search", Search.CanSearchAll() == false and Search.AllLanguages() == false)
+    env.LFGBrowseFrame.CategoryDropdown.value = 1
+    state.combat = true
+    check("no search in combat", Search.CanSearchAll() == false)
+    state.combat = false
+    state.locked = true
+    check("chat lockdown hands the game its own Refresh", Search.AllLanguagesOn() == false)
+    state.locked = false
+    available = {}
+    check("no language offered: no search", Search.AllLanguages() == false)
+    available = { "enUS" }
+    state.S.Set("enabled", false)
+    check("the module off: no search", Search.AllLanguagesOn() == false and Search.AllLanguages() == false)
+    check("and no combat or lockdown events", state.events.PLAYER_REGEN_DISABLED == nil
+        and state.events.ADDON_RESTRICTION_STATE_CHANGED == nil)
 end
 
 print(("Listed answer: %d bytes."):format(SIZES.listed))

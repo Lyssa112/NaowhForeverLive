@@ -10,6 +10,8 @@ local Alts = P.Alts
 local NO_ITEM = 0
 local DEFAULT_BAGS = 4
 local TEXT_CRAFT_FAILED = ns.L("Could not craft: ")
+local TEXT_ENCHANT_ONCE = ns.L("The game enchants an item that already has an enchant only once per Create. Choose an "
+    .. "item with no enchant to run the whole batch.")
 local TEXT_ITEM = ns.L("Item ")
 
 local EMPTY = {}
@@ -150,13 +152,13 @@ local function BagCount(itemID)
 end
 
 local function BankCount(itemID)
-    return math.max(0, (C_Item.GetItemCount(itemID, true, false, true) or 0) - ItemCount(itemID))
+    return math.max(0, (C_Item.GetItemCount(itemID, true, false, true, true) or 0) - ItemCount(itemID))
 end
 
 local function Craftable(info)
     if (info.numAvailable or 0) > 0 then return info.numAvailable end
     local reagents = Reagents(info.recipeID)
-    if #reagents == 0 then return 0 end
+    if #reagents == 0 then return 1 end
     local n = math.huge
     for _, r in ipairs(reagents) do
         n = math.min(n, math.floor(ItemCount(r.itemID) / math.max(r.need, 1)))
@@ -185,11 +187,16 @@ local function Craft(count)
     local target = P.EnchantSlot.Location(info.recipeID)
     local ok, err
     if target then
-        ok, err = pcall(C_TradeSkillUI.CraftEnchant, info.recipeID, 1, nil, target)
+        if count > 1 and P.EnchantSlot.Enchanted(info.recipeID) then
+            count = 1
+            ns.Print(TEXT_ENCHANT_ONCE)
+        end
+        ok, err = pcall(C_TradeSkillUI.CraftEnchant, info.recipeID, count, nil, target)
     else
         ok, err = pcall(C_TradeSkillUI.CraftRecipe, info.recipeID, count)
     end
     if not ok then ns.Print(TEXT_CRAFT_FAILED .. tostring(err)) end
+    return ok
 end
 
 local function WindowLinked()

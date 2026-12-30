@@ -15,7 +15,7 @@ local function Check(ok, label) assert(ok, label); checks = checks + 1 end
 local panelSrc = Read("NaowhForever_QoL/Interface/MapPinsPanel.lua")
 local townSrc = Read("NaowhForever_QoL/Interface/TownMap.lua")
 for _, key in ipairs({ "townCapitalsOnly", "townMinimap", "townMinimapSpirit", "townMinimapNPCs", "townSpiritHealers", "townZoneLinks", "townTravel",
-    "townClass", "townProfession", "townFlight", "townInn", "townBank", "townRepair", "townSupplies",
+    "townClass", "townProfession", "townFlight", "townInn", "townBank", "townRepair", "townReagents", "townAmmo", "townFood",
     "townStable", "townVendors", "townMail" }) do
     Check(townSrc:find('key = "' .. key .. '"', 1, true), "in the pin list: " .. key)
     Check(not panelSrc:find('key = "' .. key .. '"', 1, true), "not copied into the panel: " .. key)
@@ -72,6 +72,8 @@ do
     shared.MapPins = { questSection, ownSection, hiddenSection }
     shared.Style = dofile("Tools/regression/shared_style.lua")
     shared.Places = dofile("Tools/regression/shared_places.lua")
+    local openMapGlobals
+    shared.OpenMap, openMapGlobals = dofile("Tools/regression/shared_openmap.lua")
     shared.Settings = { Group = Group, Page = function(key)
         return { Card = function(_, c) c.pageKey = key; cards[c.id] = c end }
     end }
@@ -79,6 +81,11 @@ do
         Apply = function() end, ThemeTint = function() end, TownCapitals = {}, TownNPCs = {}, Shared = shared }
     function cardNs.OnApply(fn) local was = cardNs.Apply cardNs.Apply = function(...) was(...) fn(...) end end
     local cardEnv = setmetatable({ _G = { NaowhForever = cardNs },
+        CopyTable = function(from)
+            local to = {}
+            for k, v in pairs(from) do to[k] = v end
+            return to
+        end,
         CreateFromMixins = function() return {} end, MapCanvasPinMixin = {}, MapCanvasDataProviderMixin = {},
         hooksecurefunc = function() end,
         CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end,
@@ -98,16 +105,18 @@ do
     end
     Check(rows[1].group == "Town" and rows[2].key == "townPinSize" and rows[2].needs == "townMap" and rows[2].why,
         "Town Pin Size under Town, waiting for Town Pins with its reason")
-    Check(rows[3].group == "Quests" and rows[4] == questSection.rows[1] and rows[8] == questSection.rows[5]
+    Check(rows[3].group == "Quests" and rows[4].key == questSection.rows[1].key and rows[8].key == questSection.rows[5].key
         and #rows == 8, "a module's rows under its title, its switches with them, and a hidden one left out")
     Check(rows[4].lent and not rows[2].lent, "lent to the card: its Reset and changed count leave them alone")
+    Check(questSection.rows[1].lent == nil, "and still the module's own on its own card, whose Reset takes them")
     local mapRows = mapCard.rows()
-    Check(#mapRows == 2 and mapRows[1] == ownSection.rows[1] and mapRows[2] == ownSection.rows[2],
+    Check(#mapRows == 2 and mapRows[1].key == ownSection.rows[1].key and mapRows[2].key == ownSection.rows[2].key,
         "Map Options: the map sections' rows, switch and all, without their title")
     Check(not mapRows[1].lent, "QoL's own rows are the card's own store's: Reset takes them")
     pinTexts = cardNs.TownPinTexts
     Check(pinTexts.group and pinTexts.switch and pinTexts.tip, "the drawer's town texts are named, not positional")
     Check(cardNs.TownPinRows ~= nil, "the list is shared with the panel")
+    local getRows = card.rows
     local Search = dofile("Tools/regression/settings_search.lua")({ ["QoL/Map & Pins"] = { card, mapCard } })
     local hit = Search("flight master")[1]
     Check(hit and hit.card == "QoL/Map & Pins:townMap", "the options search still leads a pin's name to the card")
@@ -118,6 +127,13 @@ do
     hit = Search("unexplored darkness")[1]
     Check(hit and hit.label == "Unexplored Darkness" and hit.card == "QoL/Map & Pins:mapOptions",
         "and a map option on the other card")
+    openMapGlobals.C_AddOns = { DoesAddOnExist = function() return true end, IsAddOnLoaded = function() return false end }
+    Check(getRows()[1].group == "Town", "OpenMap installed but disabled: the setting is unavailable")
+    openMapGlobals.C_AddOns.IsAddOnLoaded = function(name) return name == "OpenMap" end
+    local opt = getRows()[1]
+    Check(opt.key == shared.OpenMap.OPTION and opt.label == "Optimize for OpenMap" and opt.toggle and not opt.needs,
+        "OpenMap loaded: the shared switch does not depend on Town Pins")
+    Check(opt.help and opt.help:find("world map", 1, true) and not opt.tip, "world-map help appears on the label, not the switch")
 end
 -- A card's Reset and changed count skip rows lent to it from another module's store.
 do
@@ -159,7 +175,8 @@ function ns.OnApply(fn) local was = ns.Apply ns.Apply = function(...) was(...) f
 local made, boot, button, panel = 0, nil, nil, nil
 local mapLeft, maximized, mapHeight = 500, false, 700
 local canvasLeft = 350
-local canvas = { GetLeft = function() return canvasLeft end, GetHeight = function() return canvasHeight end }
+local canvas = { GetLeft = function() return canvasLeft end, GetHeight = function() return canvasHeight end,
+    GetTop = function() return 650 end }
 -- One of the map's own buttons in its top right corner, x from the corner.
 local function MapButton(x)
     return { IsShown = function() return true end, GetNumPoints = function() return 1 end,
@@ -170,7 +187,9 @@ local function NewFrame()
     function f:RegisterEvent(e) self.events[e] = true end
     function f:UnregisterAllEvents() self.events = {} end
     function f:SetScript(name, fn) self.scripts[name] = fn end
-    function f:SetFrameStrata() end
+    function f:SetFrameStrata(strata) self.strata = strata end
+    function f:GetTop() return 1100 end
+    function f:GetScale() return 0.5 end
     function f:CreateTexture() return { SetTexture = function() end, SetPoint = function() end } end
     function f:ClearAllPoints() end
     function f:SetSize() end
@@ -249,8 +268,8 @@ local env = setmetatable({
 }, { __index = _G })
 -- The button is the shared logo button (Shared/UI/Parts.lua): a Button that runs its click.
 ns.Shared.Parts = ns.Shared.Parts or {}
-function ns.Shared.Parts.LogoButton(parent, onClick)
-    local logoButton = env.CreateFrame("Button", nil, parent)
+function ns.Shared.Parts.LogoButton(parent, onClick, frame)
+    local logoButton = frame or env.CreateFrame("Button", nil, parent)
     logoButton:SetScript("OnClick", onClick)
     return logoButton
 end
@@ -328,5 +347,60 @@ map.Maximize()
 Check(panel.point[1] == "TOPRIGHT" and panel.point[2] == button and panel.point[3] == "BOTTOMRIGHT",
     "no bar wide enough: under the button in the top right")
 Check(panel.height == 600 - 30 - 4 - 2, "and stops at the picture's foot")
+Check(button.strata == "DIALOG" and panel.strata == nil, "without UnrealWorld: the layers as they were")
+
+-- UnrealWorld: its Search box is in the top right corner, other addons' buttons go in the left column.
+local function Reload()
+    made, boot, button, panel = 0, nil, nil, nil
+    local again = assert(loadstring(Read("NaowhForever_QoL/Interface/MapPinsPanel.lua")))
+    setfenv(again, env)
+    again()
+    boot.scripts.OnEvent(boot)
+end
+env.UnrealWorldAPI = {}
+map.WorldMapTrackingPinButton = { IsShown = function() return true end }
+Reload()
+Check(button.point[1] == "TOPLEFT" and button.point[2] == map.WorldMapTrackingPinButton and button.point[3] == "BOTTOMLEFT",
+    "UnrealWorld, no column library: under the game's map pin button")
+Check(button.strata == "HIGH", "on the layer of the map's own buttons")
+map.WorldMapTrackingPinButton = nil
+Reload()
+Check(button.point[1] == "TOPLEFT" and button.point[2] == canvas and button.point[5] == -64,
+    "no map pin button: further down the same column")
+
+local added, laid = {}, 0
+local lib = { SetPoints = function() laid = laid + 1 end }
+function lib.Add() error("an old copy of the library is not used") end
+env.LibStub = function() return lib end
+Reload()
+Check(#added == 0 and button.point[2] == canvas,
+    "an old copy of the library, which lines its buttons up from the top right, is left alone")
+lib.IsForever = true
+function lib:Add(template, kind)
+    Check(self == lib and template == nil and kind == "Button", "a plain button is asked of the library")
+    local frame = env.CreateFrame(kind)
+    added[#added + 1] = frame
+    return frame
+end
+env.LibStub = function(name, silent)
+    Check(name == "Krowi_WorldMapButtons-1.4" and silent, "the library is asked for silently")
+    return lib
+end
+Reload()
+Check(#added == 1 and button == added[1] and made == 1, "the library's button is the one dressed, no second one")
+Check(type(button.Refresh) == "function" and button.point == nil and laid > 0, "the library places it")
+laid = 0
+S.Set("enabled", false)
+Check(not button.shown and laid > 0, "QoL off: the column closes up")
+S.Set("enabled", true)
+Check(button.shown, "and back")
+button.scripts.OnClick()
+Check(panel.shown and panel.point[1] == "TOPLEFT" and panel.point[2] == button and panel.point[3] == "TOPRIGHT",
+    "maximized with no bar: the drawer opens to the right, onto the map")
+Check(panel.height == 600 - (650 - 1100 * 0.5) and panel.strata == "DIALOG",
+    "down to the picture's foot, a scaled button counted, above the map's pins")
+canvasLeft = 350
+map.Maximize()
+Check(panel.point[2] == canvas and panel.point[3] == "TOPLEFT", "a wide enough bar is still used first")
 
 print(("test-map-pins-panel: %d checks passed"):format(checks))

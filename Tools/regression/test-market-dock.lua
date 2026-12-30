@@ -19,7 +19,7 @@ end
 
 local defaults
 Load("NaowhForever_Market/Market.lua", {
-    _G = { NaowhForever = {
+    _G = { NaowhForever = { LoadOnFirstUse = function() end,
         FEATURES = { market = { enabled = false } },
         UI = { ModuleSettings = function(_, d) defaults = d; return {} end },
     } },
@@ -29,7 +29,7 @@ check("Full Window starts off", defaults.fullWindow == false)
 check("Post With Keys starts off", defaults.postKeys == false)
 check("Bag Worth starts off", defaults.bagWorth == false)
 
-local padNs = {
+local padNs = { LoadOnFirstUse = function() end,
     FEATURES = { market = { enabled = true } },
     UI = { ModuleSettings = function() return { Get = function(k) return k == "enabled" end } end },
     GamepadStandDown = function() return true end,
@@ -71,13 +71,15 @@ local function Frame()
     function f:GetScale() return 1 end
     function f:SetFrameStrata(s) self.strata = s end
     function f:Raise() self.raised = true end
-    function f:GetFrameStrata() return "MEDIUM" end
+    function f:GetFrameStrata() return self.strata or "MEDIUM" end
     function f:EnableKeyboard(on) self.keys = on end
     function f:SetPropagateKeyboardInput() end
     function f:RegisterForDrag(button) self.drag = button end
     function f:UnregisterAllEvents() end
-    function f:RegisterEvent() end
-    function f:UnregisterEvent() end
+    function f:RegisterEvent(event) self.events = self.events or {}; self.events[event] = true end
+    function f:UnregisterEvent(event) if self.events then self.events[event] = nil end end
+    function f:SetToplevel(on) self.toplevel = on end
+    function f:GetParent() return self.parent end
     return f
 end
 
@@ -113,12 +115,14 @@ local buttons, under = 0, 0
 local made, timers = {}, {}
 local window = Frame()
 local docking, covering, lastButton
+local mouseFocus
 local ns
 local onMoved
 local Window = {
     PAGES = { { key = "farm", label = "Farm" }, { key = "reagents", label = "Reagents" },
-        { key = "prices", label = "Price Graph" } },
+        { key = "prices", label = "Price Graph" }, { key = "ledger", label = "Ledger" }, { key = "writs", label = "Writs", orders = true } },
     Open = function(page) opened = page or true end,
+    Listed = function() return true end,
     DockTo = function(to, page, _, onPick, onClose)
         docking = { to = to, page = page, onPick = onPick, onClose = onClose }
         window:Show()
@@ -173,7 +177,11 @@ ns = {
         HouseTabs = {
             New = function(parent, pages, onClick)
                 row = Frame()
-                row.parent, row.pages, row.click, row.buttons = parent, pages, onClick, { Frame(), Frame(), Frame() }
+                row.parent, row.pages, row.click, row.buttons = parent, pages, onClick, {}
+                for i, page in ipairs(pages) do
+                    row.buttons[i] = Frame()
+                    row.buttons[i]:SetShown(page.key ~= "writs")
+                end
                 return row
             end,
             Style = function(_, after, tabs) row.after, row.copies = after, tabs; row.styled = (row.styled or 0) + 1 end,
@@ -212,15 +220,22 @@ local Pages = ns.Market.Pages
 Pages.sell.DOCK_W = 668
 function Pages.buy.ShowList() listAsked = true end
 
-local lib
+local lib, beside, auctionator
 Load("NaowhForever_Market/UI/Dock.lua", {
     _G = { NaowhForever = ns, AuctionHouseFrame = ah },
     UIParent = screen,
+    GetUIPanel = function(area) if area == "right" then return beside end end,
     AuctionHouseFrameDisplayMode = MODES,
-    C_AddOns = { IsAddOnLoaded = function() return true end },
+    C_AddOns = { IsAddOnLoaded = function(name)
+        return name == "Blizzard_AuctionHouseUI" or name == "Auctionator" and auctionator
+    end },
     C_AuctionHouse = { CloseAuctionHouse = function() closes = closes + 1 end },
-    C_Item = { UnlockItem = function(location) location.locked = false end },
+    C_Item = {
+        UnlockItem = function(location) location.locked = false end,
+        DoesItemExist = function(location) return not location.empty end,
+    },
     C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end },
+    GetMouseFoci = function() return { mouseFocus } end,
     LibStub = function() return lib end,
     CreateFrame = function()
         local f = Frame()
@@ -248,8 +263,84 @@ ah:Open()
 check("Blizzard's window is left as it is", ah.shown and ah.alpha == 1)
 check("The Market's panel shows beside it", Dock.Shown() and panel.points.TOPLEFT[1] == ah
     and panel.points.TOPLEFT[2] == "TOPRIGHT" and panel.points.BOTTOMLEFT[2] == "BOTTOMRIGHT")
-check("on Blizzard's strata", panel.strata == "MEDIUM")
+check("Blizzard's window is lifted to HIGH, over unit frames and action bars", ah.strata == "HIGH")
+check("and the panel goes on its strata", panel.strata == "HIGH")
 check("raised over other frames on it", panel.raised)
+check("and it comes to the front when clicked, as the auction house does", panel.toplevel)
+local clicks
+for _, f in ipairs(made) do if f.events and f.events.GLOBAL_MOUSE_DOWN then clicks = f end end
+check("clicks are listened for while the auction house is open", clicks and clicks.events.GLOBAL_MOUSE_UP)
+local function Click(focus)
+    local pending = timers
+    ah.raised, panel.raised, mouseFocus, timers = nil, nil, focus, {}
+    clicks.scripts.OnEvent(clicks, "GLOBAL_MOUSE_DOWN")
+    RunTimers()
+    timers = pending
+end
+local ahPart = Frame()
+ahPart.parent = ah
+Click(ahPart)
+check("a click on Blizzard's window brings the panel up with it, the next frame", ah.raised and panel.raised)
+Click(panel)
+check("and a click on the panel brings Blizzard's window up with it", ah.raised and panel.raised)
+Click(Frame())
+check("a click on another window leaves them", not ah.raised and not panel.raised)
+
+-- A Blizzard window the panel manager opens beside the auction house: the character pane, the spellbook.
+panel.left, panel.right, panel.top, panel.bottom = 804, 1184, 700, 100
+function panel:GetLeft() return self.left end
+function panel:GetTop() return self.top end
+function panel:GetBottom() return self.bottom end
+function ah:GetLeft() return 20 end
+function ah:GetTop() return 700 end
+function ah:GetBottom() return 100 end
+local function Beside(width, relativePoint)
+    local f = { left = 820, top = 680, bottom = 200, width = width, shown = true }
+    function f:IsShown() return self.shown end
+    function f:HookScript(name, fn) self.onHide = name == "OnHide" and fn end
+    f.point = { "TOPLEFT", screen, relativePoint, 820, -104 }
+    function f:GetLeft() return self.left end
+    function f:GetRight() return self.left + self.width end
+    function f:GetTop() return self.top end
+    function f:GetBottom() return self.bottom end
+    function f:GetWidth() return self.width end
+    function f:GetEffectiveScale() return 1 end
+    function f:IsProtected() return false end
+    function f:GetPoint() return unpack(self.point) end
+    function f:SetPoint(...) self.point = { ... } end
+    return f
+end
+function screen:GetEffectiveScale() return 1 end
+beside = Beside(384, "TOPLEFT")
+Dock.Place()
+check("with a Blizzard window beside it, the auction house and the panel go back to Blizzard's strata, so "
+    .. "whichever is clicked comes to the front", ah.strata == "MEDIUM" and panel.strata == "MEDIUM")
+check("and the window Blizzard put over the panel moves to its right, at the same height", beside.point[4] == 1188
+    and beside.point[5] == -104 and beside.point[1] == "TOPLEFT" and beside.point[3] == "TOPLEFT")
+ns.AuctionSideRight = function() return 1500 end
+beside = Beside(384, "TOPLEFT")
+Dock.Place()
+check("past a Professions panel at the auction house's edge, too", beside.point[4] == 1504)
+ns.AuctionSideRight = nil
+beside.shown = false
+beside.onHide()
+check("a window hidden without the panel manager hears of it lifts them again", ah.strata == "HIGH"
+    and panel.strata == "HIGH")
+ah.right = 1300
+beside = Beside(384, "TOPLEFT")
+Dock.Place()
+check("with the auction house moved over the window's slot, the window goes past it", beside.point[4] == 1304)
+ah.right = 800
+beside = Beside(384, "BOTTOMLEFT")
+Dock.Place()
+check("one placed by the player is left where it is", beside.point[4] == 820)
+beside = Beside(800, "TOPLEFT")
+Dock.Place()
+check("and one with no room past the panel stays, to be clicked to the front", beside.point[4] == 820)
+beside = nil
+Dock.Place()
+check("once it closes, the auction house and the panel are lifted again", ah.strata == "HIGH"
+    and panel.strata == "HIGH")
 check("with Buy first, as Blizzard's window opens on Buy", Pages.buy.shown and not Pages.sell.shown
     and not Pages.mine.shown)
 check("its tabs are Buy, Sell, My Auctions and, with Professions loaded, Shopping List", #panelPages == 4
@@ -261,18 +352,19 @@ check("Shift + drag on the panel moves Blizzard's window", panel.drag == "LeftBu
 check("Professions' panels sit beside the panel", ns.MarketAuctionWindow() == panel)
 check("with Post With Keys off, the panel takes no keys", panel.keys == false)
 
-check("Farm, Price Graph and Reagents tabs show on Blizzard's window", row and row.shown and row.parent == ah
-    and #row.pages == 3 and row.pages[1].key == "farm" and row.pages[2].key == "prices"
-    and row.pages[3].key == "reagents" and row.pages[2].label == "Price Graph")
+check("Farm, Price Graph, Reagents, Ledger and Writs tabs go on Blizzard's window", row and row.shown
+    and row.parent == ah and #row.pages == 5 and row.pages[1].key == "farm" and row.pages[2].key == "prices"
+    and row.pages[3].key == "reagents" and row.pages[2].label == "Price Graph" and row.pages[5].key == "writs")
 check("after Blizzard's Auctions tab, drawn from Blizzard's own tabs", row.after == ah.AuctionsTab
     and row.copies == ah.Tabs)
 check("none picked while the panel shows", row.picked == nil)
 local styled = row.styled
 RunTimers()
 check("and drawn again a frame later, once a skin has had its turn", row.styled == styled + 1)
-check("QoL's Scan Prices follows them", ns.MarketAuctionTabs() == row.buttons[3])
+check("QoL's Scan Prices follows the last one shown", ns.MarketAuctionTabs() == row.buttons[#row.buttons - 1]
+    and row.pages[#row.pages].key == "writs")
 
-local watchLine = made[1]
+local watchLine = made[1] == clicks and made[2] or made[1]
 check("with nothing on your watch list under your price, no watch line", watchLine.text and not watchLine.shown)
 under = 2
 Dock.Refresh()
@@ -311,10 +403,15 @@ pickTab("buy")
 pickTab("mine")
 check("My Auctions takes Sell's place", Pages.mine.shown and not Pages.sell.shown)
 
-local location = {}
+local function Slot(empty) return { empty = empty, IsValid = function() return true end } end
+local location = Slot()
 ah:SetPostItem(location)
 check("right-clicking a bag item picks it on Sell", Pages.sell.shown and Pages.sell.picked == location)
 check("and unlocks it, so Sell can post it", not location.locked)
+local picked = location
+location = Slot(true)
+ah:SetPostItem(location)
+check("a click on an empty bag slot is left alone", Pages.sell.picked == picked and location.locked)
 
 row.click("prices")
 check("Price Graph docks The Market's window right of Blizzard's on its page", docking and docking.to == ah
@@ -338,7 +435,7 @@ docking = nil
 check("the window's X brings the panel back too", Dock.Shown() and row.picked == nil)
 
 row.click("farm")
-location = {}
+location = Slot()
 ah:SetPostItem(location)
 check("right-clicking a bag item while a page is docked brings the panel back on Sell with it",
     not window.shown and Dock.Shown() and Pages.sell.shown and Pages.sell.picked == location and not location.locked)
@@ -349,7 +446,7 @@ check("and stops its page", not Pages.sell.shown)
 check("with no button to bring it back", buttons == 0)
 check("Professions' panels go back beside Blizzard's window", ns.MarketAuctionWindow() == nil)
 check("the tabs under Blizzard's window stay", row.shown)
-location = {}
+location = Slot()
 ah:SetPostItem(location)
 check("a closed panel is not opened by a bag item", not Dock.Shown() and location.locked)
 row.click("prices")
@@ -360,6 +457,7 @@ check("and closing it brings the panel back", Dock.Shown())
 row.click("farm")
 ah:Close()
 check("leaving the auctioneer puts the window away", not window.shown and docking == nil)
+check("and stops listening for clicks", not clicks.events.GLOBAL_MOUSE_DOWN and not clicks.events.GLOBAL_MOUSE_UP)
 check("and the tabs and panel with it", not row.shown and not Dock.Shown())
 check("and forgets what you posted", resets == 1)
 
@@ -370,9 +468,27 @@ check("the next visit opens the panel again, not the window last docked", Dock.S
 check("on the tab Blizzard's window opens on", Pages.buy.shown and not Pages.mine.shown)
 
 ah:Close()
-lib = { internalState = { Tabs = { Frame(), Frame() } } }
+lib = {}
+function lib:CreateTab()
+    self.internalState = self.internalState or { Tabs = {} }
+    table.insert(self.internalState.Tabs, Frame())
+end
+ah:Open()
+RunTimers()
+check("with no tab of another addon, they follow Blizzard's", row.after == ah.AuctionsTab)
+lib:CreateTab()
+check("one made once they are placed is followed at once, not covered until the next visit",
+    row.after == lib.internalState.Tabs[1])
+local placed = row.styled
+ah:Close()
+lib:CreateTab()
+check("with the auction house closed, a new one waits for the next visit", row.styled == placed)
 ah:Open()
 check("another addon's tabs after Blizzard's are followed, not covered", row.after == lib.internalState.Tabs[2])
+placed = row.styled
+lib:CreateTab()
+check("and a later visit places them once for each new one", row.styled == placed + 1
+    and row.after == lib.internalState.Tabs[3])
 ah:Close()
 lib = nil
 
@@ -380,8 +496,12 @@ ah:Open()
 RunTimers()
 row.click("farm")
 check("Blizzard's window moved away is heard", onMoved ~= nil and docking and window.shown)
+mouseFocus, ah.raised = ahPart, nil
+clicks.scripts.OnEvent(clicks, "GLOBAL_MOUSE_UP")
 ah.away = true
 onMoved()
+RunTimers()
+check("a queued lift cannot raise the auction house once another addon has moved it away", not ah.raised)
 check("shrunk away by another addon's own auction window, the panel and the docked window go",
     not Dock.Shown() and not window.shown and not row.shown and docking == nil
     and ns.MarketAuctionWindow() == nil)
@@ -408,6 +528,7 @@ marketOn = false
 ns.Apply()
 check("turning The Market off at the auctioneer puts everything away", not row.shown and not window.shown
     and not Dock.Shown() and ns.MarketAuctionTabs() == nil and ns.MarketAuctionWindow() == nil)
+check("and gives Blizzard's window its own strata back", ah.strata == "MEDIUM")
 ah:Close()
 
 ah:Open()
@@ -424,19 +545,21 @@ Window.Open = function(page) opened = page; window:Show() end
 ah:Open()
 check("with Full Window on, The Market's window covers Blizzard's", covering and covering.to == ah and window.shown)
 check("Blizzard's window is faded out, not hidden", ah.alpha == 0 and ah.shown)
+check("and keeps its own strata, so the window covers it from one above", ah.strata == "MEDIUM")
 check("and the panel and the tabs under Blizzard's window stay away", not Dock.Shown() and not row.shown
     and ns.MarketAuctionTabs() == nil)
 check("Professions' panels sit beside the window", ns.MarketAuctionWindow() == window)
 check("bag items and Farm's Sell count it as at the auction house", Dock.AtAuction())
 check("nothing sits above Blizzard's window", buttons == 0)
-location = {}
+location = Slot()
 ah:SetPostItem(location)
 check("right-clicking a bag item opens the window's Sell with it", opened == "sell"
     and Pages.sell.picked == location and not location.locked)
 
 covering.aside()
 check("its Blizzard button fades Blizzard's window back in and lets go of it", ah.alpha == 1 and not covering)
-check("with the panel and the tabs under it, as without Full Window", Dock.Shown() and row.shown)
+check("with the panel and the tabs under it, as without Full Window", Dock.Shown() and row.shown
+    and ah.strata == "HIGH")
 local back = lastButton
 check("and a The Market button above Blizzard's window, at its top right", buttons == 1 and back.shown
     and back.points.BOTTOMRIGHT[1] == ah and back.points.BOTTOMRIGHT[2] == "TOPRIGHT")
@@ -444,7 +567,7 @@ row.click("farm")
 check("a tab under Blizzard's window still docks the window there", docking and docking.page == "farm")
 back.click()
 check("The Market button covers Blizzard's window again", covering and ah.alpha == 0 and not docking
-    and not Dock.Shown() and not row.shown and not back.shown)
+    and not Dock.Shown() and not row.shown and not back.shown and ah.strata == "MEDIUM")
 
 covering = nil
 window:Hide()
@@ -472,6 +595,41 @@ ah:Close()
 check("Escape and X stay Blizzard's while it is not covered", closes == 0)
 settings.fullWindow = nil
 
+-- Auctionator's purchase confirmation shares the auction house parent with the price rows.
+do
+    local setStrata, writes = ah.SetFrameStrata, 0
+    function ah:SetFrameStrata(strata)
+        writes = writes + 1
+        setStrata(self, strata)
+    end
+    marketOn, auctionator = true, true
+    ah:Open()
+    check("Auctionator keeps the house's original layer and the panel matches it",
+        writes == 0 and ah.strata == "MEDIUM" and panel.strata == ah.strata and Dock.Shown())
+    check("a Shopping click cannot schedule a forced raise over its confirmation",
+        not clicks.events.GLOBAL_MOUSE_DOWN and not clicks.events.GLOBAL_MOUSE_UP)
+    row.click("farm")
+    check("a docked Market page follows the house without changing its layer",
+        writes == 0 and window.strata == ah.strata and docking.page == "farm")
+    beside = Beside(150)
+    setStrata(ah, "LOW")
+    Dock.Place()
+    check("the dock follows an externally changed layer", window.strata == "LOW" and panel.strata == "LOW")
+    beside = nil
+    Dock.Place()
+    check("closing an adjacent panel leaves the house alone", writes == 0 and ah.strata == "LOW")
+    settings.fullWindow = true
+    ns.Apply()
+    covering.aside()
+    check("returning from Full Window keeps the Shopping dialog layer", writes == 0 and Dock.Shown())
+    ah:Close()
+    marketOn = false
+    ns.Apply()
+    check("closing and disabling do not rewrite Auctionator's layers", writes == 0)
+    setStrata(ah, "MEDIUM")
+    ah.SetFrameStrata, auctionator, settings.fullWindow = setStrata, nil, nil
+end
+
 -- Without Professions the panel has no Shopping List tab.
 ns.Professions = nil
 panel, panelPages = nil, nil
@@ -481,6 +639,7 @@ ah.shown = true
 Load("NaowhForever_Market/UI/Dock.lua", {
     _G = { NaowhForever = ns, AuctionHouseFrame = ah },
     UIParent = screen,
+    GetUIPanel = function() end,
     AuctionHouseFrameDisplayMode = MODES,
     C_AddOns = { IsAddOnLoaded = function() return true end },
     C_Item = { UnlockItem = function() end },
@@ -491,5 +650,90 @@ Load("NaowhForever_Market/UI/Dock.lua", {
 })
 check("without Professions, the panel has Buy, Sell and My Auctions only", #panelPages == 3
     and panelPages[3].key == "mine")
+
+local toolButtons, attached, openedFilters, added, openedCart = {}, false, false, false, false
+local changed
+ns.Professions = { Shopping = { OnChange = function(fn) changed = fn end } }
+ns.Market.Tools = function() return true end
+ns.Market.Tabs.Grouped = function(_, pages) return pages end
+ns.Market.Browse = {
+    Attach = function(body, column) attached = body and not column end,
+    Detach = function() attached = false end,
+    Draw = function() end,
+    OpenFilters = function() openedFilters = true end,
+    AddSelected = function() added = true end,
+}
+ns.Market.Searches = { Stop = function() end }
+ns.Market.Cart = { Open = function() openedCart = true end }
+local estimate = "Cart empty"
+local edges, wheels = 0, 0
+local function Ignore() end
+function ns.PrimaryButton(button)
+    button.primary = true
+    button.label = Frame()
+    button.label.GetStringWidth = function() return 72 end
+    button.label.GetTextColor = function() return 0, 0, 0 end
+    function button:CreateLine()
+        edges = edges + 1
+        return { SetThickness = Ignore, SetColorTexture = Ignore, SetStartPoint = Ignore, SetEndPoint = Ignore }
+    end
+    function button:CreateTexture()
+        wheels = wheels + 1
+        return { SetTexture = Ignore, SetVertexColor = Ignore, SetSize = Ignore, SetPoint = Ignore }
+    end
+end
+Pages.shop.Summary = function() return estimate, estimate == "Cart empty" end
+ns.SetButtonText = function(button, label) button.label = label end
+ns.Button = function(_, text, _, _, click)
+    local button = Frame()
+    button.click, toolButtons[text] = click, button
+    return button
+end
+ah.scripts = {}
+local compared
+ah.displayMode = MODES.CommoditiesBuy
+ah.CommoditiesBuyFrame = { GetItemID = function() return 104 end }
+ns.Market.Decisions = {
+    Live = function() return 150 end,
+    Label = function() return "Good deal" end,
+    Assess = Ignore,
+    Menu = function(_, id, count, cost) compared = id == 104 and count == 1 and cost == 150 end,
+}
+Load("NaowhForever_Market/UI/Dock.lua", {
+    _G = { NaowhForever = ns, AuctionHouseFrame = ah },
+    UIParent = screen,
+    GetUIPanel = function() end,
+    AuctionHouseFrameDisplayMode = MODES,
+    C_AddOns = { IsAddOnLoaded = function() return true end },
+    C_Timer = { After = function() end },
+    CreateFrame = function() return Frame() end,
+    InCombatLockdown = function() return false end,
+    hooksecurefunc = function() end,
+})
+local toggle = toolButtons["Advanced Filters"]
+local compare = toolButtons.Compare
+check("empty cart leaves room for the price card", not toolButtons["Shopping Cart"].shown)
+check("the selected commodity shows its price assessment", compare.shown and compare.label == "Good deal")
+compare.click()
+check("a click compares the selected unit at its live price", compared)
+ah.displayMode = MODES.Buy
+ns.Market.Dock.Refresh()
+check("leaving the commodity screen hides the stale verdict", not compare.shown)
+toggle.click()
+check("filters replace the Buy column, leaving Blizzard visible", attached and openedFilters and not Pages.buy.shown and ah.alpha == 1)
+ns.Market.Dock.Refresh()
+check("refresh keeps compact results open", attached and not Pages.buy.shown)
+check("Add to Cart stands out with the primary fill and cart icon", toolButtons["Add to Cart"].primary
+    and not toggle.primary and edges == 5 and wheels == 2)
+toolButtons["Add to Cart"].click()
+check("cart targets the Blizzard selection", added)
+estimate = "Cart 5"
+changed()
+check("list changes update the cart button", toolButtons["Shopping Cart"].shown and toolButtons["Shopping Cart"].label == estimate)
+toggle.click()
+check("back restores Buy", not attached and Pages.buy.shown)
+toggle.click()
+toolButtons["Shopping Cart"].click()
+check("cart opens under Shopping List and releases the results pane", openedCart and Pages.shop.shown and not attached)
 
 print(checks .. " market dock checks passed")

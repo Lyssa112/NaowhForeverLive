@@ -15,14 +15,14 @@ local TEXT_UNREADABLE = ns.L("That is not a boss the Dungeon Journal can read ri
 local TEXT_UNKNOWN = ns.L("%s is not a boss the Dungeon Journal knows.")
 local TEXT_THAT = ns.L("That")
 
-local popup, view
+local popup, view, shownBoss
 
 local function Drawn(height)
     popup:SetHeight(height + PANEL_HEADER + VIEW_TOP + PANEL_PAD)
 end
 
 local function Build()
-    popup = J.View.Parts.Panel("", true)
+    popup = J.View.Parts.Panel("", true, nil, "journalPopup")
     popup.backdrop:Card(CARD_INSET, PANEL_HEADER, CARD_INSET, CARD_INSET)
     popup.title:SetTextColor(T.accentSoft.r, T.accentSoft.g, T.accentSoft.b)
     popup:SetFrameStrata("DIALOG")
@@ -36,13 +36,14 @@ end
 local function Open(boss, dungeon)
     if not popup then Build() end
     local x, y = GetCursorPosition()
-    popup:SetScale(ns.UIScale())
+    popup:SetScale(ns.UIScale(popup))
     local scale = popup:GetEffectiveScale()
     popup:ClearAllPoints()
     popup:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale + CURSOR_OFFSET, y / scale - CURSOR_OFFSET)
     popup.title:SetText(dungeon.name:upper())
     popup.backdrop:Paint(1)
     popup:Show()
+    shownBoss = boss
     view.lootDense = J.Settings.Get("newLayout") == true
     view:DrawBossLoot(boss, dungeon)
 end
@@ -64,6 +65,10 @@ J.View.OpenBossLoot = Open
 
 function J.View.CloseBossLoot()
     if popup then popup:Hide() end
+end
+
+function J.View.BossLootShown(boss)
+    return popup ~= nil and popup:IsShown() and shownBoss == boss
 end
 
 function NaowhForever_BossLoot()

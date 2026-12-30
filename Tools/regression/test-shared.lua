@@ -42,6 +42,8 @@ local METHODS = {
     IsVisible = function(f) return rawget(f, "shown") ~= false end,
     GetEffectiveScale = function() return 1 end,
     CreateTexture = function(f) return Frame(f) end,
+    CreateMaskTexture = function(f) return Frame(f) end,
+    GetFrameLevel = function() return 1 end,
     CreateFontString = function(f) return Frame(f) end,
     CreateAnimationGroup = function(f) return Frame(f) end,
     CreateAnimation = function(f) return Frame(f) end,
@@ -61,11 +63,12 @@ local coinCalls = 0
 local tooltip = Frame()
 tooltip.GetOwner = function() return nil end
 
-local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower,
+local ns = { FitPixels = function(_, fit) fit(1) end, L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower,
     GamepadStandDown = function() return false end,
     THEME = setmetatable({}, { __index = function() return WHITE end }),
     Color = function(_, text) return tostring(text) end,
     Font = function(parent) return Frame(parent) end,
+    DialogSurface = function() end,
     Solid = function(parent, _, color)
         local solid = Frame(parent)
         solid.color = color
@@ -122,6 +125,7 @@ local env = setmetatable({
     end },
 }, { __index = _G })
 env._G = env
+env.Enum = { UITextureSliceMode = { Stretched = 1 } }
 
 -------------------------------------------------------------------------------
 --  Loading: everything Shared.xml lists, in its order, and nothing made or listened to.
@@ -226,6 +230,13 @@ view:Redraw()
 check("and still closes its own row's tooltip", tooltip.shown == false)
 ---@diagnostic disable-next-line: duplicate-set-field
 tooltip.GetOwner = function() return nil end
+local toggles = 0
+local folding = view:SectionToggle("Loot", 1, true, function() toggles = toggles + 1 end)
+folding.scripts.OnMouseUp(folding, "Button4")
+check("the mouse's Back button leaves a section alone", toggles == 0)
+folding.scripts.OnMouseUp(folding, "LeftButton")
+check("and a click folds it", toggles == 1)
+view:Redraw()
 view.waitOn = 3
 view:Redraw()
 check("a row waiting on an item's name: listened for", view.events.GET_ITEM_INFO_RECEIVED)
@@ -300,7 +311,6 @@ local function Control(parent)
     control._refreshValue, control._refreshLabel = NOTHING, NOTHING
     return control
 end
-METHODS.GetFrameLevel = function() return 1 end
 ns.UI.BuildToggleControl = Control
 ns.UI.BuildSliderCore = function(parent) return Control(parent), Frame(parent) end
 ns.UI.SetSliderRange = NOTHING
@@ -455,6 +465,31 @@ check("a row with a bar: the bar under its lines, the row taller by it", rows[1]
     and rows[1].h == 6 + 12 + 3 + 12 + 3 + 4 + 8 and rows[2].bar == nil)
 tracker:SetRows(ENTRIES)
 check("refilled without one, its bar hides", rows[1].bar.shown == false and rows[1].h == 6 + 12 + 3 + 12 + 8)
+
+do
+    local saves, direction, anchor = 0, "DOWN"
+    local panel = Parts.TrackerPanel("QUESTS", {
+        grow = function() return direction end,
+        place = { "RIGHT", "RIGHT", -60, 60 },
+        save = function() saves = saves + 1 end,
+    })
+    function panel:SetPoint(...) anchor = { ... } end
+    function panel:GetPoint() return unpack(anchor) end
+    function panel:GetTop() if self.h > 0 then return 22 end end
+    function panel:GetBottom() if self.h > 0 then return 2 end end
+    function panel:GetRight() if self.h > 0 then return 540 end end
+    function panel:GetLeft() if self.h > 0 then return 220 end end
+    panel:SetHeight(0)
+    panel:Place()
+    check("first placement waits for the quest list height", saves == 0 and anchor[1] == "RIGHT")
+    panel:Fit(100)
+    check("pins the measured top edge", anchor[1] == "TOPRIGHT" and anchor[4] == -60 and anchor[5] == -2)
+    direction = "UP"
+    panel.scripts.OnDragStop(panel)
+    check("an upward drag saves the bottom edge once", saves == 2 and anchor[1] == "BOTTOMRIGHT" and anchor[5] == 2)
+    panel:Fit(200)
+    check("subsequent resizes keep the edge", saves == 2)
+end
 
 local plain = Parts.TrackerPanel("PLAIN", {})
 check("with no options: no bar, dropdown or cog, its body under the title", not plain.bar and not plain.picker
@@ -800,6 +835,12 @@ do
     check("a click while searching changes nothing", foldView.pools.setting.used == 2)
     Settings.Render(parent, "Test/Folds", NOTHING)
     check("the search gone, it is shut as it was", foldView.pools.setting.used == 1)
+    Settings.Reveal(foldCard.uid, "Opacity", "Picks")
+    Settings.Render(parent, "Test/Folds", NOTHING)
+    check("a group-specific jump opens only the matching fold", foldView.pools.setting.used == 3)
+    fold = foldView.pools.group[2]
+    fold.hit.scripts.OnClick(fold.hit)
+    RunTimers()
     Settings.Reveal(foldCard.uid, "Size")
     Settings.Render(parent, "Test/Folds", NOTHING)
     check("a jump to one of its rows opens it", foldView.pools.setting.used == 3)

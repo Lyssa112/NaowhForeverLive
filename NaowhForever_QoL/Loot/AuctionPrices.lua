@@ -33,12 +33,21 @@ local REALM_JOIN = "-"
 local BLACKWATER = "Blackwater"
 local FRIENDLY = "friendly"
 local TSM_SOURCE = "dbminbuyout"
+local TSM_FALLBACK = "dbmarket"
 local TSM_ITEM = "i:"
-local AUCTIONATOR = "Auctionator"
+local FRESH = SECONDS_PER_HOUR
+local SOURCES = { { auto = "Auto", tsm = "TSM First", auctionator = "Auctionator First" },
+    { "auto", "tsm", "auctionator" } }
 local CALLER = "NaowhForever"
+local GUILD_ADDON = "GoonbergTerminal"
+local GUILD_NEUTRAL = "neutral"
 local function Tag() return ns.Color("accent", "Naowh AH") end
 local TEXT_SCAN = ns.L("Scan Prices")
-local TEXT_SCANNING = ns.L("Scanning...")
+local meter = {
+    waiting = ns.L("Waiting for listings"), estimate = ns.L("Scanning ~%d%%"),
+    read = ns.L("%d / %d listings"), done = ns.L("Scan complete"), one = ns.L("1 item"),
+    delay = 2, height = 3, pageShare = 90,
+}
 local TEXT_PROGRESS = ns.L("Scanning %d%%")
 local TEXT_ITEMS = ns.L("%d items")
 local TEXT_NO_SCAN = ns.L("No scan yet for this realm and faction")
@@ -48,6 +57,7 @@ local TEXT_AGE = ns.L("Last scan %s ago%s")
 local TEXT_EMPTY = ns.L("The auction house returned no listings. Try again in a moment.")
 local TEXT_PAGED = ns.L("the fast scan is free again in %dm, so this one reads the auction house page by page.")
 local TEXT_TIMEOUT = ns.L("no answer from the auction house to the fast scan, so this one reads it page by page.")
+local TEXT_PAGED_ONLY = ns.L("reading the auction house page by page.")
 local TEXT_NO_ANSWER = ns.L("scan stopped: no answer from the auction house. Try again in a moment.")
 local TEXT_REPLACED = ns.L("scan stopped: another search took its place.")
 local TEXT_CLOSED = ns.L("scan stopped: the auction house closed.")
@@ -57,9 +67,11 @@ local TEXT_TIP = ns.L("Keeps the lowest buyout of every item on the auction hous
 local TEXT_EACH = ns.L(" |cff808080each, %s ago|r")
 local TEXT_EACH_TSM = ns.L(" |cff808080each, TSM|r")
 local TEXT_EACH_AUCTIONATOR = ns.L(" |cff808080each, Auctionator|r")
+local TEXT_EACH_GUILD = ns.L(" |cff808080each, guild|r")
 local TEXT_FILLING = "%d %s"
 local TEXT_CHEAPEST = ns.L("cheapest")
 local TEXT_REQUESTED = ns.L("Requested: %s")
+local TEXT_HAVE = ns.L("have %d")
 local MINUTES, HOURS, DAYS = "m", "h", "d"
 local TEXT_FEED_LINE = ns.L("Prices from %s ago: %s items priced")
 local TEXT_FEED_AGE = ns.L("Prices from %s ago")
@@ -76,6 +88,8 @@ local CLASS_INDEX = 6
 local GEAR = { [Enum.ItemClass.Weapon] = true, [Enum.ItemClass.Armor] = true }
 local LINK_SUFFIX = "item:%-?%d+:%-?%d*:%-?%d*:%-?%d*:%-?%d*:%-?%d*:(%-?%d*)"
 local LINK_NAME = "|h%[(.-)%]|h"
+local LINK_ITEM = "item:[%-%d:]+"
+local KEY_LINK = "item:%d::::::%d"
 local NO_SUFFIX = "0"
 
 local button, scanning, scanGen = nil, nil, 0
@@ -254,34 +268,113 @@ local function KeepSuffix(suffixes, itemID, name, price)
     if not names[name] or price < names[name] then names[name] = price end
 end
 
+local function KeepLink(itemID, name, link)
+    local house = House(true)
+    house.suffixLinks = house.suffixLinks or {}
+    local links = house.suffixLinks[itemID]
+    if not links then
+        links = {}
+        house.suffixLinks[itemID] = links
+    end
+    links[name] = link:match(LINK_ITEM)
+end
+
+local function KeyLink(key)
+    return C_AuctionHouse.GetItemKeySampleLink(key) or KEY_LINK:format(key.itemID, key.itemSuffix)
+end
+
 local function TsmLoaded()
     return TSM_API ~= nil
 end
 
-local function TsmPrice(itemID)
-    if not (TSM_API and S.Get("ahTsm")) then return end
-    local ok, value = pcall(TSM_API.GetCustomPriceValue, TSM_SOURCE, TSM_ITEM .. itemID)
+local function TsmValue(source, itemID)
+    local ok, value = pcall(TSM_API.GetCustomPriceValue, source, TSM_ITEM .. itemID)
     if ok then return value end
 end
 
-local function AuctionatorLoaded()
-    return C_AddOns.IsAddOnLoaded(AUCTIONATOR)
+local function TsmPrice(itemID)
+    if not (TSM_API and S.Get("ahTsm")) then return end
+    return TsmValue(TSM_SOURCE, itemID) or TsmValue(TSM_FALLBACK, itemID)
+end
+
+local function AuctionatorAPI()
+    local addon = Auctionator
+    local v1 = type(addon) == "table" and type(addon.API) == "table" and addon.API.v1
+    if type(v1) ~= "table" or type(v1.GetAuctionPriceByItemID) ~= "function" then return end
+    if ns.PriceShareOwned and ns.PriceShareOwned() then return end
+    return v1
+end
+
+local function AuctionatorAvailable()
+    return AuctionatorAPI() ~= nil
+end
+
+local function AuctionatorScans()
+    local account = ns.AccountSettings()
+    account.ahAuctionatorAt = account.ahAuctionatorAt or {}
+    return account.ahAuctionatorAt
 end
 
 local function OnAuctionatorUpdate()
     if not S.Get("ahAuctionator") then return end
+    AuctionatorScans()[Key()] = GetServerTime()
     if ns.ProfWindowRefresh then ns.ProfWindowRefresh() end
     if ns.MarketRefresh then ns.MarketRefresh() end
 end
 
+local function WatchAuctionator(v1)
+    if auctionatorHooked or not v1 or type(v1.RegisterForDBUpdate) ~= "function" then return end
+    auctionatorHooked = pcall(v1.RegisterForDBUpdate, CALLER, OnAuctionatorUpdate)
+end
+
 local function AuctionatorPrice(itemID)
-    if not (S.Get("ahAuctionator") and AuctionatorLoaded()) then return end
-    if not auctionatorHooked then
-        auctionatorHooked = true
-        pcall(Auctionator.API.v1.RegisterForDBUpdate, CALLER, OnAuctionatorUpdate)
-    end
-    local ok, value = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, CALLER, itemID)
+    if not S.Get("ahAuctionator") then return end
+    local v1 = AuctionatorAPI()
+    if not v1 then return end
+    WatchAuctionator(v1)
+    local ok, value = pcall(v1.GetAuctionPriceByItemID, CALLER, itemID)
     if ok then return value end
+end
+
+local function AuctionatorFirst()
+    local source = S.Get("ahSource")
+    if source ~= "auto" then return source == "auctionator" end
+    local at = AuctionatorScans()[Key()]
+    return at ~= nil and GetServerTime() - at < FRESH
+end
+
+local function GuildAddon()
+    local addon = _G[GUILD_ADDON]
+    if type(addon) == "table" and type(addon.ValuePrice) == "function" and type(addon.Market) == "function" then
+        return addon
+    end
+end
+
+local function GuildAvailable()
+    return GuildAddon() ~= nil
+end
+
+local function GuildValue(addon, itemID)
+    return addon:ValuePrice(itemID, addon:Market(atNeutral and GUILD_NEUTRAL or nil))
+end
+
+local function GuildPrice(itemID)
+    if not S.Get("ahGuild") then return end
+    local addon = GuildAddon()
+    if not addon then return end
+    local ok, value = pcall(GuildValue, addon, itemID)
+    if ok and type(value) == "number" then return math.floor(value) end
+end
+
+local function AddonPrice(itemID)
+    local first, second, firstTag, secondTag = TsmPrice, AuctionatorPrice, TEXT_EACH_TSM, TEXT_EACH_AUCTIONATOR
+    if AuctionatorFirst() then first, second, firstTag, secondTag = second, first, secondTag, firstTag end
+    local price = first(itemID)
+    if price then return price, firstTag end
+    price = second(itemID)
+    if price then return price, secondTag end
+    price = GuildPrice(itemID)
+    if price then return price, TEXT_EACH_GUILD end
 end
 
 function ns.AuctionSuffixPrice(itemID, link)
@@ -289,13 +382,22 @@ function ns.AuctionSuffixPrice(itemID, link)
     if name then return SuffixLookup(itemID, name) end
 end
 
+function ns.AuctionSuffixes(itemID)
+    local house = House(false)
+    local names = house and house.suffixes and house.suffixes[itemID]
+    local links = names and house.suffixLinks and house.suffixLinks[itemID]
+    if links then return names, links end
+end
+
 function ns.AuctionPrice(itemID, link)
     if not itemID then return end
     local suffixPrice, suffixAt = ns.AuctionSuffixPrice(itemID, link)
     if suffixPrice then return suffixPrice, suffixAt end
-    local addon = TsmPrice(itemID) or AuctionatorPrice(itemID)
-    if addon then return addon end
     local price, at = Lookup(itemID)
+    if not (at and GetServerTime() - at < FRESH) then
+        local addon = AddonPrice(itemID)
+        if addon then return addon end
+    end
     return price, at
 end
 
@@ -385,7 +487,8 @@ function ns.AuctionSeen(itemID, price, listed, exact)
     seenIDs[seenCount] = itemID
 end
 
-function ns.AuctionSeenSuffix(itemID, name, price, exact)
+function ns.AuctionSeenSuffix(itemID, name, price, exact, key)
+    KeepLink(itemID, name, KeyLink(key))
     local house = SeenHouse()
     house.suffixes, house.suffixSeen = house.suffixes or {}, house.suffixSeen or {}
     local names, dates = house.suffixes[itemID], house.suffixSeen[itemID]
@@ -446,10 +549,6 @@ function ns.AuctionScanSummary()
     return ScanLine() .. "."
 end
 
-local function Label(text)
-    if button then button.label:SetText(text) end
-end
-
 local function Wait()
     local house = House()
     local last = house and house.requested
@@ -459,9 +558,39 @@ ns.AuctionScanWait = Wait
 
 local function ShowAge()
     if not (button and button.age) then return end
+    if meter.detail then return button.age:SetText(meter.detail) end
     local house = House()
     if not (house and house.time) then return button.age:SetText(TEXT_NO_SCAN_SHORT) end
     button.age:SetText(TEXT_AGE:format(Age(GetServerTime() - house.time), ""))
+end
+
+function ns.AuctionScanProgress(target)
+    if target then
+        if meter.value and not target.scanFill then
+            target.scanFill = ns.Solid(target, "OVERLAY", ns.THEME.accent)
+            target.scanFill:SetPoint("BOTTOMLEFT")
+            target.scanFill:SetHeight(meter.height)
+        end
+        if target.scanFill then
+            target.scanFill:SetShown(meter.value ~= nil and meter.value > 0)
+            if meter.value and meter.value > 0 then target.scanFill:SetWidth(target:GetWidth() * meter.value / PERCENT) end
+        end
+    end
+    return meter.value, meter.label, meter.detail
+end
+
+function meter.Paint()
+    if not button then return end
+    button.label:SetText(meter.label or TEXT_SCAN)
+    ns.AuctionScanProgress(button)
+    ShowAge()
+end
+
+function meter.Set(value, detail, estimate)
+    meter.value, meter.detail = value, detail
+    meter.label = value and (estimate and meter.estimate or TEXT_PROGRESS):format(value) or nil
+    meter.Paint()
+    if ns.MarketScanProgress then ns.MarketScanProgress() end
 end
 
 local events = CreateFrame("Frame")
@@ -471,12 +600,20 @@ local function EndBrowse()
     for _, event in ipairs(BROWSE_EVENTS) do events:UnregisterEvent(event) end
 end
 
-local function Stop(message)
+local function Stop(message, complete)
     scanning = nil
     scanGen = scanGen + 1
     events:UnregisterEvent("REPLICATE_ITEM_LIST_UPDATE")
     EndBrowse()
-    Label(TEXT_SCAN)
+    if complete then
+        local gen = scanGen
+        meter.Set(PERCENT, meter.done)
+        C_Timer.After(meter.delay, function()
+            if gen == scanGen then meter.Set(nil) end
+        end)
+    else
+        meter.Set(nil)
+    end
     if message and ownScan then ns.Print(Tag() .. ": " .. message) end
     ownScan = nil
 end
@@ -497,7 +634,9 @@ local function ReadListing(prices, listed, suffixes, amounts, i)
     if not GEAR[select(CLASS_INDEX, C_Item.GetItemInfoInstant(itemID))] then return end
     local link = C_AuctionHouse.GetReplicateItemLink(i)
     local name = link and SuffixName(link)
-    if name then KeepSuffix(suffixes, itemID, name, each) end
+    if not name then return end
+    KeepSuffix(suffixes, itemID, name, each)
+    KeepLink(itemID, name, link)
 end
 
 -- Weighted by quantity: the price of the middle one of everything listed.
@@ -522,17 +661,18 @@ local function Medians(amounts)
     return medians
 end
 
-local function Finish(prices, listed, suffixes, amounts)
+local function Finish(prices, listed, suffixes, amounts, pageRows)
     local house = House(true)
+    if pageRows then meter.lastHouse, meter.lastSize = house, pageRows end
     house.prices, house.listed, house.time, house.seen = prices, listed, GetServerTime(), nil
     if next(amounts) then house.medians, house.medianTime = Medians(amounts), house.time end
     house.suffixes, house.suffixSeen = next(suffixes) and suffixes or nil, nil
     local feed = feeds[Side()]
     if feed then feed.matched = nil end
-    Stop()
-    ShowAge()
+    Stop(nil, true)
     ns.Print(Tag() .. ": " .. ns.AuctionScanSummary())
     if ns.ProfWindowRefresh then ns.ProfWindowRefresh() end
+    if next(amounts) and ns.MarketMediansChanged then ns.MarketMediansChanged() end
     if ns.MarketRefresh then ns.MarketRefresh() end
     if ns.AuctionPricesChanged then ns.AuctionPricesChanged() end
 end
@@ -547,13 +687,16 @@ local function ReadRow(prices, listed, suffixes, _, i, rows)
     listed[itemID] = (listed[itemID] or 0) + row.totalQuantity
     if key.itemSuffix == 0 then return end
     local info = C_AuctionHouse.GetItemKeyInfo(key)
-    if info then KeepSuffix(suffixes, itemID, info.itemName, price) end
+    if not info then return end
+    KeepSuffix(suffixes, itemID, info.itemName, price)
+    KeepLink(itemID, info.itemName, KeyLink(key))
 end
 
 local function ReadAll(total, ReadOne, rows)
     scanning = true
     scanGen = scanGen + 1
     if total == 0 then return Stop(TEXT_EMPTY) end
+    local start = rows and meter.value or 0
     local prices, listed, suffixes, amounts, index, gen = {}, {}, {}, {}, 0, scanGen
     local function Step()
         if gen ~= scanGen then return end
@@ -561,11 +704,12 @@ local function ReadAll(total, ReadOne, rows)
         for i = index, last do ReadOne(prices, listed, suffixes, amounts, i, rows) end
         index = last + 1
         if index < total then
-            Label(TEXT_PROGRESS:format(math.floor(index * PERCENT / total)))
+            local percent = start + math.floor(index * (PERCENT - start) / total)
+            meter.Set(percent, meter.read:format(index, total))
             C_Timer.After(0, Step)
             return
         end
-        Finish(prices, listed, suffixes, amounts)
+        Finish(prices, listed, suffixes, amounts, rows and total)
     end
     Step()
 end
@@ -601,7 +745,10 @@ local function OnBrowsed(added)
         return ReadAll(#rows, ReadRow, rows)
     end
     browseCount = added and browseCount + #added or #C_AuctionHouse.GetBrowseResults()
-    Label(TEXT_ITEMS:format(browseCount))
+    local estimate = meter.previous and meter.previous > 0
+    local percent = estimate and math.min(meter.pageShare, math.floor(browseCount * meter.pageShare / meter.previous)) or 0
+    local detail = browseCount == 1 and meter.one or TEXT_ITEMS:format(browseCount)
+    meter.Set(math.max(meter.value or 0, percent), detail, estimate)
     Ask()
 end
 
@@ -624,7 +771,16 @@ local function Browse(message)
     end
     scanning, ownScan, browsing = true, true, true
     browseSent, browseCount = nil, 0
-    Label(TEXT_SCANNING)
+    local house = House()
+    meter.previous = house and house == meter.lastHouse and meter.lastSize or house and house.time and Priced(house)
+    if not meter.previous then
+        local prices = ns.AuctionPriceList()
+        if prices then
+            meter.previous = 0
+            for _ in pairs(prices) do meter.previous = meter.previous + 1 end
+        end
+    end
+    meter.Set(0, meter.waiting)
     ns.Print(Tag() .. ": " .. message)
     for _, event in ipairs(BROWSE_EVENTS) do events:RegisterEvent(event) end
     Ask()
@@ -640,13 +796,14 @@ end
 
 local function Scan()
     if scanning then return end
+    if S.Get("ahPagedOnly") then return Browse(TEXT_PAGED_ONLY) end
     local wait = Wait()
     if wait and wait > 0 then return Browse(TEXT_PAGED:format(math.ceil(wait / SECONDS_PER_MINUTE))) end
     scanning, ownScan = true, true
     scanGen = scanGen + 1
     local gen = scanGen
     House(true).requested = GetServerTime()
-    Label(TEXT_SCANNING)
+    meter.Set(0, meter.waiting)
     ns.Print(Tag() .. ": " .. TEXT_STARTED)
     events:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
     C_AuctionHouse.ReplicateItems()
@@ -666,6 +823,7 @@ local function OnReplicate()
     if browsing then return end
     scanning = true
     scanGen = scanGen + 1
+    meter.Set(0, meter.waiting)
     local gen = scanGen
     C_Timer.After(TIMEOUT, function() OnTimeout(gen) end)
 end
@@ -722,13 +880,17 @@ end
 
 local function ShowButton()
     local frame = _G.AuctionHouseFrame
-    if not frame or ns.GamepadStandDown() then return end
+    if not (houseOpen and frame and S.Get("ahPrices")) or ns.GamepadStandDown() then
+        if ageTicker then ageTicker:Cancel(); ageTicker = nil end
+        if button then button:SetShown(false) end
+        return
+    end
     if not button then BuildButton(frame) end
     Anchor()
     C_Timer.After(0, Anchor)
-    button:SetShown(S.Get("ahPrices"))
-    ShowAge()
-    if S.Get("ahPrices") and not ageTicker then ageTicker = C_Timer.NewTicker(AGE_TICK, ShowAge) end
+    button:SetShown(true)
+    meter.Paint()
+    if not ageTicker then ageTicker = C_Timer.NewTicker(AGE_TICK, ShowAge) end
 end
 
 local function Visit(neutral)
@@ -741,10 +903,7 @@ local function OnClosed()
     houseOpen, browseSent = nil, nil
     Stop(scanning and TEXT_CLOSED)
     Visit(false)
-    if ageTicker then
-        ageTicker:Cancel()
-        ageTicker = nil
-    end
+    ShowButton()
 end
 
 local function WantsPrices()
@@ -763,6 +922,7 @@ local function OnEvent(_, event, added)
         if earlyAt == GetTime() then OnReplicate() end
         earlyAt = nil
         ShowButton()
+        if S.Get("ahAuctionator") then WatchAuctionator(AuctionatorAPI()) end
         if S.Get("ahAutoScan") then C_Timer.After(AUTO_DELAY, AutoScan) end
     elseif event == "AUCTION_HOUSE_CLOSED" then
         OnClosed()
@@ -787,6 +947,12 @@ local function Cheapest(bundles)
     return cheapest
 end
 
+local function Have(text, item)
+    local have = C_Item.GetItemCount(item, true)
+    if have == 0 then return text end
+    return text .. " " .. ns.Color("muted", TEXT_HAVE:format(have))
+end
+
 local function AddBundles(tooltip, bundles, cheapest)
     for i = 1, #bundles do
         local item, count = bundles[i][1], bundles[i][2]
@@ -797,7 +963,7 @@ local function AddBundles(tooltip, bundles, cheapest)
             if total == cheapest then
                 coins, color = coins .. " " .. ns.Color("muted", TEXT_CHEAPEST), ns.THEME.accent
             end
-            tooltip:AddDoubleLine(TEXT_FILLING:format(count, Items.Name(item)), coins,
+            tooltip:AddDoubleLine(Have(TEXT_FILLING:format(count, Items.Name(item)), item), coins,
                 color.r, color.g, color.b, WHITE.r, WHITE.g, WHITE.b)
         end
     end
@@ -812,7 +978,7 @@ local function AddPrices(tooltip, id)
         price, priceAt = ns.AuctionPrice(id, select(2, TooltipUtil.GetDisplayedItem(tooltip)))
     end
     local at = ns.AuctionScanTime() or priceAt
-    if not (at or price or S.Get("ahTsm") or S.Get("ahAuctionator")) then return end
+    if not (at or price or S.Get("ahTsm") or S.Get("ahAuctionator") or S.Get("ahGuild")) then return end
     local bundles = crates and ns.WaylaidCrates[id]
     local cheapest = bundles and Cheapest(bundles)
     local requested = writs and ns.WritRequests[id]
@@ -822,7 +988,7 @@ local function AddPrices(tooltip, id)
     local right
     if price then
         right = C_CurrencyInfo.GetCoinTextureString(price, COIN_SIZE)
-            .. (priceAt and TEXT_EACH:format(age) or TsmPrice(id) and TEXT_EACH_TSM or TEXT_EACH_AUCTIONATOR)
+            .. (priceAt and TEXT_EACH:format(age) or select(2, AddonPrice(id)))
     elseif age then
         right = at == feedTime and TEXT_FEED_AGE:format(age) or TEXT_AGE:format(age, "")
     else
@@ -831,7 +997,7 @@ local function AddPrices(tooltip, id)
     tooltip:AddDoubleLine(ns.Color("accent", TEXT_TOOLTIP_TAG), right, WHITE.r, WHITE.g, WHITE.b, WHITE.r, WHITE.g, WHITE.b)
     if cheapest then AddBundles(tooltip, bundles, cheapest) end
     if requestedPrice then
-        tooltip:AddDoubleLine(TEXT_REQUESTED:format(Items.Name(requested)),
+        tooltip:AddDoubleLine(Have(TEXT_REQUESTED:format(Items.Name(requested)), requested),
             C_CurrencyInfo.GetCoinTextureString(requestedPrice, COIN_SIZE), WHITE.r, WHITE.g, WHITE.b, WHITE.r, WHITE.g, WHITE.b)
     end
 end
@@ -861,10 +1027,10 @@ local function HookTooltip()
 end
 
 local function OnSettingChanged(key)
-    if key == "ahPrices" and button then button:SetShown(S.Get("ahPrices")) end
+    if key == "ahPrices" then ShowButton() end
     if key == "ahCapture" then HookReplicate() end
     if key == "ahTooltip" or key == "ahCrates" or key == "ahWrits" or key == "ahVendor" then HookTooltip() end
-    if key == "ahTsm" or key == "ahAuctionator" then
+    if key == "ahTsm" or key == "ahAuctionator" or key == "ahGuild" or key == "ahSource" then
         if ns.ProfWindowRefresh then ns.ProfWindowRefresh() end
         if ns.MarketRefresh then ns.MarketRefresh() end
         if ns.AuctionPricesChanged then ns.AuctionPricesChanged() end
@@ -877,6 +1043,7 @@ events:RegisterEvent("AUCTION_HOUSE_CLOSED")
 events:RegisterEvent("PLAYER_LOGIN")
 hooksecurefunc(S, "Set", OnSettingChanged)
 ns.OnApply(HookTooltip)
+ns.OnApply(ShowButton)
 HookReplicate()
 HookTooltip()
 
@@ -906,16 +1073,23 @@ ns.Shared.Settings.Page("QoL/Loot & Items", S):Card({
         { key = "ahAutoScanMinutes", label = "Scan When Older Than", slider = AUTO_RANGE, unit = " min",
           needs = AutoOn, why = "Needs Scan on Opening",
           help = "How many minutes old your last scan must be to scan on opening." },
+        { key = "ahPagedOnly", label = "Page by Page Only", toggle = true,
+          help = "Scans skip the fast scan and read the auction house page by page straight away." },
         { key = "ahShare", label = "Prices for Other Addons", toggle = true,
           needs = ns.PriceShareFree, why = "Auctionator is installed",
           help = "Addons that read Auctionator's prices get these prices while Auctionator is not installed." },
         { key = "ahAuctionator", label = "Auctionator Prices", toggle = true,
-          needs = AuctionatorLoaded, why = "Needs Auctionator",
-          help = "Tooltips, The Market and Professions use Auctionator's price for an item, "
-              .. "and your own scans and Naowh's prices for an item Auctionator has no price for." },
+          needs = AuctionatorAvailable, why = "Needs Auctionator",
+          help = "Tooltips, The Market and Professions use Auctionator's price, or another addon answering its price API, "
+              .. "then your scans and Naowh's prices." },
         { key = "ahTsm", label = "TSM Prices", toggle = true,
           needs = TsmLoaded, why = "Needs TradeSkillMaster",
-          help = "Tooltips, The Market and Professions use TradeSkillMaster's lowest buyout for an item, "
-              .. "and your own scans and Naowh's prices for an item TSM has no price for." },
+          help = "Tooltips, The Market and Professions use TSM's price, or another addon answering its price API, "
+              .. "then your scans and Naowh's prices." },
+        { key = "ahSource", label = "Prices From", choice = SOURCES, needs = { "ahAuctionator", "ahTsm" },
+          help = "Which addon's price comes first; Auto prefers Auctionator right after it scans." },
+        { key = "ahGuild", label = "Guild Price Data", toggle = true,
+          needs = GuildAvailable, why = "Needs a guild price sharing addon",
+          help = "Tooltips, The Market and Professions use the prices your guild shares when your own scan is old." },
     },
 })

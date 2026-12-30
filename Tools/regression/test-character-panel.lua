@@ -51,6 +51,8 @@ local METHODS = {
     SetDesaturated = function(f, on) f.desaturated = on end,
     SetWidth = function(f, w) f.w = w end,
     SetHeight = function(f, h) f.h = h end,
+    SetSize = function(f, w, h) f.w, f.h = w, h end,
+    SetAllPoints = function(f, region) f.points = { all = region or true } end,
     SetTexCoord = function(f, l) f.crop = l end,
     GetFrameLevel = function() return 1 end,
     GetStringWidth = function() return 40 end,
@@ -91,6 +93,10 @@ local NAMES = { [0] = "Ammo", "Head", "Neck", "Shoulder", "Shirt", "Chest", "Wai
     "Finger0", "Finger1", "Trinket0", "Trinket1", "Back", "MainHand", "SecondaryHand", "Ranged", "Tabard" }
 local buttons = {}
 for i, name in pairs(NAMES) do buttons[i] = SlotButton(); buttons["Character" .. name .. "Slot"] = buttons[i] end
+-- The game's left column says it is on the left; its right column and weapons do not (nil for the
+-- weapons in the game, false here as the stubs answer any capitalized key).
+for i = 0, 19 do buttons[i].IsLeftSide = false end
+for _, i in ipairs({ 1, 2, 3, 4, 5, 9, 15, 19 }) do buttons[i].IsLeftSide = true end
 
 local function Texture(parent) local x = Frame(parent); return x end
 local character = Frame()
@@ -165,8 +171,8 @@ local S = {
 -- The QoL defaults this module adds, and the QoL switch on.
 -- Slot Marks is on by default; off here, to start from nothing (its own checks turn it on).
 state.values = { enabled = true, characterPanel = false, characterPanelSlotMarks = false, characterPanelLevels = true,
-    characterPanelMarks = true, characterPanelEnchants = true, characterPanelScore = true,
-    characterPanelBadge = true, characterPanelStats = "spec" }
+    characterPanelMarks = true, characterPanelEnchants = true, characterPanelEnchantText = true,
+    characterPanelNoEnchant = false, characterPanelScore = true, characterPanelBadge = true, characterPanelStats = "spec" }
 
 -- Your list: the head's BiS is 101 (you wear it), the chest's 202 (you wear 200 there).
 local LIST = { slots = { [1] = 101, [5] = 202 }, extra = {} }
@@ -240,9 +246,16 @@ ns.BiS = {
     Lists = { List = function() return LIST end },
     Gains = { Read = function(_, out) out.now, out.bis = 8.3, 16.3; return out end },
     Upgrades = { Gain = function() state.gains = state.gains + 1; return 9 end },
+    Enchants = { SLOTS = { [2] = true, [5] = true, [8] = true, [9] = true, [10] = true, [15] = true, [16] = true,
+        [17] = true }, TEXT_SLOTS = { [1] = true, [2] = true, [3] = true, [5] = true, [7] = true, [8] = true,
+        [9] = true, [10] = true, [15] = true, [16] = true, [17] = true } },
     View = {
         EnchantBadge = function(parent) return Frame(parent) end,
         PaintEnchantBadge = function(badge, slot) badge:SetShown(enchantTodo[slot] == true) end,
+        EnchantText = function(parent) return Frame(parent) end,
+        PaintEnchantText = function(text, link, enchanted, bare)
+            text.link, text.enchanted, text.bare = link, enchanted, bare
+        end,
     },
 }
 
@@ -358,6 +371,13 @@ for _, path in ipairs(TocFiles("^NaowhForever_BiS/CharacterPanel/.*%.lua$")) do 
 check("the TOC loads the module's files", files[#files] == "NaowhForever_BiS/CharacterPanel/UI/SettingsPage.lua")
 Load(files, env)
 local CP = ns.CharacterPanel
+local movers = {}
+local movable = CP.Movable
+CP.Movable = function(window, key, isOn)
+    local mover = movable(window, key, isOn)
+    movers[key] = mover
+    return mover
+end
 ns.Shared.ForeverNew.items[101] = true   -- the head's item is new in Forever
 
 -------------------------------------------------------------------------------
@@ -389,6 +409,12 @@ S.Set("characterPanel", true)
 local head, chest, weapon, shirt = buttons[1], buttons[5], buttons[16], buttons[4]
 check("on: the game's slot update hooked; its slots' tooltips left alone", hooks.PaperDollItemSlotButton_Update ~= nil
     and head.hooks.OnEnter == nil)
+local drag = movers.characterPanelPosition
+check("the window dragged by its title bar while the panel is on", drag and drag.window == character
+    and drag.isOn == CP.On and drag.strip.shown ~= false)
+S.Set("characterPanel", false)
+check("not while it is off", drag.strip.shown == false)
+S.Set("characterPanel", true)
 check("the game's art faded, never hidden", head.normal.alpha == 0 and head.IconBorder.alpha == 0
     and head.BorderFrame.alpha == 0 and head.normal.shown ~= false)
 check("the icon cropped as the BiS List's", head.icon.crop == 0.08)
@@ -422,8 +448,14 @@ check("painted with your score, in its grade's color, as the panel opens", badge
 check("only the score and the best it is graded against, centred under it: no bar on your own card",
     badge.best.text == "Best 58.8" and badge.bar.shown == false and badge.best.points.TOP == badge.value
     and badge.value.points.TOPLEFT == nil and badge.kicker.points.TOPLEFT == nil)
-check("your average item level, of what you wear, under the best", badge.average.text == "Average item level 22.0"
-    and badge.average.points.TOP == badge.best and badge.h == 81)
+check("Best Score off (the default): your average item level, of what you wear, straight under the score",
+    badge.average.text == "Average item level 22.0" and badge.best.shown == false
+    and badge.average.points.TOP == badge.value and badge.h == 65)
+S.Set("characterPanelLevelBest", true)
+check("Best Score on: the best under the score, your average item level under it, the card taller",
+    badge.best.shown == true and badge.average.points.TOP == badge.best and badge.h == 81)
+S.Set("characterPanelLevelBest", false)
+check("and off again", badge.best.shown == false and badge.average.points.TOP == badge.value and badge.h == 65)
 
 -- Grade Against Both (the default): on a card with a bar (the inspect windows'), the level's goal
 -- as a gold tick on it, with no label (the tooltip names it), while it is short of the best in the
@@ -475,6 +507,22 @@ S.Set("characterPanelMarks", true)
 S.Set("characterPanelEnchants", false)
 check("Enchant Dots off: no dot", c.wand.shown == false)
 S.Set("characterPanelEnchants", true)
+local hands, offHand = Ours(buttons[10]), Ours(buttons[17])
+check("enchant text beside every slot an enchant can be on: an enchanter's, the legs, head and shoulders",
+    c.enchant and hands.enchant and Ours(buttons[7]).enchant and h.enchant and Ours(buttons[3]).enchant
+    and Ours(buttons[18]).enchant == nil and Ours(buttons[11]).enchant == nil)
+check("beside the slot, toward the model: right of the left column, left of the right one",
+    c.enchant.points.LEFT == chest and hands.enchant.points.RIGHT == buttons[10])
+check("the main hand's on its left, the off hand's above it", w.enchant.points.RIGHT == weapon
+    and offHand.enchant.points.BOTTOM == buttons[17])
+check("painted from the slot's link: its enchant on, missing ones off by default", c.enchant.link == "link5"
+    and c.enchant.enchanted == true and c.enchant.bare == false)
+S.Set("characterPanelNoEnchant", true)
+check("Missing Enchants on: asked for", c.enchant.bare == true)
+S.Set("characterPanelEnchantText", false)
+check("Enchant Text off: no enchant's text asked for", c.enchant.enchanted == false)
+S.Set("characterPanelEnchantText", true)
+S.Set("characterPanelNoEnchant", false)
 check("the game's stats in the pane: your score on screen", OnScreen(badge))
 SetSidebar(gearSets)
 check("the gear sets picked: no score over their rows", OnScreen(gearSets) and not OnScreen(badge))
@@ -729,8 +777,12 @@ check("All Stats again: the game's list back", spec.shown == false and statsList
 S.Set("characterPanelScore", true)
 statsList.hooks.OnShow(statsList)
 -- With the score: the list down by what it needs beyond the room the game leaves
--- (the card 13 + 34 + 4 + 12 + 2 with no bar, 4 + 12 for the average item level, less 20).
-check("score on: the game's list down under your score", statsList.drop == 61)
+-- (the card 13 + 34 + 4 + 12 + 2 with no bar and the average item level in the best's place, less 20).
+check("score on: the game's list down under your score", statsList.drop == 45)
+S.Set("characterPanelLevelBest", true)
+statsList.hooks.OnShow(statsList)
+check("with Best Score: down 4 + 12 more", statsList.drop == 61)
+S.Set("characterPanelLevelBest", false)
 local card = CP.badge
 card.bottom, stoneArt.bottom = 300, 340
 statsList.hooks.OnShow(statsList)
@@ -960,15 +1012,15 @@ local offCard, offCP, offListeners, offHooked, offStore = PanelCard(0)
 check("flag 0: the team's badge still listens and hooks", offHooked == 1 and offListeners == 1
     and offCP.supportBadge == nil)
 check("flag 0: the BiS link keeps its place", offCP.BADGE_MID == CP.BADGE_MID)
-check("flag 0: no badge row at all, the Gear Score row first", #offCard.rows == 2
-    and offCard.rows[1].key == "characterPanelScore")
+check("flag 0: no badge row at all, the Gear Score row first, then Best Score", #offCard.rows == 3
+    and offCard.rows[1].key == "characterPanelScore" and offCard.rows[2].key == "characterPanelLevelBest")
 check("then Stats Shown, the same Your Spec / All Stats as the panel's switch",
-    offCard.rows[2].key == "characterPanelStats" and offCard.rows[2].choice[2][1] == "spec"
-    and offCard.rows[2].choice[2][2] == "all")
+    offCard.rows[3].key == "characterPanelStats" and offCard.rows[3].choice[2][1] == "spec"
+    and offCard.rows[3].choice[2][2] == "all")
 check("flag 0: the summary leaves the badge out", offCard.summary(offStore) == "With your Gear Score")
 local onCard, _, onListeners, onHooked, onStore = PanelCard(1)
 check("flag 1: the badge listens and hooks as before", onListeners == 1 and onHooked == 1)
-check("flag 1: the Supporter Badge row first, then Gear Score", #onCard.rows == 3
+check("flag 1: the Supporter Badge row first, then Gear Score", #onCard.rows == 4
     and onCard.rows[1].label == "Supporter Badge" and onCard.rows[2].key == "characterPanelScore")
 check("flag 1: the summary names the badge", onCard.summary(onStore) == "With your badge and Gear Score")
 

@@ -10,6 +10,7 @@ local W = P.State
 local R = P.Recipes
 local V = P.Vendors
 local Favorites = P.Favorites
+local PriceHistory = P.PriceHistory
 local Text = P.Text
 local Style = P.Style
 local Widgets = P.Widgets
@@ -30,11 +31,15 @@ local REAGENTS_GAP = 14
 local SOLD_GAP = 8
 local TRACK_TEXT_GAP = 6
 local PROFIT_BOTTOM = 44
+local SCROLL_GAP = -8
 local EDGE = Style.PANEL_EDGE
 local CREATE_W, CREATE_ALL_W = 90, 120
 local USABLE_DELAY = 0.5
+local STOP_GRACE = 1
+local CASTING_SPELL = 9
 local TEXT_REQUIRES = ns.L("Requires: ")
 local TEXT_COOLDOWN = ns.L("Cooldown: ")
+local TEXT_ONE_CLICK = ns.L("One per click: the game makes one at a time when a recipe has no reagents.")
 local TEXT_BAG_ROOM = ns.L("Bags: room for %d of %d.|r")
 local TEXT_CREATE, TEXT_CREATE_ALL = ns.L("Create"), ns.L("Create All")
 local TEXT_CREATE_ALL_COUNT = ns.L("Create All (%d)")
@@ -50,7 +55,17 @@ local TIP_TRACK_HELP = ns.L("Shows this recipe's reagents in your objective trac
 
 local EMPTY = {}
 local lines, parts = {}, {}
+local requestedText = {}
+local requestedItem = {}
+local CHARGES_FORMAT = type(ITEM_SPELL_CHARGES) == "string" and ITEM_SPELL_CHARGES or "%d |4Charge:Charges;"
+local CHARGES_LINE = "^" .. CHARGES_FORMAT:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
+    :gsub("|4[^;]*;", ".+"):gsub("%%d", "([%%d,%%.]+)") .. "$"
+local CHARGE_WORDS = {}
+for word in (CHARGES_FORMAT:match("|4([^;]*);") or ""):gmatch("[^:]+") do
+    CHARGE_WORDS[#CHARGE_WORDS + 1] = word:lower()
+end
 local drawnRecipe, drawnUnmet, drawnCooldown
+local fitRecipe
 local usablePending = false
 local usable = CreateFrame("Frame")
 local win
@@ -107,16 +122,77 @@ local function AddRequirements(recipeID)
     return unmet
 end
 
+-- The made item's Use: text, as its own tooltip shows it. The recipe's text can be wrong where the
+-- item's is right: Instant Poison IV's recipe says 1,800 charges (its 30 minutes in seconds), the item 130.
+-- GetSpellDescription is empty until the spell's text is loaded, and nothing else loads it.
+local function UseText(output)
+    if not output then return nil end
+    local okSpell, _, spellID = pcall(C_Item.GetItemSpell, output)
+    if not (okSpell and spellID) then return nil end
+    local okDesc, text = pcall(C_Spell.GetSpellDescription, spellID)
+    if okDesc and text and text ~= "" then return text end
+    if not requestedText[spellID] and C_Spell.DoesSpellExist(spellID) then
+        requestedText[spellID] = true
+        Spell:CreateFromSpellID(spellID):ContinueOnSpellLoad(function()
+            if win:IsShown() then Detail.Render() end
+        end)
+    end
+end
+
+local function ChargesIn(text)
+    local lower = text:lower()
+    for _, word in ipairs(CHARGE_WORDS) do
+        local from, to = lower:find("%d[%d,%.]*%s+" .. word:gsub("%p", "%%%0") .. "%f[%A]")
+        if from then return from, text:sub(from, to):match("^[%d,%.]+") end
+    end
+end
+
+local function ItemCharges(output)
+    if not output then return nil end
+    local ok, data = pcall(C_TooltipInfo.GetItemByID, output)
+    if not ok then return nil end
+    local tipLines = data and data.lines
+    if not (tipLines and #tipLines > 0) then
+        if not requestedItem[output] then
+            requestedItem[output] = true
+            Item:CreateFromItemID(output):ContinueOnItemLoad(function()
+                if win:IsShown() then Detail.Render() end
+            end)
+        end
+        return nil
+    end
+    local inline
+    for _, line in ipairs(tipLines) do
+        local text = line.leftText
+        if type(text) == "string" and not issecretvalue(text) then
+            local n = text:match(CHARGES_LINE)
+            if n then return n, text end
+            inline = inline or select(2, ChargesIn(text))
+        end
+    end
+    return inline
+end
+
+local function Charged(desc, output)
+    local n, line = ItemCharges(output)
+    if not n or desc == "" then return desc end
+    local from, number = ChargesIn(desc)
+    if from then return desc:sub(1, from - 1) .. n .. desc:sub(from + #number) end
+    return line and desc .. "\n" .. line or desc
+end
+
 local function Describe(info, output, made)
     local d = win.detail
     local ok, desc = pcall(C_TradeSkillUI.GetRecipeDescription, info.recipeID, EMPTY)
+    desc = ok and desc or ""
     wipe(lines)
-    lines[1] = ok and desc or ""
+    lines[1] = Charged(desc ~= "" and UseText(output) or desc, output)
     local unmet = AddRequirements(info.recipeID)
     local cooldown = Cooldown(info.recipeID)
     if not W.linked and cooldown then
         lines[#lines + 1] = Style.ALERT_CODE .. TEXT_COOLDOWN .. SecondsToTime(cooldown) .. "|r"
     end
+    if not W.linked and #R.Reagents(info.recipeID) == 0 then lines[#lines + 1] = ns.Color("muted", TEXT_ONE_CLICK) end
     drawnRecipe, drawnUnmet = info.recipeID, unmet
     drawnCooldown = cooldown and math.floor(cooldown) or 0
     local can = R.Craftable(info)
@@ -158,9 +234,9 @@ local function FillHeader(info, output, made, most)
     d.fav:SetShown(not W.linked)
     Widgets.Star(d.fav.tex, Favorites.Is(info))
     SetColor(d.name, Style.DIFFICULTY_RGB[info.relativeDifficulty] or T.fg)
-    Widgets.ShowSearch(d.search, not W.linked and output and (R.ItemName(output) or info.name) or nil, d.name, d)
+    Widgets.ShowSearch(d.search, not W.linked and output and (R.ItemName(output) or info.name) or nil, d.name, d.body)
     if S.Get("skillThresholds") or d.skillThresholdAnchor then
-        local range = P.SkillThresholds.Render(d, info)
+        local range = P.SkillThresholds.Render(d.body, info)
         if range ~= d.skillThresholdAnchor then
             d.desc:ClearAllPoints()
             d.desc:SetPoint("TOPLEFT", range or d.icon, "BOTTOMLEFT", 0, -DESC_GAP)
@@ -193,7 +269,7 @@ local function FillSold(info)
         return 0
     end
     if not d.sold then
-        d.sold = CreateFrame("Frame", nil, d)
+        d.sold = CreateFrame("Frame", nil, d.body)
         d.sold:SetPoint("TOPLEFT", d.desc, "BOTTOMLEFT", -Style.PANE_EDGE, 0)
         d.sold:SetWidth(Style.MID_W)
         P.Learn.BuildLines(d.sold)
@@ -202,6 +278,36 @@ local function FillSold(info)
     d.sold:SetHeight(height)
     d.sold:Show()
     return height
+end
+
+local function Lowest(d)
+    local low = d.reagentsLabel:GetBottom()
+    if not low then return nil end
+    for _, r in ipairs(d.reagents) do
+        if r:IsShown() then low = math.min(low, r:GetBottom()) end
+    end
+    if d.buyRow:IsShown() then low = math.min(low, d.buyRow:GetBottom()) end
+    if d.addRow and d.addRow:IsShown() then low = math.min(low, d.addRow:GetBottom()) end
+    return low
+end
+
+local function Fit(recipeID)
+    local d = win.detail
+    local fixed = d.profit:IsShown() and d.profit or d.orderValue:IsShown() and d.orderValue
+    d.scroll:SetPoint("BOTTOMRIGHT", 0, PROFIT_BOTTOM + (fixed and fixed:GetHeight() or 0))
+    if not d:IsVisible() then return end
+    local low = Lowest(d)
+    if not low then
+        d.iconBtn:ClearAllPoints()
+        d.iconBtn:SetPoint("TOPLEFT", Style.PANE_EDGE, -Style.PANE_EDGE)
+        low = Lowest(d)
+        if not low then return end
+    end
+    d.body:SetHeight(d.body:GetTop() - low + Style.PANE_EDGE)
+    if recipeID ~= fitRecipe then
+        fitRecipe = recipeID
+        d.scroll:SetVerticalScroll(0)
+    end
 end
 
 local function ShowLearn()
@@ -214,6 +320,8 @@ end
 function Detail.Render()
     local d = win.detail
     if ns.ShoppingListRender then ns.ShoppingListRender(nil) end
+    if W.trainersOpen and P.TrainersView.Render() then return end
+    if win.trainers then win.trainers:Hide() end
     if W.planOpen and P.SkillUpPlanView.Render() then return end
     if win.plan then win.plan:Hide() end
     if W.selectedUnlearned then return ShowLearn() end
@@ -228,9 +336,17 @@ function Detail.Render()
     local unmet = Describe(info, output, made)
     local sold = FillSold(info)
     local slot = P.EnchantSlot.Render(info, sold)
+    if P.EnchantSlot.Enchanted(info.recipeID) then
+        win.createAll.count = math.min(win.createAll.count, 1)
+        win.qty:SetText("1")
+    end
+    if P.EnableBlizzardCreate then P.EnableBlizzardCreate() end
     d.reagentsLabel:ClearAllPoints()
     d.reagentsLabel:SetPoint("TOPLEFT", d.desc, "BOTTOMLEFT", 0, -REAGENTS_GAP - sold - slot)
-    if W.orders then return P.OrderPanel.RenderDetail(info) end
+    if W.orders then
+        P.OrderPanel.RenderDetail(info)
+        return Fit(info.recipeID)
+    end
     local last = FillReagents(info)
     P.BuyRow.Render(info, last)
     if ns.ShoppingListRender then ns.ShoppingListRender(info, last) end
@@ -238,6 +354,7 @@ function Detail.Render()
     ns.SetButtonText(win.createAll, TEXT_CREATE_ALL_COUNT:format(win.createAll.count))
     EnableButton(win.create, not unmet)
     EnableButton(win.createAll, not unmet)
+    Fit(info.recipeID)
 end
 
 function Detail.Listen(on)
@@ -256,6 +373,15 @@ local function OnIconEnter(self)
         GameTooltip:SetSpellByID(info.recipeID)
     end
     GameTooltip:Show()
+end
+
+local function OnIconClick()
+    local info = R.SelectedInfo()
+    if not info then return end
+    local item = R.OutputItem(info.recipeID)
+    if IsAltKeyDown() and PriceHistory.Open(item) then return end
+    local link = item and select(2, C_Item.GetItemInfo(item)) or C_TradeSkillUI.GetRecipeLink(info.recipeID)
+    P.AH.ModifiedClick(item, link)
 end
 
 local function OnFavorite()
@@ -284,8 +410,59 @@ local function QtyValue()
     return tonumber(win.qty:GetText()) or 1
 end
 
+local batch, batchEvents
+
+local function EndBatch()
+    batch = nil
+    if batchEvents then batchEvents:UnregisterAllEvents() end
+end
+
+local function CastingRecipe(recipeID)
+    local id = select(CASTING_SPELL, UnitCastingInfo("player"))
+    return not (issecretvalue and issecretvalue(id)) and id == recipeID
+end
+
+local function BatchStopped()
+    local stopped = batch
+    C_Timer.After(STOP_GRACE, function()
+        if batch == stopped and not CastingRecipe(stopped.recipeID) then
+            EndBatch()
+        end
+    end)
+end
+
+local function OnBatchEvent(_, event, _, _, spellID)
+    if not batch then return end
+    if event == "UPDATE_TRADESKILL_CAST_STOPPED" then return BatchStopped() end
+    if (issecretvalue and issecretvalue(spellID)) or spellID ~= batch.recipeID then return end
+    if event == "UNIT_SPELLCAST_INTERRUPTED" then return EndBatch() end
+    if win.qty:HasFocus() or win.qty:GetText() ~= tostring(batch.left) then return EndBatch() end
+    batch.left = batch.left - 1
+    if batch.left < 1 then
+        win.qty:SetText("1")
+        return EndBatch()
+    end
+    win.qty:SetText(tostring(batch.left))
+end
+
+local function StartBatch(info, count)
+    if not batchEvents then
+        batchEvents = CreateFrame("Frame")
+        batchEvents:SetScript("OnEvent", OnBatchEvent)
+    end
+    batch = { recipeID = info.recipeID, left = count }
+    win.qty:SetText(tostring(count))
+    batchEvents:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    batchEvents:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
+    batchEvents:RegisterEvent("UPDATE_TRADESKILL_CAST_STOPPED")
+end
+
 local function OnCreate()
-    R.Craft(QtyValue())
+    local count, info = QtyValue(), R.SelectedInfo()
+    EndBatch()
+    if not R.Craft(count) or P.EnchantSlot.Location(info.recipeID) then return end
+    count = math.min(count, R.Craftable(info))
+    if count > 1 then StartBatch(info, count) end
 end
 
 local function OnCreateAll()
@@ -294,28 +471,32 @@ local function OnCreateAll()
 end
 
 local function BuildHeader(d)
-    local iconBtn = CreateFrame("Button", nil, d)
+    local body = d.body
+    local iconBtn = CreateFrame("Button", nil, body)
     iconBtn:SetSize(ICON, ICON)
     iconBtn:SetPoint("TOPLEFT", Style.PANE_EDGE, -Style.PANE_EDGE)
+    d.iconBtn = iconBtn
     d.icon = Widgets.Crop(iconBtn:CreateTexture(nil, "ARTWORK"))
     d.icon:SetAllPoints()
+    body.icon = d.icon
     d.made = ns.Font(iconBtn, Style.FONT_HEAD, "OUTLINE")
     d.made:SetPoint("BOTTOMRIGHT", -MADE_INSET, MADE_INSET)
+    iconBtn:SetScript("OnClick", OnIconClick)
     iconBtn:SetScript("OnEnter", OnIconEnter)
     iconBtn:SetScript("OnLeave", GameTooltip_Hide)
-    d.fav = Widgets.StarButton(d)
+    d.fav = Widgets.StarButton(body)
     d.fav:SetPoint("LEFT", iconBtn, "RIGHT", STAR_GAP, 0)
     d.fav:SetScript("OnClick", OnFavorite)
     ns.Tooltip(d.fav, TIP_FAVORITE, TIP_FAVORITE_HELP)
-    d.name = ns.Font(d, Style.FONT_NAME, nil)
+    d.name = ns.Font(body, Style.FONT_NAME, nil)
     d.name:SetPoint("LEFT", d.fav, "RIGHT", NAME_GAP, 0)
     d.name:SetPoint("RIGHT", -RIGHT_EDGE, 0)
     d.name:SetJustifyH("LEFT")
-    d.search = ns.Button(d, TEXT_SEARCH, SEARCH_W, SEARCH_H, function() P.AH.Search(d.search.itemName) end)
-    d.search:SetPoint("RIGHT", d, "TOPRIGHT", -RIGHT_EDGE, -SEARCH_DROP)
+    d.search = ns.Button(body, TEXT_SEARCH, SEARCH_W, SEARCH_H, function() P.AH.Search(d.search.itemName) end)
+    d.search:SetPoint("RIGHT", body, "TOPRIGHT", -RIGHT_EDGE, -SEARCH_DROP)
     ns.Tooltip(d.search, TEXT_SEARCH, TIP_SEARCH_HELP)
     d.search:Hide()
-    d.desc = ns.Font(d, Style.FONT, nil)
+    d.desc = ns.Font(body, Style.FONT, nil)
     d.desc:SetPoint("TOPLEFT", iconBtn, "BOTTOMLEFT", 0, -DESC_GAP)
     d.desc:SetWidth(Style.PANE_INNER_W)
     d.desc:SetJustifyH("LEFT")
@@ -323,7 +504,7 @@ local function BuildHeader(d)
 end
 
 local function BuildTrack(d)
-    d.track = Widgets.CheckBox(d)
+    d.track = Widgets.CheckBox(d.body)
     d.track:SetPoint("RIGHT", d.reagentsLabel, "LEFT", Style.PANE_INNER_W, 0)
     d.track.text = ns.Font(d.track, Style.FONT, nil)
     d.track.text:SetPoint("RIGHT", d.track, "LEFT", -TRACK_TEXT_GAP, 0)
@@ -334,7 +515,9 @@ local function BuildTrack(d)
 end
 
 local function QtyMore()
-    win.qty:SetText(tostring(math.min(C.MAX_CRAFTS, QtyValue() + 1)))
+    local info = R.SelectedInfo()
+    local most = info and P.EnchantSlot.Enchanted(info.recipeID) and 1 or C.MAX_CRAFTS
+    win.qty:SetText(tostring(math.min(most, QtyValue() + 1)))
 end
 
 local function QtyFewer()
@@ -345,6 +528,7 @@ local function BuildCraftControls(d)
     local create = ns.Button(d, TEXT_CREATE, CREATE_W, Style.BUTTON_H, OnCreate)
     create:SetPoint("BOTTOMRIGHT", -EDGE, EDGE)
     CancelForm.Cover(create, OnCreate)
+    P.CreateKey.Build(create, OnCreate)
     win.create = create
     local qty = Widgets.QtyBox(d)
     win.qty = qty
@@ -364,9 +548,14 @@ function Detail.Build(frame, mid)
     local d = CreateFrame("Frame", nil, mid)
     d:SetAllPoints()
     win.detail = d
+    d.scroll = ns.UI.SlimScroll(d, nil, SCROLL_GAP)
+    d.scroll:SetPoint("TOPLEFT")
+    d.body = CreateFrame("Frame", nil, d.scroll)
+    d.body:SetSize(Style.MID_W, 1)
+    d.scroll:SetScrollChild(d.body)
     BuildHeader(d)
     P.EnchantSlot.Build(win, d)
-    d.reagentsLabel, d.reagents = P.Reagents.Build(d)
+    d.reagentsLabel, d.reagents = P.Reagents.Build(d.body)
     BuildTrack(d)
     d.profit = P.Lines.BuildProfit(d)
     d.profit:SetPoint("BOTTOMLEFT", Style.PANE_EDGE, PROFIT_BOTTOM)

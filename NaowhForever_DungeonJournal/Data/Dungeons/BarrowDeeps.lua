@@ -3,21 +3,23 @@ local ns = _G.NaowhForever
 
 ns.Journal.AddDungeon("BarrowDeeps", {
     name = "The Barrow Deeps",
+    instance = 3052,
     new = true,
     raid = 10,
-    note = "Opens on Forever on 9 December 2026. The boss order is the achievement's, not yet confirmed, and the loot shows in a later version of the addon, once it is known.",
+    note = "The boss order is the achievement's, not yet confirmed.",
     zone = "Mount Hyjal", area = 616, territory = "Contested",
     entrance = { map = 2482, x = 70.1, y = 62.0 },
     wings = {
         { bosses = {
-            { npc = 259867, name = "Deepscar Matriarch" },
-            { npc = 259904, name = "Elder Tangleclaw" },
-            { npc = 259902, name = "Khalith the Dreadspinner" },
-            { npc = 259866, name = "Well of Sorrow" },
-            { npc = 259907, name = "Amethrax" },
-            { npc = 259911, name = "Del'lynar Songwood" },
-            { npc = 259905, name = "Ravus and Darlissa" },
-            { npc = 259912, name = "Sonya Darkhallow" },
+            { npc = 259867, name = "Chillhowl", model = 141938, encounters = { 3491 }, loot = { 278611, 278615, 278555, 278666, 278657, 278616, 278656, 278607, 18204, 279493 }, chance = { 12, 12, 12, 12, 12, 12, 11, 6, 5, 3 } },
+            { npc = 259904, name = "Elder Tangleclaw", model = 145087, encounters = { 3486 }, loot = { 278668, 278669, 278963, 278961, 278960, 278962, 278958, 278947, 278959, 279497 }, chance = { 13, 13, 12, 12, 12, 11, 11, 6, 5, 3 } },
+            { npc = 259902, name = "Khalith the Dreadspinner", model = 144154, encounters = { 3489 }, loot = { 278939, 278664, 278942, 278660, 278938, 278934, 278659, 278936, 278935, 279496 }, chance = { 12, 12, 11, 11, 11, 11, 11, 10, 7, 3 } },
+            { npc = 259866, name = "Well of Sorrow", model = 144287, encounters = { 3483 }, loot = { 278661, 278930, 278933, 278929, 278928, 278931, 278927, 278932, 278667, 279495 }, chance = { 13, 12, 12, 12, 12, 11, 11, 6, 6, 3 } },
+            { npc = 259907, name = "Amethrax", model = 144670, encounters = { 3484 }, loot = { 278614, 278920, 278658, 278918, 278662, 278919, 278663, 278914, 278921, 279494 }, chance = { 13, 12, 12, 12, 12, 11, 11, 6, 5, 3 } },
+            { npc = 259911, name = "Del'lynar Songwood", model = 142070, encounters = { 3487 }, loot = { 278671, 278945, 278975, 278941, 278937, 278665, 278943, 278940, 278971, 279499 }, chance = { 14, 14, 13, 13, 12, 11, 11, 5, 5, 3 } },
+            { npc = 259905, name = "Ravus and Darlissa", model = 105317, encounters = { 3485 }, loot = { 278966, 278556, 278965, 278964, 278916, 278670, 278967, 278969, 278968, 279498, 279034, 279035, 279036, 280875, 280925, 280938 }, chance = { 14, 13, 12, 12, 12, 10, 10, 9, 5, 3, 0, 0, 0, 0, 0, 0 } },
+            { npc = 259912, name = "Sonya Darkhallow", model = 142071, encounters = { 3490 }, loot = { 278980, 278976, 278977, 278978, 278981, 278944, 278979, 278957, 269027, 279503, 279037, 279038, 279039, 276786, 280453, 280872, 280901, 280907, 280915, 280927, 280971, 280989 }, chance = { 14, 13, 11, 11, 10, 9, 9, 8, 7, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } },
+            { npc = 259913, name = "Umbrinoth", model = 144614, encounters = { 3488 }, loot = { 278973, 278924, 278970, 278988, 278613, 278685, 278913, 278922, 278923, 278925, 278926, 278951, 278986, 278608, 278678, 278915, 278946, 278985, 278989, 278917, 278948, 278956, 278972, 278990, 280573 }, chance = { 31, 23, 23, 23, 15, 15, 15, 15, 15, 15, 15, 15, 15, 8, 8, 8, 8, 8, 8, 0, 0, 0, 0, 0, 0 } },
         } },
     },
 })

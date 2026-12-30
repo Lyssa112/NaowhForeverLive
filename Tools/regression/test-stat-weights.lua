@@ -35,6 +35,11 @@ local ITEMS = {
     [33] = { "INVTYPE_WAIST", {} },
     [34] = { "INVTYPE_2HWEAPON", { ITEM_MOD_HIT_RATING_SHORT = 10 } },
     [35] = { "INVTYPE_2HWEAPON", {} },
+    [36] = { "INVTYPE_WEAPONMAINHAND", { ITEM_MOD_HIT_RATING_SHORT = 30 } },
+    [37] = { "INVTYPE_HOLDABLE", { ITEM_MOD_HIT_RATING_SHORT = 30, ITEM_MOD_AGILITY_SHORT = 10 } },
+    [38] = { "INVTYPE_HOLDABLE", { ITEM_MOD_HIT_RATING_SHORT = 50 } },
+    [40] = { "INVTYPE_WEAPONMAINHAND", { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 1.1 } },
+    [41] = { "INVTYPE_WEAPONMAINHAND", { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 2.1 } },
 }
 
 -- A secret number: any arithmetic or comparison on it fails, as in the game.
@@ -68,6 +73,7 @@ local function Fixture(class)
     local env = setmetatable({
         _G = { NaowhForever = ns },
         UnitClass = function() return class, class end,
+        UnitLevel = function() return state.level or 60 end,
         -- While state.secret, your stats come back secret, as the game hands them out then.
         UnitStat = function() if state.secret then return SECRET, SECRET end return 50, 50 end,
         UnitAttackSpeed = function()
@@ -144,8 +150,11 @@ local function Fixture(class)
         },
         C_Item = {
             -- Every item armour (class 4, subclass 2); none needs a level.
-            GetItemInfoInstant = function(id) return id, "", "", ITEMS[id] and ITEMS[id][1], 0, 4, 2 end,
-            GetItemInfo = function() return "name", "link", 3, 10, 0 end,
+            GetItemInfoInstant = function(id)
+                id = tonumber(id) or tonumber(id:match("item:(%d+)"))
+                return id, "", "", ITEMS[id] and ITEMS[id][1], 0, 4, 2
+            end,
+            GetItemInfo = function() return "name", "link", 3, 10, state.required or 0 end,
             GetItemStats = function(link)
                 local item = ITEMS[tonumber(link:match("item:(%d+)"))]
                 return item and item[2]
@@ -187,7 +196,7 @@ do
     end
     -- Every spec the BiS List ranks has weights.
     local bis = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower, QoLSettings = {} }
-    Load({ "NaowhForever_BiS/BiS/Data/BiS.lua" }, setmetatable({ _G = { NaowhForever = bis } }, { __index = _G }))
+    Load({ "NaowhForever_BiSData/BiS.lua" }, setmetatable({ _G = { NaowhForever = bis } }, { __index = _G }))
     for _, spec in ipairs(bis.BiSData.specs) do
         check("the BiS List's spec has weights: " .. spec.key, SW.Spec(spec.key) ~= nil)
     end
@@ -339,8 +348,15 @@ do
     check("read once until your talents change", SW.ActiveSpec() == "combat-rogue")
     local watcher = state.watchers[1]
     check("watching the game's talent change", watcher and watcher.events.TRAIT_CONFIG_UPDATED)
+    check("and a dual spec switch", watcher.events.ACTIVE_TALENT_GROUP_CHANGED)
+    check("and the active talent config changing", watcher.events.ACTIVE_COMBAT_CONFIG_CHANGED)
+    local told = 0
+    SW.OnChange(function() told = told + 1 end)
     watcher.onEvent()
     check("then read again", SW.ActiveSpec() == "subtlety-rogue")
+    check("and everything weighed by spec is told", told == 1)
+    watcher.onEvent()
+    check("the same spec again tells no one", told == 1)
     SW.PickSpec("assassination-rogue")
     check("a spec picked by hand wins", SW.ActiveSpec() == "assassination-rogue")
     SW.PickSpec(nil)
@@ -379,7 +395,7 @@ do
     local ns, state = Fixture("WARRIOR")
     local SW = ns.StatWeights
     -- Weigh the stats. Whether a warrior can wear the piece is its own check.
-    ns.ClassCanUse = nil
+    ns.ClassCanWear = nil
     -- No spec on the page. Gloves in the bag against the pair equipped.
     ITEMS[20] = { "INVTYPE_HAND", { ITEM_MOD_STRENGTH_SHORT = 10 } }
     ITEMS[21] = { "INVTYPE_HAND", { ITEM_MOD_STAMINA_SHORT = 40 } }
@@ -464,6 +480,70 @@ do
 end
 
 -------------------------------------------------------------------------------
+--  Before talents: a plain weapon that hits harder, for a caster with no Weapon DPS weight
+-------------------------------------------------------------------------------
+do
+    local ns, state = Fixture("SHAMAN")
+    local SW = ns.StatWeights
+    state.level, state.worn = 5, { [16] = 40 }
+    local key = SW.ActiveSpec()
+    check("no talents yet: a shaman is weighed as Elemental, which has no Weapon DPS weight",
+        key == "elemental-shaman" and SW.For(key).dps == nil)
+    local function Gain(id) return SW.BestGain(id, "item:" .. id, SW.For(key), SW.Power(SW.For(key))) end
+    check("a mace with no stats that hits harder is an upgrade", math.abs(Gain(41)
+        - 100 * (2.1 - 1.1) / SW.Power(SW.For(key))) < 1e-6)
+    state.worn = { [16] = 41 }
+    check("one that hits softer is not", Gain(40) == nil)
+    check("the weights themselves are not changed", SW.For(key).dps == nil)
+    state.worn = { [16] = 40 }
+    SW.Set(key, "dps", 3)
+    check("your own Weapon DPS weight is used instead", math.abs(Gain(41)
+        - 100 * 3 * (2.1 - 1.1) / SW.Power(SW.For(key))) < 1e-6)
+    SW.Set(key, "dps", nil)
+    state.level = 9
+    check("still at level 9", Gain(41) ~= nil)
+    state.level = 10
+    check("from level 10 the spec's own weights decide", Gain(41) == nil)
+end
+
+-------------------------------------------------------------------------------
+--  A slot with nothing in it: anything you can wear there is an upgrade
+-------------------------------------------------------------------------------
+do
+    local ns, state = Fixture("SHAMAN")
+    local SW = ns.StatWeights
+    local function Fills(id) return SW.FillsEmpty(id, "item:" .. id) end
+    local key = SW.ActiveSpec()
+    state.level, state.worn = 6, { [17] = 11 }
+    check("the reported hammer, main hand empty and a shield on: an upgrade by its damage",
+        SW.BestGain(41, "item:41", SW.For(key), SW.Power(SW.For(key))) ~= nil and Fills(41))
+    state.level = 60
+    check("at any level", Fills(41))
+    check("a belt with no stats for an empty waist", Fills(33))
+    state.worn[6] = 32
+    check("not with a belt on", not Fills(33))
+    check("a two-hander needs both hands empty", not Fills(35))
+    state.worn = {}
+    check("then it fills them", Fills(35))
+    state.worn = { [16] = 35 }
+    check("an off-hand item has no empty hand beside a two-hander", not Fills(11))
+    state.worn = { [16] = 41 }
+    check("beside a one-hander it does", Fills(11))
+    check("a second weapon only with dual wield", not Fills(8))
+    state.dualWield = true
+    check("then it does", Fills(8))
+    state.worn = { [11] = 3 }
+    check("a second ring fills the other finger", Fills(4))
+    check("the ring you wear does not", not Fills(3))
+    state.level, state.required = 6, 7
+    check("nothing above your level", not Fills(4))
+    state.level = 7
+    check("until you reach it", Fills(4))
+    ns.ClassCanWear = function() return false end
+    check("nothing you cannot wear", not Fills(41))
+end
+
+-------------------------------------------------------------------------------
 --  How much stronger an item makes you
 -------------------------------------------------------------------------------
 do
@@ -482,9 +562,34 @@ do
     check("a ring over the weaker one you wear", SW.Gain(3, 12, weights, power) > 0 and SW.Gain(3, 11, weights, power) < 0)
     local twoHand = SW.Gain(6, 16, weights, power, 17)
     check("a two-hander against both hands", math.abs(twoHand - 100 * (40 - 20 - 7.5) * w.dps / power) < 1e-6)
+    local notified = 0
+    SW.OnChange(function() notified = notified + 1 end)
+    ns.StatWeightSettings.Set("itemPercent", true)
+    check("Percent of Item Replaced tells every upgrade list", notified == 1)
+    check("Percent of Item Replaced: over the gloves you wear",
+        math.abs(SW.Gain(1, 10, weights, power) - 100 * (10 * w.agi - 10 * w.ap) / (10 * w.ap)) < 1e-6)
+    check("and a two-hander over both hands", math.abs(SW.Gain(6, 16, weights, power, 17)
+        - 100 * (40 - 20 - 7.5) / (20 + 7.5)) < 1e-6)
+    check("over nothing worn: your whole character", math.abs(SW.Gain(9, 1, weights, power)
+        - 100 * w.sta / power) < 1e-6)
+    local worn = state.worn
+    state.worn, state.dualWield = { [16] = 7 }, true
+    power = SW.Power(weights)
+    check("the slot it gains most in, not the bigger percent of a smaller base",
+        math.abs(SW.BestGain(14, "item:14", weights, power) - 100 * 15 * w.dps / power) < 1e-6)
+    state.worn, state.dualWield = worn, nil
+    power = SW.Power(weights)
+    ns.StatWeightSettings.Set("itemPercent", false)
     state.worn[17] = nil
     check("an off-hand item beside a one-hander adds its worth", SW.BestGain(11, "item:11", weights, power) ~= nil)
     check("no two-hander held: your bags are not read", state.scans == 0)
+    check("no dual wield: a weaker one-hander is no upgrade for the empty off hand",
+        SW.BestGain(8, "item:8", weights, power) == nil)
+    check("nor for a BiS list's off hand", SW.Gain(8, 17, weights, power) == nil)
+    state.dualWield = true
+    check("with dual wield it is", SW.BestGain(8, "item:8", weights, power) ~= nil)
+    check("and so is the BiS list's", SW.Gain(8, 17, weights, power) > 0)
+    state.dualWield = nil
     state.worn[16] = 6
     check("but costs you the two-hander you hold", SW.BestGain(11, "item:11", weights, power) == nil)
     state.worn[16], state.uncached = 17, { [17] = true }
@@ -536,6 +641,26 @@ do
         and math.abs(gain - 100 * (30 + 14 - 40) * w.dps / power) < 1e-6)
     state.bags, state.dualWield = {}, nil
     BagsChanged()
+    -- The Market's last look at your bank is searched for a partner too, and the line says so.
+    local seen = 1
+    local bank = { [13] = 1 }
+    ns.Market = { Bank = { Items = function() return bank, {}, seen end } }
+    local inBank
+    gain, partner, inBank = SW.BestGain(12, "item:12", weights, power)
+    check("a partner in your bank pairs", math.abs(gain - pair) < 1e-6 and partner == 13 and inBank == true)
+    state.bags = { 13 }
+    BagsChanged()
+    partner, inBank = select(2, SW.BestGain(12, "item:12", weights, power))
+    check("the same item in your bags is named there", partner == "item:13" and inBank == nil)
+    state.bags = {}
+    BagsChanged()
+    check("an off-hand item finds no partner in a bank of off-hand items", SW.BestGain(13, "item:13", weights, power) == nil)
+    bank = { [12] = 1 }
+    check("the bank is not read again until the Market looks again", SW.BestGain(13, "item:13", weights, power) == nil)
+    seen = 2
+    check("then it is", select(2, SW.BestGain(13, "item:13", weights, power)) == 12)
+    ns.Market = nil
+    check("without the Market, only your bags", SW.BestGain(13, "item:13", weights, power) == nil)
     state.worn[16], state.worn[17] = 7, 8
     state.speed, state.offSpeed = 2, 1.5
     check("an enchant's point of weapon damage: a point of dps over the weapon's speed",
@@ -577,7 +702,8 @@ do
     state.setHit = 2
     check("hit no item's stats carry (a set bonus) fills the cap too", Expect(30, 10, 0))
     state.setHit = nil
-    check("the power counts your talents, not just your gear", SW.Power(w) == 50 * (w.str + w.agi + w.sta))
+    check("the power counts your talents, not just your gear",
+        math.abs(SW.Power(w) - 50 * (w.str + w.agi + w.sta)) < 1e-6)
     state.worn[6] = 32
     check("at the cap already: hit is worth nothing", Expect(31, 10, 0))
     check("over the cap: swapping hit away costs only what drops under", Expect(33, 6, -2))
@@ -595,11 +721,54 @@ do
     check("secret stats: hit as last read", math.abs(SW.Gain(30, 10, w, SW.Power(w)) - 100 * 2 * w.hit / before) < 1e-6)
     state.secret = false
     state.talentHit = 6
-    check("the Gear Score card's hit: only what counts", SW.CountedHitRating("ITEM_MOD_HIT_RATING_SHORT", 30, w) == 20
-        and SW.CountedHitRating("ITEM_MOD_AGILITY_SHORT", 30, w) == 30)
+    local card = { ITEM_MOD_HIT_RATING_SHORT = 30, ITEM_MOD_AGILITY_SHORT = 30 }
+    SW.CountHit(card, w)
+    check("the Gear Score card's hit: only what counts", card.ITEM_MOD_HIT_RATING_SHORT == 20
+        and card.ITEM_MOD_AGILITY_SHORT == 30)
     local mage = SW.For("frost-mage")
     state.talentSpellHit = 6
-    check("a caster's hit against the 17% spell cap", SW.CountedHitRating("ITEM_MOD_HIT_RATING_SHORT", 150, mage) == 110)
+    card = { ITEM_MOD_HIT_RATING_SHORT = 150 }
+    SW.CountHit(card, mage)
+    check("a caster's hit against the 17% spell cap", card.ITEM_MOD_HIT_RATING_SHORT == 110)
+    card = { ITEM_MOD_HIT_RATING_SHORT = 100, ITEM_MOD_HIT_SPELL_RATING_SHORT = 50 }
+    SW.CountHit(card, mage)
+    check("a caster's hit and spell hit share what is left under the cap",
+        card.ITEM_MOD_HIT_RATING_SHORT == 100 and math.abs(card.ITEM_MOD_HIT_SPELL_RATING_SHORT - 10) < 1e-9)
+    state.talentSpellHit = nil
+    -- A gear set standing in for what you wear: hit counts from the set's, not yours.
+    state.worn = { [6] = 32 }
+    power = SW.Power(w)
+    check("4% hit worn and 6% from talents: more hit is worth nothing", Expect(30, 10, 0))
+    SW.WeighAgainst({ [6] = "item:33" })
+    local against = SW.Gain(30, 10, w, power)
+    SW.WeighAgainst(nil)
+    check("against a set without that hit: 2% of 3% counts", math.abs(against - 100 * 2 * w.hit / power) < 1e-6)
+    check("then hit counts from what you wear again", math.abs(SW.Gain(30, 10, w, power)) < 1e-6)
+    -- Holding a two-hander, a one-hander and the bag partner beside it fill one hit cap.
+    state.worn = { [16] = 35 }
+    state.bags = { 37 }
+    power = SW.Power(w)
+    local gain, partner = SW.BestGain(36, "item:36", w, power)
+    check("a partner's hit past the cap is worth nothing", partner == "item:37"
+        and math.abs(gain - 100 * (2 * w.hit + 10 * w.agi) / power) < 1e-6)
+    local function BagsChanged()
+        for _, watcher in ipairs(state.watchers) do
+            if watcher.events.BAG_UPDATE then watcher.onEvent(watcher, "BAG_UPDATE") end
+        end
+    end
+    state.bags = { 38, 11 }
+    BagsChanged()
+    gain, partner = SW.BestGain(36, "item:36", w, power)
+    check("the best partner adds nothing past the cap: the next one", partner == "item:11"
+        and math.abs(gain - 100 * (2 * w.hit + 5 * w.agi) / power) < 1e-6)
+    state.bags = {}
+    BagsChanged()
+    gain, partner = SW.BestGain(36, "item:36", w, power)
+    check("no partner: the one-hander alone", partner == nil and math.abs(gain - 100 * 2 * w.hit / power) < 1e-6)
+    local view = io.open("NaowhForever_BiS/BiS/View/View.lua"):read("*a")
+    check("the BiS List and its Gear Score card redraw on a talent change",
+        view:match("local EVENTS = {[^}]-\"TRAIT_CONFIG_UPDATED\"") ~= nil)
+    check("and on a dual spec switch", view:match("local EVENTS = {[^}]-\"ACTIVE_TALENT_GROUP_CHANGED\"") ~= nil)
 end
 do
     local ns, state = Fixture("HUNTER")
@@ -634,7 +803,7 @@ do
     state.worn = { [10] = 2, [11] = 4, [12] = 5 }
     local lines = Lines(1)
     check("an upgrade: one line, the arrow, how much, then the spec", #lines == 1
-        and lines[1]:find("^|A:bags%-greenarrow") and lines[1]:find("+6% upgrade|r", 1, true)
+        and lines[1]:find("^|A:bags%-greenarrow") and lines[1]:find("+5% upgrade|r", 1, true)
         and lines[1]:find("Assassination", 1, true))
     check("nothing on what is worse", #Lines(9) == 0)
     check("nor on what you wear", #Lines(2) == 0)
@@ -653,14 +822,13 @@ do
     check("a comparison tooltip, which has no GetItem: no error, weighed by its ID", #shopping.lines == 1)
     -- The BiS List's class rules: what your class does not wear is no upgrade.
     local asked
-    ns.ClassCanUse = function(class, item) asked = class .. " " .. item[1] .. " " .. item[2]; return false end
-    check("nor on gear your class does not wear, by the BiS List's rules", #Lines(1) == 0
-        and asked == "ROGUE 4 2")
+    ns.ClassCanWear = function(class, item, level) asked = class .. " " .. item[1] .. " " .. item[2] .. " " .. level; return false end
+    check("nor on gear your class cannot wear", #Lines(1) == 0 and asked:find("^ROGUE 4 2 %d+$"))
     ITEMS[1][1] = "INVTYPE_CLOAK"
     Lines(1)
-    check("a cloak asked as anyone's, not as cloth", asked == "ROGUE 4 0")
+    check("a cloak asked as anyone's, not as cloth", asked:find("^ROGUE 4 0 "))
     ITEMS[1][1] = "INVTYPE_HAND"
-    ns.ClassCanUse = nil
+    ns.ClassCanWear = nil
     check("only your spec's line by default", #Lines(1) == 1)
     S.Set("allSpecs", true)
     lines = Lines(1)
@@ -677,6 +845,44 @@ do
     S.Set("allSpecs", false)
     S.Set("enabled", false)
     check("the module off, no line", #Lines(1) == 0)
+end
+
+do
+    local ns, state = Fixture("ROGUE")
+    local S = ns.StatWeightSettings
+    S.Set("enabled", true)
+    local OnItem = state.postCalls[1]
+    local function Lines(id)
+        local tip = { lines = {} }
+        function tip.AddLine(self, text) self.lines[#self.lines + 1] = text end
+        function tip.IsForbidden() return false end
+        function tip.GetItem() return "x", "item:" .. id end
+        OnItem(tip, { id = id })
+        return tip.lines
+    end
+    local sets = { ["combat-rogue"] = { [10] = "item:9" } }
+    ns.GearSets = {
+        On = function() return state.gearOn end,
+        SpecGear = function(key, gear)
+            if not sets[key] then return nil end
+            for slot, link in pairs(sets[key]) do gear[slot] = link end
+            return gear, "Swords"
+        end,
+    }
+    state.worn = { [10] = 2, [11] = 4, [12] = 5 }
+    check("Gear & Trinkets off, a set's spec is not looked at", #Lines(1) == 1)
+    state.gearOn = true
+    local lines = Lines(1)
+    check("a spec with a set gets its line even with All Specs off, weighed against the set", #lines == 2
+        and lines[1]:find("Assassination", 1, true) and lines[2]:find("Combat against Swords", 1, true))
+    check("against the set's weaker gloves the gain is bigger", tonumber(lines[2]:match("%+(%d+)%%"))
+        > tonumber(lines[1]:match("%+(%d+)%%")))
+    lines = Lines(2)
+    check("what you wear can be an upgrade for the set's spec", #lines == 1 and lines[1]:find("against Swords", 1, true))
+    check("after the line, what is worn is yours again", ns.Shared.Items.WornID(10) == 2)
+    ns.StatWeights.PickSpec("combat-rogue")
+    lines = Lines(1)
+    check("your own spec's line is weighed against its set too", lines[1]:find("Combat against Swords", 1, true))
 end
 
 -------------------------------------------------------------------------------
@@ -758,6 +964,7 @@ do
         return button
     end
     Parts.FooterBrand = NOTHING
+    Parts.LabelBar = NOTHING
     Parts.FooterNote = function(window) local note = Frame(window); note.text = Frame(note); return note end
     Parts.Tabs = function(parent, _, items, onPick)
         local tabs = Frame(parent)
@@ -801,7 +1008,7 @@ do
     check("percents and weapon dps apart; an enchant's weapon damage is worked out",
         Shown(2) == "Weapon DPS,Hit %,Crit %,Haste %,Expertise %")
     check("each list under its title", weights.groups[1].text == "PER POINT" and weights.groups[2].text == "PER 1% OR WEAPON DPS")
-    check("the footer says whose weights", window.note.text.text == "Default weights  \194\183  12 Nov 2026"
+    check("the footer says whose weights", window.note.text.text == "Default weights  -  2 Dec 2026"
         and window.reset.alpha == 0.35 and window.reset.mouse == false)
     check("what the tooltip line looks like", window.sample.text:find("Assassination", 1, true)
         and window.sample.text:find("+9% upgrade", 1, true))
@@ -853,9 +1060,19 @@ do
     row.box:ClearFocus()
     Flush()
     check("left at 0, it drops off again", not Shown(1):find("Intellect", 1, true))
+    check("on your own spec, no link to switch", not window.use.shown)
     window.specs.onPick("combat-rogue")
     check("another spec's weights a click away", window.specs.picked == "combat-rogue"
-        and window.sample.text:find("Combat", 1, true) and window.note.text.text:find("^Default"))
+        and window.note.text.text:find("^Default"))
+    check("and it says the tooltips still use yours, with a link to use this one",
+        window.sample.text:find("Tooltips use Assassination", 1, true) and window.use.shown
+        and window.use.text == "Use Combat")
+    window.use.onClick()
+    Flush()
+    check("the link makes it your spec, and the tooltip line comes back", SW.ActiveSpec() == "combat-rogue"
+        and not window.use.shown and window.sample.text:find("+9% upgrade", 1, true))
+    SW.PickSpec(nil)
+    Flush()
     window.specs.onPick("assassination-rogue")
     -- With a BiS list: its best upgrades by these weights, and the sample line on the best.
     ns.BiS = { On = function() return true end, Lists = {
@@ -889,6 +1106,219 @@ do
     Flush()
     check("Reset asks, then puts them all back", SW.For("assassination-rogue").agi ~= 2
         and window.note.text.text:find("^Default"))
+    -- The profile link over the weights: which profile, and its menu.
+    check("the profile link names the default", window.weights.profile.text == "Profile: Default")
+    local items, enabled = {}, {}
+    function ns.ContextMenu(_, fill)
+        for i = #items, 1, -1 do items[i] = nil end
+        local function Element()
+            local e = {}
+            function e.CreateTitle() end
+            function e.CreateDivider() end
+            function e.CreateRadio(_, text, isSelected, setSelected, data)
+                items[#items + 1] = { text = text, selected = isSelected(data), pick = function() setSelected(data) end }
+            end
+            function e.CreateButton(_, text, fn, data)
+                local item = Element()
+                items[#items + 1] = { text = text, fn = fn and function() fn(data) end, sub = item }
+                function item.SetEnabled(_, on) enabled[text] = on end
+                return item
+            end
+            return e
+        end
+        fill(nil, Element())
+    end
+    local function Item(text)
+        for _, item in ipairs(items) do if item.text == text then return item end end
+    end
+    env.C_AddOns = { IsAddOnLoaded = function() return false end }
+    env.strtrim = function(text) return (text:gsub("^%s+", ""):gsub("%s+$", "")) end
+    ns.PlainText = function(text) return text end
+    window.weights.profile.onClick(window.weights.profile)
+    check("its menu: Default picked, New Profile, Delete off, Export as a Pawn Scale, no Pawn without Pawn",
+        Item("Default").selected and Item("New Profile") and enabled["Delete This Profile"] == false
+        and Item("Export as a Pawn Scale") and not Item("Use a Pawn Scale"))
+    Item("New Profile").fn()
+    prompt.accept("  Raid  ")
+    Flush()
+    check("New Profile asks a name, and the link shows it", SW.Profile("assassination-rogue") == "Raid"
+        and window.weights.profile.text == "Profile: Raid")
+    window.weights.profile.onClick(window.weights.profile)
+    check("the new profile picked in the menu, Delete on", Item("Raid").selected and not Item("Default").selected
+        and enabled["Delete This Profile"] == true)
+    Item("Export as a Pawn Scale").fn()
+    check("Export as a Pawn Scale copies a Pawn scale named for the profile",
+        copied:find('^%( Pawn: v1: "Raid": Class=Rogue, '))
+    Item("Default").pick()
+    Flush()
+    check("picking Default goes back to it", SW.Profile("assassination-rogue") == nil
+        and window.weights.profile.text == "Profile: Default")
+    SW.UseProfile("assassination-rogue", "Raid")
+    window.weights.profile.onClick(window.weights.profile)
+    Item("Delete This Profile").fn()
+    confirmed()
+    Flush()
+    check("Delete This Profile asks, then drops it and goes back to Default", SW.Profile("assassination-rogue") == nil
+        and #SW.Profiles("assassination-rogue") == 0 and window.weights.profile.text == "Profile: Default")
+    env.C_AddOns = { IsAddOnLoaded = function(name) return name == "Pawn" end }
+    env._G.PawnIsReady = function() return true end
+    env._G.PawnGetAllScalesEx = function()
+        return { { Name = "a", LocalizedName = "Mine", IsVisible = true }, { Name = "b", LocalizedName = "Hidden" } }
+    end
+    env._G.PawnGetAllStatValues = function() return { Agility = 3 } end
+    window.weights.profile.onClick(window.weights.profile)
+    local from = Item("Use a Pawn Scale")
+    check("with Pawn loaded, its shown scales under Use a Pawn Scale", from and #items > 0)
+    local pick
+    for _, item in ipairs(items) do if item.text == "Mine" then pick = item end end
+    check("one entry a scale, the hidden left out", pick ~= nil and not Item("Hidden"))
+    pick.fn()
+    Flush()
+    check("picking one makes it a profile and uses it", SW.Profile("assassination-rogue") == "Pawn: Mine"
+        and SW.For("assassination-rogue").agi == 3 and window.weights.profile.text == "Profile: Pawn: Mine")
+    env.C_AddOns, env._G.PawnIsReady, env._G.PawnGetAllScalesEx, env._G.PawnGetAllStatValues = nil, nil, nil, nil
+end
+
+-------------------------------------------------------------------------------
+--  Weight profiles: several per spec, one in use; the rest kept aside, the default among them
+-------------------------------------------------------------------------------
+do
+    local ns, state = Fixture("ROGUE")
+    local SW = ns.StatWeights
+    local key = "combat-rogue"
+    local heard = 0
+    SW.OnChange(function() heard = heard + 1 end)
+    check("no profile to start: the default", SW.Profile(key) == nil and #SW.Profiles(key) == 0)
+    SW.Set(key, "agi", 1.5)
+    heard = 0
+    check("a new profile starts from the weights shown and is the one in use", SW.NewProfile(key, "Raid")
+        and SW.Profile(key) == "Raid" and SW.For(key).agi == 1.5 and heard == 1)
+    SW.Set(key, "agi", 2)
+    SW.Set(key, "str", 3)
+    check("its changes are its own", SW.For(key).agi == 2 and SW.For(key).str == 3)
+    SW.UseProfile(key, nil)
+    check("the default keeps its own", SW.Profile(key) == nil and SW.For(key).agi == 1.5
+        and SW.For(key).str == SW.Default(key, "str"))
+    SW.UseProfile(key, "Raid")
+    check("and back", SW.For(key).agi == 2 and SW.For(key).str == 3)
+    check("a name taken, or no name, is refused", not SW.NewProfile(key, "Raid") and not SW.NewProfile(key, "")
+        and not SW.NewProfile(key, nil))
+    check("an unknown profile is not used", (SW.UseProfile(key, "Nope") or true) and SW.Profile(key) == "Raid")
+    SW.NewProfile(key, "Arena")
+    local names = SW.Profiles(key)
+    check("the profiles, sorted", #names == 2 and names[1] == "Arena" and names[2] == "Raid")
+    SW.Reset(key)
+    check("Reset puts this profile back to the defaults", SW.For(key).agi == SW.Default(key, "agi")
+        and SW.Profile(key) == "Arena")
+    SW.UseProfile(key, "Raid")
+    check("the others keep theirs", SW.For(key).agi == 2)
+    SW.DeleteProfile(key, "Raid")
+    check("deleting the one in use goes back to the default", SW.Profile(key) == nil and SW.For(key).agi == 1.5
+        and #SW.Profiles(key) == 1)
+    SW.DeleteProfile(key, "Arena")
+    check("deleting another drops only it", #SW.Profiles(key) == 0 and SW.For(key).agi == 1.5)
+    check("another spec untouched", SW.Profile("assassination-rogue") == nil
+        and SW.For("assassination-rogue").agi == SW.Default("assassination-rogue", "agi"))
+    SW.NewProfile(key, "Empty")
+    SW.Reset(key)
+    SW.UseProfile(key, nil)
+    SW.UseProfile(key, "Empty")
+    check("a profile with no changes keeps nothing in the live changes", state.account.statWeights[key] == nil
+        and SW.Profile(key) == "Empty")
+    check("profiles are kept for the account, per spec", type(state.account.statWeightProfiles[key].saved) == "table")
+    state.account.statWeightProfiles[key] = "broken"
+    check("a broken saved entry reads as no profiles", SW.Profile(key) == nil and #SW.Profiles(key) == 0)
+end
+
+-------------------------------------------------------------------------------
+--  Pawn: your weights as a Pawn scale, and Pawn's scales read through its API as a profile
+-------------------------------------------------------------------------------
+do
+    local ns, _, env = Fixture("ROGUE")
+    local SW = ns.StatWeights
+    local key = "combat-rogue"
+    SW.Set(key, "agi", 1.25)
+    local tag = SW.ExportPawn(key)
+    check("a Pawn scale tag named for the spec, for the class", tag:find('^%( Pawn: v1: "Combat": Class=Rogue, ')
+        and tag:find(" %)$"))
+    check("its stats in Pawn's names, a melee weapon's dps as MeleeDps", tag:find("Agility=1.25", 1, true)
+        and tag:find("MeleeDps=", 1, true) and not tag:find("RangedDps", 1, true))
+    check("no stat at 0, no number Pawn cannot read", not tag:find("=0[,%s]") and not tag:find("e%-"))
+    local before = {}
+    for stat, worth in pairs(SW.For(key)) do before[stat] = worth end
+    SW.Reset(key)
+    check("our own Import reads it back", SW.Import(tag, key))
+    local same = true
+    for stat, worth in pairs(before) do
+        if math.abs((SW.For(key)[stat] or 0) - worth) > 0.001 then same = false end
+    end
+    check("to the same weights", same)
+    check("a hunter's weapon is its ranged one", SW.ExportPawn("marksmanship-hunter"):find("RangedDps=", 1, true)
+        and not SW.ExportPawn("marksmanship-hunter"):find("MeleeDps", 1, true))
+    check("nothing for a spec that is not there", SW.ExportPawn("nobody") == "")
+    local enh = SW.ExportPawn("enhancement-shaman")
+    check("spell hit and crit go out summed into Pawn's one hit and one crit", enh:find("HitRating=34.1,", 1, true)
+        and enh:find("CritRating=24.8,", 1, true) and not enh:find("SpellHitRating", 1, true)
+        and not enh:find("SpellCritRating", 1, true))
+    SW.NewProfile(key, 'My "best"')
+    check("a profile's name, without quotes", SW.ExportPawn(key):find('^%( Pawn: v1: "My best": '))
+    SW.UseProfile(key, nil)
+
+    env.C_AddOns = { IsAddOnLoaded = function() return false end }
+    check("without Pawn, no scales", SW.PawnScales() == nil)
+    env.C_AddOns = { IsAddOnLoaded = function(name) return name == "Pawn" end }
+    local ready = false
+    env._G.PawnIsReady = function() return ready end
+    check("Pawn loading, not ready yet: no scales", SW.PawnScales() == nil)
+    ready = true
+    local VALUES = {
+        a = { Agility = 2, HitRating = 9, MeleeDps = 3, Dps = 1, Mana = 0.5, IsSword = -1000000, FeralAp = 1 },
+        b = { Mana = 1, IsMace = -1000000 },
+        h = { Agility = 1, RangedDps = 6, MeleeDps = 2, Dps = 1 },
+        m = { Intellect = 1, HitRating = 10, CritRating = 8 },
+    }
+    env._G.PawnGetAllScalesEx = function()
+        return { { Name = "a", LocalizedName = "Mine", IsVisible = true },
+            { Name = "b", LocalizedName = "Junk", IsVisible = true }, { Name = "c", LocalizedName = "Off" } }
+    end
+    env._G.PawnGetAllStatValues = function(name) return VALUES[name] end
+    local scales = SW.PawnScales()
+    check("Pawn's shown scales", #scales == 2 and scales[1].Name == "a" and scales[2].Name == "b")
+    local ok, message = SW.UsePawnScale(scales[1], key)
+    local w = SW.For(key)
+    check("a scale becomes a profile, in use, named for it", ok and SW.Profile(key) == "Pawn: Mine"
+        and message:find("Pawn: Mine", 1, true))
+    check("its stats ours: dps summed, what we have no stat for and Pawn's unusable marks left out", w.agi == 2
+        and w.hit == 9 and w.dps == 4 and (w.str or 0) == 0 and (w.sta or 0) == 0)
+    VALUES.a.Agility = 5
+    SW.UsePawnScale(scales[1], key)
+    local names = SW.Profiles(key)
+    check("read again, the same profile takes the new weights", SW.For(key).agi == 5 and #names == 2)
+    ok = SW.UsePawnScale(scales[2], key)
+    check("a scale with no stat we read is refused and makes no profile", not ok and #SW.Profiles(key) == 2)
+    SW.UsePawnScale({ Name = "h", LocalizedName = "Hunt" }, "marksmanship-hunter")
+    check("a hunter's scale leaves its melee weapon dps out", SW.For("marksmanship-hunter").dps == 7)
+    SW.UsePawnScale({ Name = "m", LocalizedName = "Fire" }, "fire-mage")
+    local mage = SW.For("fire-mage")
+    check("a caster's scale reads hit and crit as spell hit and spell crit", mage.shit == 10 and mage.scrit == 8
+        and (mage.hit or 0) == 0 and (mage.crit or 0) == 0)
+    ok = SW.UsePawnScale({ Name = "a", LocalizedName = "|cffff0000Red|r|Hurl:x|h" }, key)
+    check("a scale's name with escape codes is kept as plain text", ok and not SW.Profile(key):find("|", 1, true))
+end
+
+do
+    local ns = Fixture("MAGE")
+    local SW = ns.StatWeights
+    local key = "frost-mage"
+    local before = {}
+    for stat, worth in pairs(SW.For(key)) do before[stat] = worth end
+    local tag = SW.ExportPawn(key)
+    SW.Set(key, "shit", 1)
+    local same = SW.Import(tag, key)
+    for stat, worth in pairs(before) do
+        if math.abs((SW.For(key)[stat] or 0) - worth) > 0.001 then same = false end
+    end
+    check("a caster's Pawn scale reads back to the same spell hit and crit", same)
 end
 
 -------------------------------------------------------------------------------
@@ -949,7 +1379,7 @@ do
     env.UnitLevel = function() return 60 end
     env.GetManaRegenFromSpirit = function() return 10, 1.5 end
     -- Every item here is leather; whether a priest can wear it is its own check.
-    ns.ClassCanUse = nil
+    ns.ClassCanWear = nil
     SW.PickSpec("holy-priest")
     S.Set("enabled", true)
     local OnItem = state.postCalls[1]
@@ -973,8 +1403,105 @@ do
     local lines = table.concat(Lines(10), " ")
     check("its own line, beside the healing one", lines:find("% mana|r", 1, true) and lines:find("Holy", 1, true))
     check("nothing for an item with no mana", not table.concat(Lines(1), " "):find("mana", 1, true))
+    env.UnitLevel, state.worn[16] = function() return 5 end, 40
+    check("nor for a weapon that only hits harder, before talents", SW.BestGain(41, "item:41", mana, SW.Power(mana)) == nil)
+    env.UnitLevel, state.worn[16] = function() return 60 end, nil
     SW.PickSpec("shadow-priest")
     check("not for a damage spec", not table.concat(Lines(10), " "):find("mana", 1, true))
+end
+
+-------------------------------------------------------------------------------
+--  What a class can wear, for upgrades: any armor up to its heaviest at its level, not only the
+--  armor the BiS List keeps it to (a druid healing in cloth still sees its upgrades)
+-------------------------------------------------------------------------------
+do
+    local ns = Fixture("DRUID")
+    local Wear = ns.Shared.Items.ClassCanWear
+    local function Armor(sub) return { 4, sub, nil, 1 } end
+    check("a druid can wear cloth and leather", Wear("DRUID", Armor(1), 30) and Wear("DRUID", Armor(2), 30))
+    check("but not mail", not Wear("DRUID", Armor(3), 60))
+    check("a hunter wears mail from 40, not before", not Wear("HUNTER", Armor(3), 39) and Wear("HUNTER", Armor(3), 40)
+        and Wear("HUNTER", Armor(1), 39))
+    check("a warrior wears plate from 40", not Wear("WARRIOR", Armor(4), 39) and Wear("WARRIOR", Armor(4), 40))
+    check("a mage only cloth", Wear("MAGE", Armor(1), 60) and not Wear("MAGE", Armor(2), 60))
+    check("shields and relics keep the class rules", not Wear("DRUID", Armor(6), 60) and Wear("DRUID", Armor(8), 60)
+        and not Wear("PALADIN", Armor(8), 60) and Wear("PALADIN", Armor(6), 60))
+    check("a cloak or necklace is anyone's", Wear("WARRIOR", Armor(0), 10))
+    check("weapons as before", Wear("DRUID", { 2, 10, nil, 1 }, 10) and not Wear("DRUID", { 2, 7, nil, 1 }, 60))
+    check("polearms from 20, druids too", not Wear("HUNTER", { 2, 6, nil, 1 }, 19) and Wear("HUNTER", { 2, 6, nil, 1 }, 20)
+        and Wear("DRUID", { 2, 6, nil, 1 }, 20))
+end
+
+-------------------------------------------------------------------------------
+--  Plan for Other Characters: a character kept when played, then weighed in place of you
+-------------------------------------------------------------------------------
+do
+    local ns, state, env = Fixture("ROGUE")
+    local SW, Items = ns.StatWeights, ns.Shared.Items
+    local timers = {}
+    env.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+    env.IsLoggedIn = function() return true end
+    env.UnitGUID = function() return state.guid or "Player-Rogue" end
+    env.GetUnitName = function() return "Neo" end
+    env.UnitFactionGroup = function() return "Alliance" end
+    env.UnitRace = function() return "Human", "Human", 1 end
+    env.UnitClass = function() return "Rogue", "ROGUE", 4 end
+    ns.RealmName = function() return "Realm" end
+    state.worn = { [10] = 1 }
+    state.spent = { 0, 31, 0 }
+
+    ns.Apply()
+    check("off: nothing is kept", state.account.characters == nil and #timers == 0)
+    check("and there is no one to plan for", not SW.CanPlan())
+    SW.Settings.Set("planAlts", true)
+    check("on: a reading waits for the login burst", #timers == 1)
+    timers[1]()
+    local me = state.account.characters["Player-Rogue"]
+    check("you are kept with your gear, class and level", me.gear[10] == "item:1" and me.class == "ROGUE"
+        and me.level == 60 and me.faction == "Alliance")
+    check("and what weighing needs", me.plan.classID == 4 and me.plan.raceID == 1 and me.plan.charKey == "Neo-Realm"
+        and me.plan.talentSpec == "combat-rogue" and me.plan.stats[2] == 50 and me.plan.hit == 0)
+    check("you are not a choice for yourself", not SW.CanPlan())
+
+    state.account.characters["Player-Mage"] = { guid = "Player-Mage", name = "Alt", realm = "Realm",
+        faction = "Horde", class = "MAGE", level = 40, gear = { [10] = "item:9" },
+        plan = { classID = 8, raceID = 5, charKey = "Alt-Realm", talentSpec = "fire-mage", dualWield = false,
+            stats = { 20, 20, 20, 100, 20 }, hit = 0, spellHit = 0, mainSpeed = 2 } }
+    state.account.alts = { ["Realm-Horde"] = { Alt = { bags = { [2] = 1 }, bank = { [3] = 1 } } } }
+    check("another kept character is a choice", SW.CanPlan() and SW.PlanChoices()[1].name == "Alt")
+
+    local fired = 0
+    SW.OnPlan(function() fired = fired + 1 end)
+    SW.PlanFor(state.account.characters["Player-Mage"])
+    check("picking it tells the listeners", fired == 1)
+    check("the class, level, faction and race are its", SW.Class() == "MAGE" and SW.Level() == 40
+        and SW.Faction() == "Horde" and SW.ClassID() == 8 and SW.RaceID() == 5 and not SW.CanDualWield())
+    check("its specs are its class's", SW.ClassSpecs()[1].class == "MAGE" and SW.ActiveSpec() == "fire-mage")
+    SW.PickSpec("frost-mage")
+    check("a spec picked for it is kept under its own key", state.account.statWeightSpec["Alt-Realm"] == "frost-mage"
+        and SW.PickedSpec() == "frost-mage" and state.account.statWeightSpec["Neo-Realm"] == nil)
+    check("what is worn is its", Items.WornID(10) == 9 and Items.WornLink(10) == "item:9" and Items.Wearing(10, 9))
+    check("what it owns is its gear, bags and bank", Items.Owned(9) and Items.Owned(2) and Items.Owned(3)
+        and not Items.Owned(1))
+    local weights = SW.For("frost-mage")
+    local expected = 0
+    for i, key in ipairs({ "str", "agi", "sta", "int", "spi" }) do
+        expected = expected + (weights[key] or 0) * ({ 20, 20, 20, 100, 20 })[i]
+    end
+    expected = expected + SW.Worth(ITEMS[9][2], weights, 0, true)
+    check("its power is its kept stats and gear", math.abs(SW.Power(weights) - expected) < 1e-6)
+    state.secret = true
+    check("and needs none of your stats, even while they are secret", math.abs(SW.Power(weights) - expected) < 1e-6)
+    state.secret = false
+    check("an item is weighed against its gear, not yours", SW.Gain(10, 10, weights, SW.Power(weights)) ~= nil)
+    check("Healer Mana reads your mana, so not for it", not SW.HealerOn("holy-priest"))
+
+    SW.PlanFor(nil)
+    check("picking yourself puts everything back", SW.Class() == "ROGUE" and Items.WornID(10) == 1
+        and Items.WornLink(10) == "item:1" and fired == 2)
+    SW.PlanFor(state.account.characters["Player-Mage"])
+    SW.Settings.Set("planAlts", false)
+    check("turning it off plans for you again", SW.Planned() == nil and not SW.CanPlan())
 end
 
 print(("test-stat-weights: %d checks passed"):format(checks))

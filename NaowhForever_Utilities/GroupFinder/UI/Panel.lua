@@ -1,4 +1,4 @@
--- Panel.lua: our panel docked to the right of the game's group finder, the Apply button we add to its Browse screen, and when they show (ns.GroupFinder.UI.Panel).
+-- Panel.lua: our panel docked to the right of the game's group finder, the Apply and all-languages Refresh buttons we add to its Browse screen, and when they show (ns.GroupFinder.UI.Panel).
 local ns = _G.NaowhForever
 
 local GF = ns.GroupFinder
@@ -12,7 +12,8 @@ local Parts = ns.Shared.Parts
 local Style = ns.Shared.Style
 
 local FINDER = "Blizzard_GroupFinder_VanillaStyle"
-local TAB_GROUP, TAB_FILTERS, TAB_WHISPERS, TAB_LISTING = "group", "filters", "whispers", "listing"
+local TAB_GROUP, TAB_FILTERS, TAB_WHISPERS, TAB_LISTING, TAB_PLAYERS = "group", "filters", "whispers", "listing",
+    "players"
 local TEXT_TITLE = ns.L("Naowh Forever")
 local TEXT_BROWSE = ns.L("Group Finder extras")
 local TEXT_LISTING = ns.L("Your group")
@@ -20,6 +21,15 @@ local TEXT_HIDE = ns.L("Hide this panel")
 local TEXT_SHOW = ns.L("Show the Naowh Forever panel")
 local TEXT_APPLY = "Apply"
 local TEXT_ASK = "Ask to Join"
+local TEXT_REFRESH = ns.L("Search again, in every language")
+local REFRESH_ICON = "Interface\\Buttons\\UI-RefreshButton"
+local REFRESH_ICON_SIZE = 16
+local REFRESH_ICON_X = -1
+local REFRESH_ICON_PRESSED_X, REFRESH_ICON_PRESSED_Y = -2, -1
+local SQUARE_UP = "Interface\\Buttons\\UI-SquareButton-Up"
+local SQUARE_DOWN = "Interface\\Buttons\\UI-SquareButton-Down"
+local SQUARE_OFF = "Interface\\Buttons\\UI-SquareButton-Disabled"
+local SQUARE_HIGHLIGHT = "Interface\\Buttons\\UI-Common-MouseHilight"
 local TEXT_UNREAD = " (%d)"
 local TEXT_AUTO_ROLE = "Set my role when I join a group"
 local TEXT_SOUND = "Sound when someone applies"
@@ -27,18 +37,24 @@ local TEXT_TALLY = ns.L("Your applications")
 local TEXT_TALLY_TIP = ns.L("Joined %d, declined %d, withdrawn %d, no answer %d")
 local TEXT_TALLY_NONE = ns.L("None yet")
 local WHISPERS_TAB = { key = TAB_WHISPERS, label = "Whispers" }
-local BROWSE_TABS = { { key = TAB_GROUP, label = "Picked Group" }, { key = TAB_FILTERS, label = "Filters" }, WHISPERS_TAB }
-local LISTING_TABS = { { key = TAB_LISTING, label = "Your Group" }, WHISPERS_TAB }
+local PLAYERS_TAB = { key = TAB_PLAYERS, label = "Players" }
+local BROWSE_TABS = { { key = TAB_GROUP, label = "Picked Group" }, { key = TAB_FILTERS, label = "Filters" }, WHISPERS_TAB,
+    PLAYERS_TAB }
+local LISTING_TABS = { { key = TAB_LISTING, label = "Your Group" }, WHISPERS_TAB, PLAYERS_TAB }
 
 local Panel = {}
 UI.Panel = Panel
 
-local panel, sideTab, applyButton
+local panel, sideTab, applyButton, refreshButton
 local built, hooked, queued = false, false, false
 local mode
 local picked = { browse = TAB_GROUP, listing = TAB_LISTING }
 
 function UI.Selected()
+    if ns.FinderRolesSelected then
+        local shown, id = ns.FinderRolesSelected()
+        if shown then return id and Listings.ById(id) end
+    end
     local selection = LFGBrowseFrame.selectionBehavior
     if not selection:HasSelection() then return nil end
     local node = selection:GetSelectedElementData()[1]
@@ -164,10 +180,12 @@ local function BuildPanel()
     panel.filters = UI.Filters.Build(panel.child)
     panel.listing = UI.Listing.Build(panel.child)
     panel.whispers = UI.WhispersView.Build(panel.child)
+    panel.players = UI.PlayersView.Build(panel.child)
     panel.views = { [TAB_GROUP] = panel.picked, [TAB_FILTERS] = panel.filters, [TAB_LISTING] = panel.listing,
-        [TAB_WHISPERS] = panel.whispers }
+        [TAB_WHISPERS] = panel.whispers, [TAB_PLAYERS] = panel.players }
     panel.refresh = { [TAB_GROUP] = UI.Picked.Refresh, [TAB_FILTERS] = UI.Filters.Refresh,
-        [TAB_LISTING] = UI.Listing.Refresh, [TAB_WHISPERS] = UI.WhispersView.Refresh }
+        [TAB_LISTING] = UI.Listing.Refresh, [TAB_WHISPERS] = UI.WhispersView.Refresh,
+        [TAB_PLAYERS] = UI.PlayersView.Refresh }
     for _, view in pairs(panel.views) do
         view:SetPoint("TOPLEFT")
         view:SetWidth(inner - Style.SCROLLBAR)
@@ -206,6 +224,65 @@ local function BuildApply()
         local entry = UI.Selected()
         if entry and entry.leader and GF.Filter.Solo(entry) then GF.Whispers.Invited(entry.leader) end
     end)
+    if ns.FinderRolesMenu then
+        local menuID
+        hooksecurefunc(ns, "FinderRolesMenu", function(id) menuID = id end)
+        hooksecurefunc(C_PartyInfo, "InviteUnit", function(name)
+            local entry = menuID and Listings.ById(menuID)
+            menuID = nil
+            if entry and entry.leader == name and GF.Filter.Solo(entry) then GF.Whispers.Invited(name) end
+        end)
+    end
+    if ns.FinderRolesMenuItems then
+        hooksecurefunc(ns, "FinderRolesMenuItems", function(root, id)
+            local entry = GF.On() and Listings.ById(id) or nil
+            if UI.Picked.CanApply(entry) then
+                root:CreateButton(ns.L(TEXT_APPLY), function()
+                    local now = Listings.ById(id)
+                    if UI.Picked.CanApply(now) then UI.Picked.Apply(now) end
+                end)
+            elseif UI.Picked.CanAsk(entry) then
+                root:CreateButton(ns.L(TEXT_ASK), function()
+                    local now = Listings.ById(id)
+                    if UI.Picked.CanAsk(now) then GF.Whispers.Ask(now) end
+                end)
+            end
+        end)
+    end
+end
+
+local function BuildRefresh()
+    local native = LFGBrowseFrame.RefreshButton
+    refreshButton = CreateFrame("Button", nil, LFGBrowseFrame)
+    refreshButton:SetAllPoints(native)
+    refreshButton:SetFrameLevel(native:GetFrameLevel() + 1)
+    refreshButton:SetNormalTexture(SQUARE_UP)
+    refreshButton:SetPushedTexture(SQUARE_DOWN)
+    refreshButton:SetDisabledTexture(SQUARE_OFF)
+    refreshButton:SetHighlightTexture(SQUARE_HIGHLIGHT, "ADD")
+    local icon = refreshButton:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture(REFRESH_ICON)
+    icon:SetSize(REFRESH_ICON_SIZE, REFRESH_ICON_SIZE)
+    icon:SetPoint("CENTER", REFRESH_ICON_X, 0)
+    refreshButton:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        GF.Search.AllLanguages()
+    end)
+    refreshButton:SetScript("OnMouseDown", function()
+        icon:SetPoint("CENTER", REFRESH_ICON_PRESSED_X, REFRESH_ICON_PRESSED_Y)
+    end)
+    refreshButton:SetScript("OnMouseUp", function() icon:SetPoint("CENTER", REFRESH_ICON_X, 0) end)
+    refreshButton:SetMotionScriptsWhileDisabled(true)
+    ns.Tooltip(refreshButton, TEXT_REFRESH)
+end
+
+local function PaintRefresh(on)
+    local all = on and GF.Search.AllLanguagesOn()
+    refreshButton:SetShown(all)
+    local alpha = all and 0 or 1
+    local native = LFGBrowseFrame.RefreshButton
+    if native:GetAlpha() ~= alpha then native:SetAlpha(alpha) end
+    if all then refreshButton:SetEnabled(GF.Search.CanSearchAll()) end
 end
 
 local function PaintApply()
@@ -225,6 +302,7 @@ local function Draw()
     if not built then return end
     local on = GF.On()
     applyButton:SetShown(on)
+    PaintRefresh(on)
     mode = on and Mode() or nil
     local open = mode ~= nil and S.Get("panelOpen")
     panel:SetShown(open)
@@ -277,6 +355,7 @@ local function Install()
     BuildPanel()
     BuildSideTab()
     BuildApply()
+    BuildRefresh()
     built = true
     UI.Rows.Hook()
     LFGParentFrame:HookScript("OnShow", Panel.Refresh)
@@ -285,6 +364,7 @@ local function Install()
         frame:HookScript("OnHide", Panel.Refresh)
     end
     hooksecurefunc(LFGBrowseFrame, "UpdateButtonState", Panel.Refresh)
+    if ns.FinderRolesChanged then hooksecurefunc(ns, "FinderRolesChanged", Panel.Refresh) end
     Panel.Refresh()
     UI.Rows.Refresh()
 end
@@ -305,7 +385,8 @@ local function Sync()
 end
 
 for _, what in ipairs({ "card", "applied", "received", "declined", "invitedAs", "listing", "listings", "filter",
-    "group", "applicant", "applicantExpired", "withdrawn", "tally", "noreply", "offline", "whispers", "asked" }) do
+    "group", "applicant", "applicantExpired", "withdrawn", "tally", "noreply", "offline", "whispers", "asked",
+    "players", "allLanguages" }) do
     GF.Listen(what, Panel.Refresh)
 end
 GF.Listen("newApplicant", OnNewApplicant)
@@ -313,7 +394,8 @@ GF.Listen("newApplicant", OnNewApplicant)
 S.OnChange(function(key)
     if key == "enabled" then
         Sync()
-    elseif key == "panelOpen" or key == "autoRole" or key == "applySound" or key == "hideDeclined" then
+    elseif key == "panelOpen" or key == "autoRole" or key == "applySound" or key == "hideDeclined"
+        or key == "autoReply" or key == "replyMessage" or key == "lootRules" or key == "allLanguages" then
         Panel.Refresh()
     end
 end)

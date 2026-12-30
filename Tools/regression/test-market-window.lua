@@ -40,7 +40,7 @@ local function Frame()
     function f:SetFrameStrata(s) self.strata = s end
     function f:Raise() self.raised = true end
     function f:GetFrameStrata() return self.strata end
-    function f:SetText() end
+    function f:SetText(text) self.text = text end
     function f:SetVertexColor() end
     function f:SetShown(on) if on then self:Show() else self:Hide() end end
     function f:SetTexture() end
@@ -61,7 +61,9 @@ local function Page()
 end
 
 local placed, moves, freeStops = 0, {}, 0
-local bars, tabBars, settings, closes, scans, escapes = {}, {}, { postKeys = false }, 0, 0, 0
+local ordersOn = false
+local settingChanged
+local bars, tabBars, settings, closes, scans, escapes = {}, {}, { postKeys = false, hiddenTabs = {} }, 0, 0, 0
 local ns = {
     THEME = { muted = {} },
     L = function(text) return text end,
@@ -70,7 +72,8 @@ local ns = {
     Market = {
         Style = { WINDOW_W = 1144, WINDOW_H = 650, WINDOW_HEADER = 50, WINDOW_PAD = 10, WINDOW_FOOTER = 20, BAR_GAP = 8,
             TAB_H = 26, SMALL_SIZE = 11, HAVE_RGB = {}, WARN_RGB = {} },
-        Settings = { Get = function(key) return settings[key] end },
+        Settings = { Get = function(key) return settings[key] end, OnChange = function(fn) settingChanged = fn end },
+        Orders = { On = function() return ordersOn end },
         Tabs = {
             Build = function(_, _, pages, onPick)
                 local bar = Frame()
@@ -126,14 +129,19 @@ local fn = assert(loadfile("NaowhForever_Market/UI/Window.lua"))
 setfenv(fn, env)
 fn()
 local Window, Pages = ns.Market.Window, ns.Market.Pages
-Pages.farm, Pages.reagents, Pages.prices, Pages.ledger = Page(), Page(), Page(), Page()
+Pages.farm, Pages.reagents, Pages.prices, Pages.ledger, Pages.writs = Page(), Page(), Page(), Page(), Page()
+Pages.groups = Page()
 Pages.buy, Pages.sell, Pages.mine, Pages.shop = Page(), Page(), Page(), Page()
 ns.UI = { CloseOnEscape = function(self) escapes = escapes + 1; self:Hide() end }
 ns.Professions = { Shopping = {} }
 ns.AuctionScan = function() scans = scans + 1 end
 
-check("its pages are offered to the auction house's tabs", #Window.PAGES == 4 and Window.PAGES[1].key == "farm"
-    and Window.PAGES[4].key == "ledger")
+check("its pages are offered to the auction house's tabs", #Window.PAGES == 6 and Window.PAGES[1].key == "farm"
+    and Window.PAGES[4].key == "ledger" and Window.PAGES[5].key == "writs" and Window.PAGES[6].key == "groups")
+check("Writs only with Crates & Writs on", not Window.Listed(Window.PAGES[5]) and Window.Listed(Window.PAGES[1]))
+ordersOn = true
+check("and then it is", Window.Listed(Window.PAGES[5]))
+ordersOn = false
 check("the prices page is labelled Price Graph", Window.PAGES[3].key == "prices" and Window.PAGES[3].label == "Price Graph")
 
 local ah = Frame()
@@ -241,10 +249,11 @@ check("Full Window shows it over Blizzard's window, from its top left corner", w
 check("a strata above Blizzard's", window.strata == "HIGH")
 check("as big as its own size, or Blizzard's window and its tabs in its scale",
     window.w == 1144 and window.h == 538 / 0.8 + 40)
-check("with every page as a tab: Buy, Sell, My Auctions, Shopping List, Farm, Price Graph, Reagents and Ledger",
-    fullBar and fullBar.shown and not tabBars[1].shown and #fullBar.pages == 8 and fullBar.pages[1].key == "buy"
+check("with every page as a tab: Buy, Sell, My Auctions, Shopping List, Farm, Price Graph, Reagents, Ledger, Writs and Groups",
+    fullBar and fullBar.shown and not tabBars[1].shown and #fullBar.pages == 10 and fullBar.pages[1].key == "buy"
     and fullBar.pages[4].key == "shop" and fullBar.pages[5].key == "farm" and fullBar.pages[6].key == "prices"
-    and fullBar.pages[7].key == "reagents" and fullBar.pages[8].key == "ledger")
+    and fullBar.pages[7].key == "reagents" and fullBar.pages[8].key == "ledger" and fullBar.pages[9].key == "writs"
+    and fullBar.pages[10].key == "groups")
 check("on Buy", Pages.buy.shown and fullBar.painted == "buy")
 check("with Scan Prices and Blizzard's window in its title bar", bars["Scan Prices"].shown
     and bars["Blizzard's Auction House"].shown)
@@ -258,6 +267,15 @@ check("Sell is the panel's page, moved here and not built again", Pages.sell.sho
     and Pages.sell.builds == 1 and Pages.sell.parent.parent ~= panelBody)
 bars["Scan Prices"].click()
 check("Scan Prices scans", scans == 1)
+ns.AuctionScanProgress = function(target)
+    check("the progress fill uses the full window scan button", target == bars["Scan Prices"])
+    return 50, "Scanning 50%", "1000 / 2000 listings"
+end
+ns.MarketScanProgress()
+check("live progress replaces the previous summary", window.status.text == "Scanning 50%   1000 / 2000 listings")
+ns.AuctionScanProgress = nil
+ns.MarketScanProgress()
+check("finished scans restore the summary", window.status.text == "")
 moves = {}
 window.scripts.OnDragStart(window)
 window.scripts.OnDragStop(window)
@@ -292,6 +310,35 @@ check("put away while the UI is hidden, Sell still lets go", not Pages.sell.show
 Window.Open("farm")
 check("so Farm opens alone afterwards", Pages.farm.shown and not Pages.sell.shown)
 window:Hide()
+ordersOn = true
+Window.Open("writs")
+check("Writs opens with Crates & Writs on", Pages.writs.shown)
+window:Hide()
+ordersOn = false
+Window.Open()
+check("and with it off, the window opens on Farm instead", Pages.farm.shown and not Pages.writs.shown)
+ordersOn = true
+Window.Open("writs")
+ordersOn = false
+settingChanged("cratesWrits")
+check("turned off while Writs shows, the window moves to Farm", Pages.farm.shown and not Pages.writs.shown)
+settings.hiddenTabs = { farm = true }
+check("a tab hidden in the settings is not listed", not Window.Listed(Window.PAGES[1])
+    and Window.Listed(Window.PAGES[2]))
+settingChanged("hiddenTabs")
+check("hidden while it shows, the window moves to the first tab still listed", Pages.reagents.shown
+    and not Pages.farm.shown)
+window:Hide()
+Window.Open("farm")
+check("and a hidden tab does not open", Pages.reagents.shown and not Pages.farm.shown)
+window:Hide()
+Window.Cover(ah, function() asides = asides + 1 end)
+settings.hiddenTabs = { sell = true }
+settingChanged("hiddenTabs")
+check("over the auction house, a hidden page moves to the first tab still listed", Pages.buy.shown
+    and not Pages.sell.shown)
+settings.hiddenTabs = {}
+Window.Uncover()
 
 Window.DockTo(ah, "reagents", 4, OnPick, OnClose)
 local closedBefore = closed
@@ -352,17 +399,36 @@ check("at the window's own width the strip has all of it", full - farm.ZONES_W -
 check("the strip's full layout leaves its item's name room too", farm.STRIP_FULL_W - strip - farm.PANE_GAP * 3
     - farm.SPARK_W - farm.KV_W - farm.OPEN_W - farm.ROW_IN >= farm.STRIP_ICON * 2)
 
-local told, on = {}, false
+local told, on, watched = {}, false, {}
 local M = ns.Market
 M.On = function() return on end
 M.BagWorth = { Changed = function() told[#told + 1] = "bags" end }
 M.Crafts = { Changed = function() told[#told + 1] = "crafts" end }
 M.Farm = { Changed = function() told[#told + 1] = "farm" end }
+M.Watch = { Target = function(id) return watched[id] end }
+M.Dock = { Refresh = function() told[#told + 1] = "dock" end }
 ns.MarketPricesSeen({ 2589 }, 1)
 check("prices seen at the auction house reach nothing with The Market off", #told == 0)
 on = true
 ns.MarketPricesSeen({ 2589 }, 1)
 check("and with it on, Bag Worth, Crafts and Farm, without a redraw or the price history, which takes medians",
     table.concat(told, ", ") == "bags, crafts, farm")
+told = {}
+watched[2589] = 100
+ns.MarketPricesSeen({ 7909, 2589 }, 2)
+check("a new price for a watched item redraws the panel, so the Watch List shows it",
+    table.concat(told, ", ") == "bags, crafts, farm, dock")
+told = {}
+M.History = { Record = function() told[#told + 1] = "history" end }
+M.Watch.Scanned = function() told[#told + 1] = "watch" end
+M.Sell = { PricesChanged = function() told[#told + 1] = "sell" end }
+ns.MarketRefresh()
+check("a refresh alone leaves Sell's holds", not table.concat(told, ", "):find("sell", 1, true))
+ns.MarketMediansChanged()
+check("new medians let Sell release what it held for want of a fresh Market Value", told[#told] == "sell")
+on = false
+told = {}
+ns.MarketMediansChanged()
+check("and reach nothing with The Market off", #told == 0)
 
 print(("test-market-window: %d checks passed"):format(checks))

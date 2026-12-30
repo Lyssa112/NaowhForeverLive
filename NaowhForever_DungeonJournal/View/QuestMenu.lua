@@ -10,14 +10,16 @@ local T = ns.THEME
 local QUEST_CODE = J.Style.QUEST_CODE
 
 local CHAIN_STATE = {
-    active = QUEST_CODE.active .. ns.L("In log|r"), done = QUEST_CODE.done .. ns.L("Finished|r"),
-    todo = QUEST_CODE.done .. ns.L("Not done|r"),
+    active = QUEST_CODE.active .. ns.L("In log|r"), done = J.Style.DONE_MARK,
+    todo = QUEST_CODE.done .. ns.L("Not done|r"), lost = QUEST_CODE.done .. ns.L("Unavailable|r"),
 }
 
 local TEXT_CHAIN_TITLE = ns.L("%s: step %d of %d")
 local TEXT_CHAIN_HINT = ns.L("Click a step for a waypoint.")
 local TEXT_STEP = "%d.  %s  %s"
 local TEXT_STEP_DONE = "%d.  %s|r  "
+local TEXT_CRUMB = "-  %s  %s"
+local TEXT_BREADCRUMB = ns.L("(optional breadcrumb)")
 local TEXT_DUNGEON_QUEST = ns.L("(dungeon quest)")
 local TEXT_INSIDE = "  %s %s"
 local INSIDE_MARK = Parts.Inline(J.Style.SKULL, T.muted)
@@ -30,21 +32,43 @@ local TEXT_WAYPOINT = ns.L("Waypoint")
 local TEXT_SHOW_CHAIN = ns.L("Show Chain")
 local TEXT_COPY_WOWHEAD = ns.L("Copy Wowhead Link")
 local TEXT_QUEST_ID = ns.L("Quest ID")
+local TEXT_HIDE, TEXT_UNHIDE = ns.L("Hide Quest"), ns.L("Unhide Quest")
+
+local crumbs = {}
 
 local function StepLine(i, state, id, name, own)
     local text = TEXT_STEP:format(i, name, CHAIN_STATE[state])
     if state == "done" then text = QUEST_CODE.done .. TEXT_STEP_DONE:format(i, name) .. CHAIN_STATE.done end
     if i == own then text = text .. "  " .. ns.Color("accentSoft", TEXT_DUNGEON_QUEST) end
+    if Quests.Breadcrumb(id) then text = text .. "  " .. ns.Color("muted", TEXT_BREADCRUMB) end
     local inside = Quests.Inside(id)
     if inside then text = text .. ns.Color("muted", TEXT_INSIDE:format(INSIDE_MARK, inside)) end
     return text
 end
 
+local function CrumbState(crumb)
+    local kind = Quests.Kind(crumb)
+    if kind == "done" or kind == "lost" then return kind end
+    return Quests.InLog(kind) and "active" or "todo"
+end
+
+local function AddBreadcrumb(root, crumb)
+    local state = CrumbState(crumb)
+    local text = TEXT_CRUMB:format(Quests.Name(crumb), CHAIN_STATE[state]) .. "  " .. ns.Color("muted", TEXT_BREADCRUMB)
+    if state == "todo" or state == "active" then
+        root:CreateButton(text, function() Quests.Waypoint(crumb) end)
+    else
+        root:CreateTitle(text, WHITE_FONT_COLOR)
+    end
+end
+
 local function AddStep(root, i, step, own)
     local state, id = Quests.StepState(step)
+    local crumb = Quests.Breadcrumb(id)
+    if crumb and state == "todo" then state = CrumbState(crumb) end
     local name = Quests.StepName(id)
     local text = StepLine(i, state, id, name, own)
-    if state ~= "done" and (state == "active" or Quests.StepHasSpot(step, id)) then
+    if state == "active" or state == "todo" and Quests.StepHasSpot(step, id) then
         root:CreateButton(text, function() Quests.StepWaypoint(step, state, id, name) end)
     else
         root:CreateTitle(text, WHITE_FONT_COLOR)
@@ -57,8 +81,9 @@ local function OpenChain(owner, quest)
     local logged = Quests.LoggedID(quest)
     GameTooltip:Hide()
     ns.ContextMenu(owner, function(_, root)
-        root:CreateTitle(TEXT_CHAIN_TITLE:format(Quests.Name(quest), own, #chain))
+        root:CreateTitle(TEXT_CHAIN_TITLE:format(Quests.Name(quest), (Quests.ChainAt(chain)), #chain))
         root:CreateTitle(ns.Color("muted", TEXT_CHAIN_HINT))
+        for _, crumb in ipairs(Quests.ChainBreadcrumbs(chain, crumbs)) do AddBreadcrumb(root, crumb) end
         for i, step in ipairs(chain) do AddStep(root, i, step, own) end
         if not logged then return end
         root:CreateDivider()
@@ -122,6 +147,8 @@ local function OpenQuestMenu(owner, entry)
         if canWaypoint then root:CreateButton(TEXT_WAYPOINT, function() Quests.Waypoint(quest) end) end
         if Quests.Chain(quest) then root:CreateButton(TEXT_SHOW_CHAIN, function() OpenChain(owner, quest) end) end
         if logged then root:CreateButton(TEXT_TRACK, function() Quests.Track(logged) end) end
+        local hidden = Quests.IsHidden(quest)
+        root:CreateButton(hidden and TEXT_UNHIDE or TEXT_HIDE, function() Quests.SetHidden(quest, not hidden) end)
         root:CreateDivider()
         root:CreateButton(TEXT_COPY_WOWHEAD, function()
             ns.ShowCopyCard("quest", TEXT_QUEST_ID, quest[QUEST.ID], name)

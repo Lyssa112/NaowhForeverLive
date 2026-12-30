@@ -10,12 +10,13 @@ local Farm, Spark = Market.Farm, Market.Spark
 
 local TEXT_SIZE, SMALL_SIZE, BUTTON_H = St.TEXT_SIZE, St.SMALL_SIZE, St.BUTTON_H
 local ZONES_W, PANE_GAP, HEAD_H, ZONE_ROW_H, ZONE_ICON, ZONE_ICONS = 250, 12, 62, 52, 16, 5
-local FILTER_H, FILTERS_H, TICK = 20, 132, 12
+local FILTER_H, FILTERS_H, TICK, HIDDEN_ROW = 20, 232, 12, 11
 local MAP_HEAD_H, STRIP_H, STRIP_ICON, SPARK_W, SPARK_H = 44, 74, 40, 200, 40
 local ROW_IN, GAP, SUB_GAP, BAR_H, SCROLL_IN = 8, 6, 4, 3, 4
 local PIN_MIN, PIN_GROW, PIN_RING = 10, 12, 2
 local LINE_THICK, LINE_ALPHA, LOCKED_ALPHA, PICKED_ALPHA, OTHER_ALPHA = 2, 0.55, 0.35, 0.3, 0.2
 local LAYER = 1
+local DRAG_MIN, AREA_FILL = 8, 0.08
 local OPEN_W, LOOP_W = 110, 120
 local KV_W, KV_NARROW_W = 150, 130
 local STRIP_FULL_W = 680
@@ -29,10 +30,19 @@ local TEXT_NO_POOLS = ns.L("Fish anywhere in this zone's water. Pools you fish f
 local TEXT_OPEN = ns.L("Open Map")
 local TEXT_LOOP = ns.L("Start Loop")
 local TEXT_LOOP_TIP = ns.L("Waypoints through the loop, nearest stop first, each placed when you reach the last.")
+local TEXT_STOP, TEXT_STOP_TIP = ns.L("Stop Loop"), ns.L("Clears the waypoint and ends the loop.")
 local TEXT_LOOP_TITLE = ns.L("%s loop")
 local TEXT_HERBS, TEXT_VEINS, TEXT_LOCKED = ns.L("Herbs"), ns.L("Veins"), ns.L("Nodes I can't gather yet")
 local TEXT_SKINS, TEXT_FISH = ns.L("Beasts to skin"), ns.L("Fishing")
 local TEXT_PLAN = ns.L("Plan at max skill")
+local TEXT_LOOP_EVERY = ns.L("Loop every spot")
+local TEXT_MODE = ns.L("Farm mode")
+local TEXT_MODE_TIP = ns.L("Shows every spot of the running loop on the minimap and runs the Loot Session with it.")
+local TEXT_SKIP = ns.L("Skip likely empty stops")
+local TEXT_SKIP_TIP = ns.L("In farm mode, goes past stops you gathered that are likely still empty.")
+local TEXT_SHARE = ns.L("Share gathers with my party")
+local TEXT_SHARE_TIP = ns.L("In farm mode, fades what your party gathered and keeps you off the stop they ride to, if they share too.")
+local MODE_KEYS = { farmMode = true, farmSkip = true, farmShare = true }
 local TEXT_NOT_READY = ns.L("Farm needs Quality of Life (Glimmer's herb and vein map) and Professions turned on.")
 local TEXT_NO_ZONES = ns.L("No zone has anything for your skills. Learn Herbalism, Mining, Skinning or Fishing, or turn on what you gather below.")
 local TEXT_NEEDS = { herb = ns.L("Herbalism %d"), ore = ns.L("Mining %d"), skin = ns.L("Skinning %d"),
@@ -41,8 +51,18 @@ local TEXT_REQUIRES = { herb = ns.L("Requires Herbalism %d"), ore = ns.L("Requir
     skin = ns.L("Requires Skinning %d"), fish = ns.L("Requires Fishing %d") }
 local TEXT_CAMP = ns.L("%d here, level %d to %d")
 local TEXT_NODE = ns.L("About %s a node")
+local TEXT_SAMPLE = ns.L("Value per node after fees (%d nodes gathered)")
+local TEXT_DEFAULT = ns.L("Default yield: %g per node, priced after fees")
+local TEXT_DROP = ns.L("%s x %d total")
+local TEXT_ITEM = ns.L("Item %d")
+local nodeDrops = {}
 local TEXT_PICKED = ns.L("Gathered %s")
 local TEXT_LOOP_ONLY, TEXT_LOOP_ALL = ns.L("Click to loop only this"), ns.L("Click to loop everything")
+local TEXT_LOOP_ADD, TEXT_LOOP_DROP = ns.L("Click to add this to the loop"), ns.L("Click to take this off the loop")
+local TEXT_HIDE_HINT = ns.L("Right-click to hide this")
+local TEXT_AREA_HINT, TEXT_AREA_CLEAR = ns.L("Drag across the map to loop only an area"),
+    ns.L("Right-click the map to clear the area")
+local TEXT_HIDDEN, TEXT_SHOW_AGAIN, TEXT_SHOW_ALL = ns.L("Hidden (%d)"), ns.L("Click to show again"), ns.L("Show All")
 local TEXT_SCAN_PRICE = ns.L("at your last scan")
 local TEXT_NO_PRICE = ns.L("no scan price")
 local TEXT_HAVE, TEXT_WORTH, TEXT_A_NODE = ns.L("You have"), ns.L("Worth"), ns.L("A node")
@@ -51,12 +71,13 @@ local FISH_ICON = "Interface\\Icons\\Trade_Fishing"
 local TEXT_SELL = ns.L("Sell %d")
 
 local page, zonePane, zoneScroll, zoneList, zoneNote, skillsText, main, mapHead, nameText, subText
-local canvas, strip, openButton, loopButton
+local canvas, area, strip, openButton, loopButton, hiddenRow
+local drag = { active = false, x = 0, y = 0 }
 local filters = {}
 local zoneRows, pins, tiles, lines = {}, {}, {}, {}
 local picked = { map = nil, kind = nil, item = nil, only = nil }
 local active = false
-local DrawMap
+local DrawMap, DragStart
 
 local Page = { WIDTH = ZONES_W + PANE_GAP + STRIP_FULL_W + St.WINDOW_PAD * 2 }
 Market.Pages.farm = Page
@@ -164,6 +185,10 @@ local function DrawZones()
     zoneNote:SetShown(#zones == 0)
     zoneNote:SetText(Farm.Ready() and TEXT_NO_ZONES or TEXT_NOT_READY)
     skillsText:SetText(TEXT_SKILLS:format(Farm.Skill("herb"), Farm.Skill("ore"), Farm.Skill("skin"), Farm.Skill("fish")))
+    local hidden = #Farm.Hidden()
+    hiddenRow.label:SetText(TEXT_HIDDEN:format(hidden))
+    local c = hidden > 0 and T.fg or T.muted
+    hiddenRow.label:SetTextColor(c.r, c.g, c.b)
     return zones
 end
 
@@ -200,7 +225,42 @@ local function DrawTiles(info, scale)
     for i = n + 1, #tiles do tiles[i]:Hide() end
 end
 
+local function LoopHint(item)
+    local only = picked.only
+    if not only then return TEXT_LOOP_ONLY end
+    if not only[item] then return TEXT_LOOP_ADD end
+    local first = next(only)
+    return next(only, first) and TEXT_LOOP_DROP or TEXT_LOOP_ALL
+end
+
+local function NodeDetails(spot)
+    if spot.kind ~= "herb" and spot.kind ~= "ore" then return end
+    local n = Market.Runs.NodeHaul(spot.id, nodeDrops)
+    local c = T.muted
+    if not n then
+        local yield = Market.C.NODE_YIELD[spot.id] or Market.C.YIELD[spot.kind]
+        GameTooltip:AddLine(TEXT_DEFAULT:format(yield), c.r, c.g, c.b)
+        return
+    end
+    GameTooltip:AddLine(TEXT_SAMPLE:format(n), c.r, c.g, c.b)
+    for _, drop in ipairs(nodeDrops) do
+        local name = C_Item.GetItemNameByID(drop.item) or TEXT_ITEM:format(drop.item)
+        local value = drop.each > 0 and Parts.Coins(math.floor(drop.worth / n)) or TEXT_NO_PRICE
+        GameTooltip:AddDoubleLine(TEXT_DROP:format(name, drop.qty), value, c.r, c.g, c.b, T.fg.r, T.fg.g, T.fg.b)
+    end
+end
+
+local function NodeEnter(frame)
+    local spot = frame.spot
+    if not spot then return end
+    GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
+    GameTooltip:SetText(TEXT_NODE:format(Parts.Coins(spot.value)))
+    NodeDetails(spot)
+    GameTooltip:Show()
+end
+
 local function PinEnter(pin)
+    if drag.active then return end
     local spot = pin.spot
     GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
     GameTooltip:SetText(Farm.SpotName(spot, ""), 1, 1, 1)
@@ -212,26 +272,105 @@ local function PinEnter(pin)
     local c = spot.can and T.muted or St.RED_RGB
     GameTooltip:AddLine(need, c.r, c.g, c.b)
     if spot.value > 0 then GameTooltip:AddLine(TEXT_NODE:format(Parts.Coins(spot.value)), 1, 1, 1) end
+    NodeDetails(spot)
     if spot.picked then
         local m = T.muted
         GameTooltip:AddLine(TEXT_PICKED:format(ns.Shared.Ago(spot.picked)), m.r, m.g, m.b)
     end
     if spot.item and spot.reach and spot.kind ~= "fish" then
         local m = T.muted
-        GameTooltip:AddLine(spot.item == picked.only and TEXT_LOOP_ALL or TEXT_LOOP_ONLY, m.r, m.g, m.b)
+        GameTooltip:AddLine(LoopHint(spot.item), m.r, m.g, m.b)
     end
+    local m = T.muted
+    if spot.item and (spot.kind == "herb" or spot.kind == "ore") then
+        GameTooltip:AddLine(TEXT_HIDE_HINT, m.r, m.g, m.b)
+    end
+    GameTooltip:AddLine(Farm.Area(picked.map) and TEXT_AREA_CLEAR or TEXT_AREA_HINT, m.r, m.g, m.b)
     GameTooltip:Show()
 end
 
-local function PinClicked(pin)
+local function CursorAt()
+    local x, y = GetCursorPosition()
+    local scale = canvas:GetEffectiveScale()
+    local width, height = canvas:GetSize()
+    x = (x / scale - canvas:GetLeft()) / width
+    y = (canvas:GetTop() - y / scale) / height
+    return math.min(1, math.max(0, x)), math.min(1, math.max(0, y))
+end
+
+local function Box(x1, y1, x2, y2)
+    return { math.min(x1, x2), math.min(y1, y2), math.max(x1, x2), math.max(y1, y2) }
+end
+
+local function PlaceArea(x1, y1, x2, y2)
+    local width, height = canvas:GetSize()
+    area:ClearAllPoints()
+    area:SetPoint("TOPLEFT", canvas, "TOPLEFT", math.min(x1, x2) * width, -math.min(y1, y2) * height)
+    area:SetSize(math.max(1, math.abs(x2 - x1) * width), math.max(1, math.abs(y2 - y1) * height))
+    area:Show()
+end
+
+local function DragCancel()
+    canvas:SetScript("OnUpdate", nil)
+    drag.active = false
+end
+
+local function Dragging()
+    local x, y = CursorAt()
+    if IsMouseButtonDown("LeftButton") then
+        PlaceArea(drag.x, drag.y, x, y)
+        return
+    end
+    DragCancel()
+    local width, height = canvas:GetSize()
+    if math.abs(x - drag.x) * width >= DRAG_MIN and math.abs(y - drag.y) * height >= DRAG_MIN then
+        Farm.SetArea(picked.map, Box(drag.x, drag.y, x, y))
+    end
+    DrawMap()
+end
+
+function DragStart()
+    GameTooltip:Hide()
+    drag.active = true
+    drag.x, drag.y = CursorAt()
+    canvas:SetScript("OnUpdate", Dragging)
+end
+
+local function CanvasUp(_, button)
+    if button ~= "RightButton" or not Farm.Area(picked.map) then return end
+    Farm.SetArea(picked.map, nil)
+    DrawMap()
+end
+
+local function PinClicked(pin, button)
+    if drag.active then return end
     local spot = pin.spot
+    if button == "RightButton" then
+        if not spot.item or not (spot.kind == "herb" or spot.kind == "ore") then return end
+        Farm.SetHidden(spot.item, true)
+        if picked.item == spot.item then picked.item = nil end
+        if picked.only then
+            picked.only[spot.item] = nil
+            if not next(picked.only) then picked.only = nil end
+        end
+        GameTooltip:Hide()
+        return Page.Draw()
+    end
     if not (spot.item and spot.reach) or spot.kind == "fish" then
         picked.item = spot.item
         Page.DrawStrip()
         return
     end
-    picked.only = spot.item ~= picked.only and spot.item or nil
-    picked.item = picked.only
+    local only = picked.only
+    if only and only[spot.item] then
+        only[spot.item] = nil
+        if not next(only) then picked.only = nil end
+        picked.item = nil
+    else
+        picked.only = only or {}
+        picked.only[spot.item] = true
+        picked.item = spot.item
+    end
     DrawMap()
     PinEnter(pin)
 end
@@ -249,10 +388,13 @@ local function NewPin()
     pin:SetScript("OnEnter", PinEnter)
     pin:SetScript("OnLeave", GameTooltip_Hide)
     pin:SetScript("OnClick", PinClicked)
+    pin:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    pin:RegisterForDrag("LeftButton")
+    pin:SetScript("OnDragStart", DragStart)
     return pin
 end
 
-local function DrawPins(width, height)
+local function DrawPins(width, height, box)
     local n, most = 0, Farm.most or 0
     local showLocked = S.Get("farmLocked")
     for _, spot in ipairs(Farm.spots) do
@@ -265,7 +407,7 @@ local function DrawPins(width, height)
             pin:SetSize(size, size)
             local c = spot.can and KindColor(spot.kind) or T.muted
             pin.dot:SetVertexColor(c.r, c.g, c.b, 1)
-            local other = picked.only and spot.item ~= picked.only
+            local other = picked.only and not picked.only[spot.item] or box and not Farm.Inside(box, spot)
             pin:SetAlpha(other and OTHER_ALPHA or not spot.can and LOCKED_ALPHA or spot.picked and PICKED_ALPHA or 1)
             pin:SetFrameLevel(canvas:GetFrameLevel() + (spot.can and 2 or 1))
             pin:ClearAllPoints()
@@ -276,23 +418,35 @@ local function DrawPins(width, height)
     for i = n + 1, #pins do pins[i]:Hide() end
 end
 
+local function DrawLine(n, ax, ay, bx, by, width, height)
+    local line = lines[n]
+    if not line then
+        line = canvas:CreateLine(nil, "ARTWORK")
+        line:SetThickness(LINE_THICK)
+        lines[n] = line
+    end
+    local gold = St.GOLD_RGB
+    line:SetColorTexture(gold.r, gold.g, gold.b, LINE_ALPHA)
+    line:SetStartPoint("TOPLEFT", canvas, ax * width, -ay * height)
+    line:SetEndPoint("TOPLEFT", canvas, bx * width, -by * height)
+    line:Show()
+end
+
 local function DrawLoop(width, height)
     local loop, n = Farm.loop, 0
-    local gold = St.GOLD_RGB
-    for i = 1, #loop do
-        local a, b = loop[i], loop[i % #loop + 1]
-        if #loop > 1 then
-            n = n + 1
-            local line = lines[n]
-            if not line then
-                line = canvas:CreateLine(nil, "ARTWORK")
-                line:SetThickness(LINE_THICK)
-                lines[n] = line
+    if #loop > 1 then
+        for i = 1, #loop do
+            local path = Farm.legs[i]
+            if path then
+                for k = 1, #path - 2, 2 do
+                    n = n + 1
+                    DrawLine(n, path[k], path[k + 1], path[k + 2], path[k + 3], width, height)
+                end
+            else
+                local a, b = loop[i], loop[i % #loop + 1]
+                n = n + 1
+                DrawLine(n, a.x, a.y, b.x, b.y, width, height)
             end
-            line:SetColorTexture(gold.r, gold.g, gold.b, LINE_ALPHA)
-            line:SetStartPoint("TOPLEFT", canvas, a.x * width, -a.y * height)
-            line:SetEndPoint("TOPLEFT", canvas, b.x * width, -b.y * height)
-            line:Show()
         end
     end
     for i = n + 1, #lines do lines[i]:Hide() end
@@ -332,6 +486,8 @@ function Page.DrawStrip()
     local have = C_Item.GetItemCount(item)
     strip.have:SetText(have)
     strip.worth:SetText(Parts.Coins(Market.AfterCut(scan or 0) * have))
+    strip.kv.spot = (kind == "herb" or kind == "ore") and spot or nil
+    strip.kv:SetMouseMotionEnabled(strip.kv.spot ~= nil)
     strip.node:SetText(Parts.Coins(value))
     strip.node.key:SetText(TEXT_A[kind] or TEXT_A_NODE)
     local full = main:GetWidth() >= STRIP_FULL_W
@@ -343,6 +499,18 @@ function Page.DrawStrip()
     strip.sell:SetShown(Market.Dock.AtAuction() and have > 0)
     ns.SetButtonText(strip.sell, TEXT_SELL:format(have))
     strip.sell.item = item
+end
+
+local function RunningHere()
+    local running = Farm.Running()
+    return running ~= nil and running.map == picked.map and running.kind == picked.kind
+end
+
+local function PaintLoop()
+    local running = RunningHere()
+    ns.SetButtonText(loopButton, running and TEXT_STOP or TEXT_LOOP)
+    ns.Tooltip(loopButton, running and TEXT_STOP or TEXT_LOOP, running and TEXT_STOP_TIP or TEXT_LOOP_TIP)
+    Enable(loopButton, running or #Farm.loop > 0)
 end
 
 function DrawMap()
@@ -359,14 +527,16 @@ function DrawMap()
     end
     DrawTiles(info, scale)
     local width, height = canvas:GetSize()
-    DrawPins(width, height)
+    local box = Farm.Area(picked.map)
+    DrawPins(width, height, box)
+    if box then PlaceArea(box[1], box[2], box[3], box[4]) else area:Hide() end
     DrawLoop(width, height)
     local mapInfo = C_Map.GetMapInfo(picked.map)
     nameText:SetText(mapInfo and mapInfo.name or "")
     local stops = #Farm.loop
     subText:SetText(stops > 0 and TEXT_SUB:format(stops, math.floor(Farm.loopMinutes + 0.5),
         Parts.Coins(Farm.loopPerHour, true)) or picked.kind == "fish" and TEXT_NO_POOLS or TEXT_NO_LOOP)
-    Enable(loopButton, stops > 0)
+    PaintLoop()
     Page.DrawStrip()
 end
 
@@ -400,6 +570,7 @@ local function OpenClicked()
 end
 
 local function LoopClicked()
+    if RunningHere() then return ns.ClearWaypoint() end
     local info = C_Map.GetMapInfo(picked.map)
     local title = TEXT_LOOP_TITLE:format(info and info.name or "")
     Farm.StartLoop(title)
@@ -420,8 +591,11 @@ end
 local function FilterClicked(filter)
     S.Set(filter.key, not S.Get(filter.key))
     PaintFilter(filter)
-    Farm.Changed()
-    picked.item, picked.only = nil, nil
+    if MODE_KEYS[filter.key] then return end
+    if filter.key ~= "farmLoopAll" then
+        Farm.Changed()
+        picked.item, picked.only = nil, nil
+    end
     Page.Draw()
 end
 
@@ -444,6 +618,35 @@ local function NewFilter(parent, key, text, i)
     filter:SetScript("OnClick", FilterClicked)
     filters[#filters + 1] = filter
     PaintFilter(filter)
+    return filter
+end
+
+local function ShowItem(item)
+    Farm.SetHidden(item, false)
+    Page.Draw()
+end
+
+local function ShowAll()
+    for _, item in ipairs(Farm.Hidden()) do Farm.SetHidden(item, false) end
+    Page.Draw()
+end
+
+local function FillHidden(root)
+    root:CreateTitle(TEXT_SHOW_AGAIN)
+    for _, item in ipairs(Farm.Hidden()) do
+        root:CreateButton(C_Item.GetItemNameByID(item) or tostring(item), ShowItem, item)
+    end
+    root:CreateDivider()
+    root:CreateButton(TEXT_SHOW_ALL, ShowAll)
+end
+
+local function HiddenClicked(row)
+    if row.menu and row.menu.IsShown() then
+        row.menu.Close()
+        row.menu = nil
+        return
+    end
+    if #Farm.Hidden() > 0 then row.menu = ns.DropdownMenu(row, FillHidden) end
 end
 
 local function BuildZones()
@@ -469,6 +672,17 @@ local function BuildZones()
     NewFilter(box, "farmFish", TEXT_FISH, 4)
     NewFilter(box, "farmLocked", TEXT_LOCKED, 5)
     NewFilter(box, "farmPlan", TEXT_PLAN, 6)
+    NewFilter(box, "farmLoopAll", TEXT_LOOP_EVERY, 7)
+    ns.Tooltip(NewFilter(box, "farmMode", TEXT_MODE, 8), TEXT_MODE, TEXT_MODE_TIP)
+    ns.Tooltip(NewFilter(box, "farmSkip", TEXT_SKIP, 9), TEXT_SKIP, TEXT_SKIP_TIP)
+    ns.Tooltip(NewFilter(box, "farmShare", TEXT_SHARE, 10), TEXT_SHARE, TEXT_SHARE_TIP)
+    hiddenRow = CreateFrame("Button", nil, box)
+    hiddenRow:SetHeight(FILTER_H)
+    hiddenRow:SetPoint("TOPLEFT", ROW_IN, -(ROW_IN + (HIDDEN_ROW - 1) * FILTER_H))
+    hiddenRow:SetPoint("RIGHT", -ROW_IN, 0)
+    hiddenRow.label = ns.Font(hiddenRow, TEXT_SIZE, nil, T.fg)
+    hiddenRow.label:SetPoint("LEFT", TICK + GAP, 0)
+    hiddenRow:SetScript("OnClick", HiddenClicked)
     zoneScroll = ns.UI.SlimScroll(zonePane)
     zoneScroll:SetPoint("TOPLEFT", 0, -HEAD_H)
     zoneScroll:SetPoint("BOTTOMRIGHT", box, "TOPRIGHT", -(St.SCROLLBAR + SCROLL_IN), 0)
@@ -517,6 +731,8 @@ local function BuildStrip()
     local kv = CreateFrame("Frame", nil, strip)
     kv:SetSize(KV_W, STRIP_H - ROW_IN * 2)
     kv:SetPoint("RIGHT", strip.sell, "LEFT", -PANE_GAP, 0)
+    kv:SetScript("OnEnter", NodeEnter)
+    kv:SetScript("OnLeave", GameTooltip_Hide)
     strip.kv = kv
     strip.have = KV(kv, TEXT_HAVE, 1)
     strip.worth = KV(kv, TEXT_WORTH, 2)
@@ -547,6 +763,16 @@ local function BuildMain()
     canvas:SetPoint("TOP", mapHead, "BOTTOM", 0, -GAP)
     canvas:SetClipsChildren(true)
     ns.Border(canvas, St.BORDER_RGB)
+    canvas:EnableMouse(true)
+    canvas:RegisterForDrag("LeftButton")
+    canvas:SetScript("OnDragStart", DragStart)
+    canvas:SetScript("OnMouseUp", CanvasUp)
+    canvas:SetScript("OnHide", DragCancel)
+    area = CreateFrame("Frame", nil, canvas)
+    area:SetFrameLevel(canvas:GetFrameLevel())
+    ns.Solid(area, "BACKGROUND", T.accent, AREA_FILL):SetAllPoints()
+    ns.Border(area, T.accent)
+    area:Hide()
     BuildStrip()
 end
 
@@ -563,7 +789,16 @@ function Page.Show()
     Page.Draw()
 end
 
+ns.OnWaypointRouteChange(function()
+    if active and picked.map then PaintLoop() end
+end)
+
+function Farm.OnWalked()
+    if active then DrawMap() end
+end
+
 function Page.Hide()
     page:Hide()
     active = false
+    Farm.StopWalk()
 end

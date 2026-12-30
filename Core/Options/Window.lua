@@ -11,7 +11,8 @@ local MEDIA = ns.MEDIA
 local LINK_ICONS = MEDIA .. "Links\\"
 local NAV_ICONS = MEDIA .. "Navigation\\"
 local BRAND_LOGO = MEDIA .. "BrandLogo.tga"
-local NAV_DOT_TEXTURE = MEDIA .. "circle_mask.tga"
+local CANVAS = { r = 0.114, g = 0.141, b = 0.18 }
+local RAIL = { r = 0.075, g = 0.1, b = 0.13 }
 local SIDEBAR_W, CONTENT_W, WINDOW_W, WINDOW_H = 240, 1000, 1440, 852
 local MIN_WINDOW_H = 620
 local TOP_H, PAGE_HEADER_H = 64, 128
@@ -22,14 +23,13 @@ local SEARCH = { h = 26, top = 10, gap = 4, left = NAV_INSET, right = NAV_INSET 
     columns = { icon = NAV_ICON_X + NAV_ICON_SIZE / 2, text = NAV_LABEL_X } }
 local SCROLL_BAR_GAP = 12
 local NAV_STEP = 30
-local NAV_DOT = 6
 local NAV_COUNT_SIZE = 12
 local NAV_ROW, NAV_OFF_ALPHA = 28, 0.45
 local MISS_ALPHA = 0.3
 local NAV_BUTTON_EXTRA, NAV_FILL_ALPHA, NAV_MARKER_W = 6, 0.16, 3
 local NAV_TEXT_SIZE, NAV_TEXT_X, NAV_TEXT_RIGHT, NAV_COUNT_RIGHT = 14, 18, 10, 14
 local FOOTER_H_SIDEBAR = 28
-local BRAND = { artW = 448, artH = 139, texW = 512, texH = 256, height = 56, inset = 8 }
+local BRAND = { artW = 448, artH = 139, texW = 512, texH = 256, height = 62, inset = 5 }
 local CONTENT_X, CONTENT_RIGHT = 26, 30
 local SCROLL_X, SCROLL_Y, SCROLL_BOTTOM, CHILD_ROOM = 6, 8, 14, 36
 local TAB_MARGIN = 28
@@ -41,10 +41,11 @@ local NAV_BAR = { w = 10, inset = 1 }
 local SOON = { titleSize = 16, textSize = 12, top = 60, gap = 12, inset = 60, height = 180 }
 local HEAD = { flashSeconds = 1.5, flashAlpha = 0.12, crumbSize = 12, crumbY = 24, titleSize = 24, titleY = 51, titleRoom = 300, subSize = 12, subY = 94,
     tabDrop = 14 }
-local SIDE = { groupSize = 11, groupX = 20, groupY = 10, groupStep = 28, utilityRow = 28, utilityTop = 4,
+local SIDE = { groupSize = 11, groupX = 20, groupY = 6, groupStep = 22, utilityRow = 28, utilityTop = 4,
     utilityRoom = 6, versionSize = 10, versionX = 20, versionY = 10, linksRight = 14, linksY = 8, linkSize = 16,
     linkGap = 10 }
 local TOP = { gap = 18, close = 28, hudW = 140, reloadW = 110, buttonH = 32 }
+local HOME_PANORAMA_W, HOME_EXTRA_H = 768, 28
 local MW = { titleSize = 20, titleX = 30, titleY = 18, subSize = 12, subX = 1, subGap = 6, close = 26,
     closeInset = 12, switchGap = 14, tabX = 30, tabDrop = 2, tabRoom = 60, scrollX = 10, scrollY = 5,
     scrollRight = 30, scrollBottom = 22, childRoom = 40, h = 560, minH = 360, switchRaise = 2 }
@@ -160,7 +161,12 @@ local function PaintNavButton(btn, hover)
     local a = (found == false and not active and not hover) and MISS_ALPHA or 1
     btn.label:SetTextColor(c.r, c.g, c.b, a)
     if btn.icon then btn.icon:SetVertexColor(c.r, c.g, c.b, a) end
-    if btn.forever then ns.Shared.Parts.PaintForeverNav(btn, active, hover) end
+    if btn.forever then
+        ns.Shared.Parts.PaintForeverNav(btn, active, hover)
+    elseif not ns.foreverSkin then
+        btn.fill:SetShown(active or hover)
+        btn.fill:SetAlpha(active and 1 or 0.46)
+    end
     btn.count:SetText(found and found > 0 and found or "")
 end
 
@@ -187,12 +193,38 @@ local function PaintNav()
     for _, bar in pairs(tabStrips) do PaintTabs(bar, currentPage, filter) end
 end
 
+local function HeaderIcon(header, x, y)
+    local icon = header:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(32, 32)
+    icon:SetPoint("TOPLEFT", x, -y)
+    header.glyph = icon
+end
+
+local function PaintIcon(header, icon)
+    if not header.glyph then return end
+    icon = icon or "window"
+    if header.iconName == icon then return end
+    header.iconName = icon
+    local color = ns.Shared.Parts.IconColor(icon)
+    header.glyph:SetTexture(NAV_ICONS .. icon .. ".tga")
+    header.glyph:SetVertexColor(color.r, color.g, color.b, 1)
+end
+
 local function LayoutHeader(page, headerH)
     local cat = page.category
+    local icon = cat and cat.navIcon or page.navIcon
+    if not icon then
+        for _, item in ipairs(SYSTEM_NAV) do
+            if item[1] == page.key then icon = item[2]; break end
+        end
+    end
+    PaintIcon(contentHeader, icon)
     headerTitle:SetText(ns.L(cat and cat.name or page.title))
     breadcrumb:SetText(cat and (ns.L(cat.name) .. " / " .. ns.L(page.name)) or TEXT_BRAND)
     headerSub:SetText(ns.L(cat and cat.subtitle or page.subtitle))
     if headerH then
+        ns.Shared.Parts.PaintScene(window.scene, icon, page.key, TOP_H + headerH)
+        if page.key == FIRST_PAGE then window.scene:SetWidth(HOME_PANORAMA_W) end
         contentHeader:ClearAllPoints()
         contentHeader:SetPoint("TOPLEFT", window, "TOPLEFT", SIDEBAR_W, -TOP_H)
         contentHeader:SetPoint("TOPRIGHT", window, "TOPRIGHT", 0, -TOP_H)
@@ -205,7 +237,11 @@ local function LayoutContent()
     local cat = page.category
     if window.forever then return Forever.Layout(page, cat) end
     local left, top = SIDEBAR_W, TOP_H
-    local headerH = PAGE_HEADER_H + (cat and TAB_H - TAB_TUCK or 0)
+    local home = currentPage == FIRST_PAGE
+    window.homeTitle:SetShown(home)
+    contentHeader:SetShown(not home)
+    tabLine:SetShown(not home)
+    local headerH = home and HOME_EXTRA_H or PAGE_HEADER_H + (cat and TAB_H - TAB_TUCK or 0)
     LayoutHeader(page, headerH)
     for name, strip in pairs(tabStrips) do strip:SetShown(cat ~= nil and name == cat.name) end
     tabLine:ClearAllPoints()
@@ -241,6 +277,9 @@ local function ShowWrapper(pageWrappers, child, key, filter)
     end
     if not pageWrappers[key] then pageWrappers[key] = NewWrapper(child) end
     local wrapper = pageWrappers[key]
+    if key == FIRST_PAGE and ns.Planning and ns.Planning.recentDirty then
+        wrapper._dirty, ns.Planning.recentDirty = true, nil
+    end
     if wrapper._builtWidth ~= child:GetWidth() then wrapper._dirty = true end
     if wrapper._dirty then BuildWrapper(wrapper, child, key, filter) end
     child:SetHeight(wrapper:GetHeight())
@@ -304,7 +343,7 @@ local function ScrollToSetting(key, label, card, group)
     if not top then return end
     UI.HighlightSetting(row)
     scrollFrame:UpdateScrollChildRect()
-    local y = top - math.max(scrollFrame:GetHeight() * SETTING_AT, label and Settings.StudioCover(card) or 0)
+    local y = top - scrollFrame:GetHeight() * SETTING_AT
     scrollFrame:SetVerticalScroll(math.min(scrollFrame:GetVerticalScrollRange(), math.max(0, y)))
 end
 
@@ -317,7 +356,7 @@ function UI.GoToSetting(key, label, card, group)
         UI.ClearSearch()
         searchJump = false
     end
-    if card then ns.Shared.Settings.Reveal(card, label) end
+    if card then ns.Shared.Settings.Reveal(card, label, group) end
     if wrappers[key] then wrappers[key]._dirty = true end
     ShowPage(key)
     ScrollToSetting(key, label, card, group)
@@ -556,20 +595,14 @@ local function NavigationButton(parent, label, y, onClick, icon, listed)
     local btn = CreateFrame("Button", nil, parent)
     btn:SetPoint("TOPLEFT", NAV_INSET, y)
     btn:SetPoint("TOPRIGHT", -NAV_INSET, y)
-    btn:SetHeight(NAV_ROW + NAV_BUTTON_EXTRA)
+    btn:SetHeight(ns.foreverSkin and NAV_ROW + NAV_BUTTON_EXTRA or NAV_ROW)
     btn.fill = ns.Solid(btn, "BACKGROUND", T.accent, NAV_FILL_ALPHA)
     btn.fill:SetAllPoints()
     btn.fill:Hide()
     btn.marker = ns.Solid(btn, "ARTWORK", T.accent, 1)
     btn.marker:SetPoint("TOPLEFT"); btn.marker:SetPoint("BOTTOMLEFT"); btn.marker:SetWidth(NAV_MARKER_W)
     btn.marker:Hide()
-    if not ns.foreverSkin then
-        btn.marker:ClearAllPoints()
-        btn.marker:SetTexture(NAV_DOT_TEXTURE, nil, nil, "TRILINEAR")
-        btn.marker:SetVertexColor(T.accent.r, T.accent.g, T.accent.b, 1)
-        btn.marker:SetSize(NAV_DOT, NAV_DOT)
-        btn.marker:SetPoint("LEFT", 0, 0)
-    end
+    if not ns.foreverSkin then ns.Shared.Parts.Tint(btn.fill, T.accent, 0.23, 0.04) end
     if lined then
         ns.Shared.Parts.ForeverNavLine(btn)
     elseif ns.foreverSkin then
@@ -611,14 +644,20 @@ local function WindowFrame()
     window:SetMovable(true)
     window:SetClampedToScreen(true)
     window:EnableMouse(true)
+    local fill
     if ns.foreverSkin then
         ns.Shared.Parts.Backdrop(window):Paint(1)
     else
-        ns.Solid(window, "BACKGROUND", T.bg, ns.ThemeAlpha(T.bg)):SetAllPoints()
+        fill = ns.Solid(window, "BACKGROUND", ns.ThemeTint("bg", CANVAS), ns.ThemeAlpha(T.bg))
+        fill:SetAllPoints()
     end
-    ns.Shared.Parts.Shadow(window)
-    local border = ns.Border(window, ns.Shared.Style.BORDER_RGB)
-    if ns.foreverSkin then ns.Shared.Parts.ForeverFrame(window) end
+    local border
+    if ns.foreverSkin then
+        border = ns.Border(window, ns.Shared.Style.BORDER_RGB)
+        ns.Shared.Parts.ForeverFrame(window)
+    else
+        border = ns.Shared.Parts.WindowEdge(window, fill)
+    end
     window:SetScript("OnKeyDown", OnWindowKeyDown)
     return border
 end
@@ -630,8 +669,9 @@ local function Brand(top, border)
     if ns.foreverSkin then
         ns.Solid(brand, "BACKGROUND", T.panel, 1):SetAllPoints()
     else
-        local St = ns.Shared.Style
-        ns.Solid(brand, "BACKGROUND", St.BORDER_RGB, St.SIDEBAR_SHADE):SetAllPoints()
+        local fill = ns.Solid(brand, "BACKGROUND", ns.ThemeTint("bg", RAIL), ns.ThemeAlpha(T.bg))
+        fill:SetAllPoints()
+        border:Round(fill)
     end
     local brandEdge = ns.Solid(brand, "ARTWORK", T.line, 1)
     brandEdge:SetPoint("TOPRIGHT"); brandEdge:SetPoint("BOTTOMRIGHT"); ns.Hairline(brandEdge, "v")
@@ -639,7 +679,7 @@ local function Brand(top, border)
     logo:SetTexture(BRAND_LOGO, nil, nil, "TRILINEAR")
     logo:SetTexCoord(0, BRAND.artW / BRAND.texW, 0, BRAND.artH / BRAND.texH)
     logo:SetSize(BRAND.height * BRAND.artW / BRAND.artH, BRAND.height)
-    logo:SetPoint("TOPLEFT", brand, "TOPLEFT", BRAND.inset, -BRAND.inset)
+    logo:SetPoint("TOP", brand, "TOP", 0, -BRAND.inset)
     border._frame:SetFrameLevel(brand:GetFrameLevel() + 1)
 end
 
@@ -647,9 +687,12 @@ local function TopBar(border)
     local top = CreateFrame("Frame", nil, window)
     top:SetPoint("TOPLEFT"); top:SetPoint("TOPRIGHT"); top:SetHeight(TOP_H)
     DragRegion(top, window)
-    local topLine = ns.Solid(top, "ARTWORK", T.line, 1)
-    topLine:SetPoint("BOTTOMLEFT", SIDEBAR_W, 0); topLine:SetPoint("BOTTOMRIGHT"); ns.Hairline(topLine, "h")
     Brand(top, border)
+    window.scene = ns.Shared.Parts.HeaderScene(window, TOP_H)
+    border:Round(window.scene)
+    window.homeTitle = ns.Font(top, HEAD.titleSize, nil, T.fg, true)
+    window.homeTitle:SetPoint("LEFT", SIDEBAR_W + CONTENT_X, -HOME_EXTRA_H / 2)
+    window.homeTitle:SetText(ns.L("Home"))
     local close = ns.Button(top, TEXT_CLOSE, TOP.close, TOP.close, function() window:Hide() end)
     close:SetPoint("RIGHT", -TOP.gap, 0)
     local unlock = ns.Button(top, TEXT_HUD_EDITOR, TOP.hudW, TOP.buttonH, EnterUnlockMode)
@@ -754,13 +797,14 @@ function Forever.Frame()
     ns.Shared.Parts.ForeverPanes(window, ns.Shared.Style.FOREVER_BAND_H, SIDEBAR_W)
 end
 
-local function Sidebar()
+local function Sidebar(border)
     local sidebar = CreateFrame("Frame", nil, window)
     sidebar:SetPoint("TOPLEFT", 0, -(window.forever and Forever.Top() or TOP_H)); sidebar:SetPoint("BOTTOMLEFT")
     sidebar:SetWidth(SIDEBAR_W)
     if not window.forever then
-        local St = ns.Shared.Style
-        ns.Solid(sidebar, "BACKGROUND", St.BORDER_RGB, St.SIDEBAR_SHADE):SetAllPoints()
+        local fill = ns.Solid(sidebar, "BACKGROUND", ns.ThemeTint("bg", RAIL), ns.ThemeAlpha(T.bg))
+        fill:SetAllPoints()
+        border:Round(fill)
     end
     local edge = ns.Solid(sidebar, "ARTWORK", T.line, 1)
     edge:SetPoint("TOPRIGHT"); edge:SetPoint("BOTTOMRIGHT"); ns.Hairline(edge, "v")
@@ -781,10 +825,11 @@ end
 local function ContentHeader()
     contentHeader = CreateFrame("Frame", nil, window)
     contentHeader:SetHeight(PAGE_HEADER_H)
+    if not ns.foreverSkin then HeaderIcon(contentHeader, CONTENT_X, HEAD.titleY - 4) end
     breadcrumb = ns.Font(contentHeader, HEAD.crumbSize, nil, T.muted)
     breadcrumb:SetPoint("TOPLEFT", CONTENT_X, -HEAD.crumbY)
     headerTitle = ns.Font(contentHeader, HEAD.titleSize, nil, ns.foreverSkin and T.accent or nil, true)
-    headerTitle:SetPoint("TOPLEFT", CONTENT_X, -HEAD.titleY)
+    headerTitle:SetPoint("TOPLEFT", CONTENT_X + (ns.foreverSkin and 0 or 44), -HEAD.titleY)
     headerTitle:SetPoint("TOPRIGHT", contentHeader, "TOPRIGHT", -HEAD.titleRoom, -HEAD.titleY)
     headerTitle:SetJustifyH("LEFT"); headerTitle:SetWordWrap(false)
     headerSub = ns.Font(contentHeader, HEAD.subSize, nil, T.muted)
@@ -862,6 +907,8 @@ local function OnWindowShow(self)
     if not InCombatLockdown() then
         self:EnableKeyboard(true)
         self:SetPropagateKeyboardInput(true)
+    elseif not self:GetPropagateKeyboardInput() then
+        ns.KeysAfterCombat(self)
     end
     local loaded = LoadedNow()
     if pendingRefresh or loaded ~= builtLoaded then
@@ -884,7 +931,7 @@ end
 local function CreateWindow()
     local border = WindowFrame()
     if window.forever then Forever.Frame() else TopBar(border) end
-    local sidebar = Sidebar()
+    local sidebar = Sidebar(border)
     ContentHeader()
     scrollFrame = UI.SlimScroll(window, nil, SCROLL_BAR_GAP)
     scrollChild = CreateFrame("Frame", nil, scrollFrame)
@@ -943,11 +990,13 @@ local function ModuleWindowFrame()
     win:EnableMouse(true)
     if ns.foreverSkin then
         ns.Shared.Parts.Backdrop(win):Paint(1)
+        ns.Border(win, ns.Shared.Style.BORDER_RGB)
+        ns.Shared.Parts.ForeverFrame(win)
     else
-        ns.Solid(win, "BACKGROUND", T.bg, ns.ThemeAlpha(T.bg)):SetAllPoints()
+        local fill = ns.Solid(win, "BACKGROUND", ns.ThemeTint("bg", CANVAS), ns.ThemeAlpha(T.bg))
+        fill:SetAllPoints()
+        ns.Shared.Parts.WindowEdge(win, fill)
     end
-    ns.Border(win, ns.Shared.Style.BORDER_RGB)
-    if ns.foreverSkin then ns.Shared.Parts.ForeverFrame(win) end
     win:SetScript("OnKeyDown", CloseOnEscape)
     return win
 end
@@ -962,8 +1011,14 @@ local function ModuleHeader(win, mod)
     header:SetPoint("TOPRIGHT")
     header:SetHeight(HEADER_H)
     DragRegion(header, win)
+    if not ns.foreverSkin then
+        HeaderIcon(header, MW.titleX, MW.titleY + 4)
+        PaintIcon(header, mod.navIcon)
+        local parts = ns.Shared.Parts
+        parts.PaintScene(parts.HeaderScene(header, HEADER_H), mod.navIcon, mod.name)
+    end
     local title = ns.Font(header, MW.titleSize, nil, ns.foreverSkin and T.accent or nil, true)
-    title:SetPoint("TOPLEFT", header, "TOPLEFT", win.forever and ns.Shared.Style.FOREVER_PORTRAIT_ROOM or MW.titleX,
+    title:SetPoint("TOPLEFT", header, "TOPLEFT", win.forever and ns.Shared.Style.FOREVER_PORTRAIT_ROOM or MW.titleX + 44,
         -MW.titleY)
     title:SetText(DisplayName(mod))
     local sub = ns.Font(header, MW.subSize, nil, T.muted)
@@ -1009,6 +1064,8 @@ local function OnModuleWindowShow(self)
     if not InCombatLockdown() then
         self:EnableKeyboard(true)
         self:SetPropagateKeyboardInput(true)
+    elseif not self:GetPropagateKeyboardInput() then
+        ns.KeysAfterCombat(self)
     end
     if self.pendingRefresh then
         self.pendingRefresh = nil

@@ -25,24 +25,29 @@ local CATEGORIES = {
           { name = "Top Bar", cards = { "QoL/Interface:topBar" } },
           { name = "Tooltips", cards = { "QoL/Interface:tooltips", "QoL/Interface:scout" } },
           { name = "Names & Badges", cards = { "QoL/Interface:unitNames", "QoL/Interface:supporterBadges" } },
-          { name = "Declutter", cards = { "QoL/Interface:uiClutter", "QoL/Interface:tradeFilter" } },
-          { name = "Advanced", cards = { "QoL/Interface:hdr", "QoL/Interface:consoleVariables" } },
+          { name = "Declutter", cards = { "QoL/Interface:uiClutter", "QoL/Interface:tradeFilter", "QoL/Interface:muteSounds",
+              "QoL/Interface:minimapButtons" } },
+          { name = "Advanced", cards = { "QoL/Interface:hdr", "QoL/Interface:consoleVariables",
+              "QoL/Interface:moveWindows" } },
       } },
     { name = "Character & Gear", band = "CHARACTER", navIcon = "shield",
       subtitle = "Your BiS list, your gear sets and the character panel.",
       pages = {
-          { name = "BiS List", cards = { "@BiS List", "BiS List/Settings" } },
-          { name = "Character & Inspect", cards = { "BiS List/Character" } },
+          { name = "BiS List", tools = { "Upgrade planning", "Gear Gap Analysis", "Upgrade Roadmap" },
+            cards = { "@BiS List", "BiS List/Settings" } },
+          { name = "Character & Inspect", tools = { "Character planning", "Character Command Center", "Account Analytics" },
+            cards = { "BiS List/Character" } },
           { name = "Gear Sets", cards = { "@Gear & Trinkets", "Gear & Trinkets/Settings" } },
           { name = "Upkeep", cards = { "QoL/Combat:durability", "QoL/Loot & Items:gearReminders" } },
       } },
     { name = "Leveling & Training", band = "CHARACTER", navIcon = "spark",
       subtitle = "Experience, trainers and talents on the way to 60.",
       pages = {
-          { name = "Experience", cards = { "QoL/XP:xpBar", "QoL/XP:xpTicker", "QoL/XP:groupXP",
+          { name = "Experience", tools = { "Session progress", "Session Summary" },
+            cards = { "QoL/XP:xpBar", "QoL/XP:repBar", "QoL/XP:xpTicker", "QoL/XP:groupXP",
               "QoL/XP:watchList" } },
           { name = "Spells & Talents", cards = { "@Training Planner", "Training Planner/Settings", "QoL/XP:trainer",
-              "QoL/XP:talentPoints", "QoL/XP:legacyPoints" } },
+              "QoL/XP:talentPoints", "QoL/XP:legacyPoints", "QoL/XP:clickCastButton" } },
           { name = "Skills", cards = { "Training Planner/Settings:skills" } },
       } },
     { name = "Action Bars & Macros", band = "CHARACTER", navIcon = "grid",
@@ -66,7 +71,8 @@ local CATEGORIES = {
     { name = "Quests & Exploration", band = "WORLD", navIcon = "compass",
       subtitle = "Quest help, every quest and rare by zone, and Forever's collections.",
       pages = {
-          { name = "Quest Helpers", cards = { "QoL/Questing & Group:quests", "QoL/Questing & Group:Open Saved Rewards",
+          { name = "Quest Helpers", tools = { "Quest planning", "What Should I Do Next?", "Reputation Planner", "Attunement Tracker" },
+            cards = { "QoL/Questing & Group:quests", "QoL/Questing & Group:Open Saved Rewards",
               "QoL/Questing & Group:questProgress", "QoL/Questing & Group:questLinkLevels",
               "QoL/Questing & Group:gossip" } },
           { name = "Quest List", cards = { "@Discovery", "Discovery/Quest List" } },
@@ -78,21 +84,23 @@ local CATEGORIES = {
     { name = "Map & Travel", band = "WORLD", navIcon = "map",
       subtitle = "The world map, its pins, and the fastest way anywhere.",
       pages = {
-          { name = "World Map", cards = { "QoL/Map & Pins:mapOptions", "QoL/Map & Pins:zoneInfo" } },
+          { name = "World Map", cards = { "QoL/Map & Pins:mapOptions", "QoL/Map & Pins:zoneInfo",
+              "QoL/Map & Pins:biomeText" } },
           { name = "Map Pins", cards = { "QoL/Map & Pins:townMap" } },
           { name = "Routes & Waypoints", cards = { "@Journeys", "Journeys/Settings", "QoL/Interface:waypoints",
-              "QoL/Interface:Open Find" } },
+              "QoL/Interface:Open Find", "QoL/Travel:lavaJumps" } },
           { name = "Flights & Boats", cards = { "QoL/Travel:flightTimer", "QoL/Travel:flightPoint",
               "QoL/Travel:transportTimers" } },
           { name = "Object Highlights", cards = { "QoL/Glimmer" } },
           { name = "Flight Games", cards = { "QoL/Travel:flightGames", "QoL/Travel:quiz", "QoL/Travel:dailyWord",
-              "QoL/Travel:aimTrainer" } },
+              "QoL/Travel:blockDrop", "QoL/Travel:aimTrainer" } },
       } },
     { name = "Crafting & Market", band = "WORLD", navIcon = "hammer",
       subtitle = "Crafting, gathering, fishing, enchanting and The Market.",
       pages = {
           { name = "Crafting", cards = { "@Professions", "Professions/Settings" } },
-          { name = "Materials & Profit", cards = { "Professions/Settings:buying" } },
+          { name = "Materials & Profit", tools = { "Materials and gold", "Material Finder", "Gold Dashboard" },
+            cards = { "Professions/Settings:buying" } },
           { name = "Gathering & Fishing", cards = { "Professions/Settings:gather", "Professions/Settings:nodeIcons",
               "Professions/Settings:nodeToast", "QoL/Loot & Items:fishingKey", "QoL/Loot & Items:fishingSounds",
               "QoL/Loot & Items:fishingAutoLoot" } },
@@ -105,26 +113,30 @@ local CATEGORIES = {
     { name = "Bags, Loot & Mail", band = "WORLD", navIcon = "checklist",
       subtitle = "Looting, junk, vendors and mail.",
       pages = {
+          { name = "Bag Window", cards = { "@Bags", "Bags/Settings" } },
           { name = "Loot", cards = { "QoL/Loot & Items:lootFeed", "QoL/Loot & Items:lootRolls", "QoL/Loot & Items:lootRollBars", "QoL/Loot & Items:lootTrade",
+              "QoL/Loot & Items:characters", "QoL/Loot & Items:Open Characters", "QoL/Loot & Items:taskList",
               "QoL/Interface:undermineReal" } },
           { name = "Bags & Junk", cards = { "QoL/Loot & Items:bagCleanup", "QoL/Loot & Items:bagSpace", "QoL/Loot & Items:soulShards",
               "QoL/Loot & Items:destroyCheapest", "QoL/Loot & Items:scrapMarker",
-              "QoL/Loot & Items:Open Junk List", "QoL/Loot & Items:bankMarker" } },
+              "QoL/Loot & Items:Open Junk List", "QoL/Loot & Items:bankMarker",
+              "QoL/Loot & Items:bankGroups" } },
           { name = "Restock", cards = { "QoL/Loot & Items:restock" } },
       } },
     { name = "Combat", band = "COMBAT & GROUPS", navIcon = "swords",
       subtitle = "Meters, timers and warnings for the fight.",
       pages = {
-          { name = "Meters & Alerts", cards = { "@Threat Meter", "Threat Meter/Settings", "QoL/Damage Meter",
+          { name = "Meters & Alerts", tools = { "Combat preparation", "Combat Prep" },
+            cards = { "@Threat Meter", "Threat Meter/Settings", "QoL/Damage Meter",
               "QoL/Combat:combatAlert", "QoL/Combat:combatTimer" } },
           { name = "Swings & Casts", cards = { "@Swing Timer", "Swing Timer/Settings", "QoL/Combat:gcdTracker",
               "QoL/Combat:focusCastBar", "QoL/Combat:spellQueue" } },
-          { name = "Tank & Healer", cards = { "QoL/Combat:coTank", "QoL/Combat:healerMana", "@Raid Debuffs",
-              "Raid Debuffs/Settings" } },
+          { name = "Tank & Healer", cards = { "QoL/Combat:coTank", "QoL/Combat:healerMana" } },
           { name = "Cursor & Crosshair", cards = { "QoL/Cursor & Crosshair" } },
           { name = "Your Class", cards = {
               { classes = { PALADIN = true }, "@Blessings", "Blessings/Settings" },
               { classes = { DRUID = true }, "@Druid Mana", "Druid Mana/Settings" },
+              { classes = { SHAMAN = true }, "QoL/Combat:totemBar" },
               { classes = { ROGUE = true, DRUID = true }, "QoL/Combat:stealthReminder" },
               { classes = { HUNTER = true, WARLOCK = true }, "QoL/Combat:petTracker" },
               { classes = { HUNTER = true, DRUID = true, PALADIN = true, WARLOCK = true }, "QoL/Interface:tracking" },
@@ -133,22 +145,45 @@ local CATEGORIES = {
     { name = "Dungeons & Groups", band = "COMBAT & GROUPS", navIcon = "group",
       subtitle = "Dungeon loot and quests, finding a group, and running one.",
       pages = {
-          { name = "Dungeon Journal", cards = { "@Dungeon Journal", "Dungeon Journal/Journal", "Dungeon Journal/Map" } },
+          { name = "Dungeon Journal", tools = { "Dungeon planning", "Dungeon Optimizer" },
+            cards = { "@Dungeon Journal", "Dungeon Journal/Journal", "Dungeon Journal/Map" } },
           { name = "Dungeon Quests", cards = { "Dungeon Journal/Quest Tracker" } },
           { name = "Instance Tracker", cards = { "@Instance Tracker", "Instance Tracker/Settings" } },
           { name = "Group Finder", cards = ns.FEATURE_GROUP_FINDER
-              and { "@Group Finder", "Group Finder/Settings", "QoL/Questing & Group:finderRoles", "QoL/Interface:chatZones" }
-              or { "QoL/Questing & Group:finderRoles", "QoL/Interface:chatZones" } },
+              and { "@Group Finder", "Group Finder/Settings", "QoL/Questing & Group:finderRoles", "QoL/Interface:chatZones", "QoL/Interface:whoZones" }
+              or { "QoL/Questing & Group:finderRoles", "QoL/Interface:chatZones", "QoL/Interface:whoZones" } },
           { name = "Group Tools", cards = { "@Group Inspect", "Group Inspect/Settings", "QoL/Questing & Group:groupButtons",
-              "QoL/Questing & Group:whisperInvite", "QoL/Questing & Group:freeForAll", "QoL/Questing & Group:layerSwap",
-              "QoL/Questing & Group:playerHistory" } },
+              "QoL/Questing & Group:whisperInvite", "QoL/Questing & Group:freeForAll", "QoL/Questing & Group:declineRequests",
+              "QoL/Questing & Group:layerSwap", "QoL/Questing & Group:autoAccept", "QoL/Questing & Group:playerHistory" } },
       } },
     { name = "PvP", band = "COMBAT & GROUPS", navIcon = "trophy",
-      subtitle = "What your target is doing, battlegrounds and enemies nearby.",
+      subtitle = "What your target is doing, battlegrounds and enemies nearby.", module = "@PvP",
       pages = {
-          { name = "Target Auras", cards = { "@PvP", "PvP/Auras" } },
+          { name = "Target Auras", cards = { "PvP/Auras" } },
           { name = "Battlegrounds", cards = { "PvP/Battlegrounds", "PvP/Flag" } },
           { name = "Nearby Enemies", cards = { "PvP/Nearby Enemies" } },
+      } },
+    { name = "Reminders", band = "RAIDING", navIcon = "bell", noOverview = true,
+      subtitle = "Reminders for each raid boss, on screen and spoken, set off by your boss mod's bars and messages.",
+      pages = {
+          { name = "Reminder Options", cards = { "@Raid Tools", "Raid Tools/Settings" } },
+          { name = "Hyjal Summit", tab = "Raid Tools/Hyjal Summit" },
+          { name = "The Barrow Deeps", tab = "Raid Tools/The Barrow Deeps" },
+          { name = "Onyxia's Lair", tab = "Raid Tools/Onyxia's Lair" },
+          { name = "All Reminders", tab = "Raid Tools/All Reminders" },
+      } },
+    { name = "Raid Tools", band = "RAIDING", navIcon = "person",
+      subtitle = "Marker and debuff bars, speedrun splits, a raid shopping list, the group's cooldowns, PI and Innervate requests, AOE taunts and the kick rotation.",
+      pages = {
+          { name = "Marker Bar", cards = { "Raid Tools/Marker Bar" } },
+          { name = "Debuff Bar", cards = { "@Raid Debuffs", "Raid Debuffs/Settings" } },
+          { name = "Speedrun Splits", cards = { "Dungeon Journal/Journal:speedrunSplits" } },
+          { name = "Raid List", tools = { "Weekly planning", "Checklist", "Weekly Reset Planner" },
+            cards = { "Raid Tools/Raid List" } },
+          { name = "Raid Cooldowns", cards = { "Raid Tools/Raid Cooldowns", "Raid Tools/Spells to Track",
+              "Raid Tools/Taunt Alerts" } },
+          { name = "PI & Innervate", cards = { "Raid Tools/Requests" } },
+          { name = "Interrupts", cards = { "Raid Tools/Interrupts" } },
       } },
 }
 
@@ -223,8 +258,11 @@ local function Place(page, source)
 end
 
 local function AddCategory(cat)
-    cat.overview = { name = OVERVIEW, category = cat, overview = true, reuse = true }
-    cat.tabs = { cat.overview }
+    cat.tabs = {}
+    if not cat.noOverview then
+        cat.overview = { name = OVERVIEW, category = cat, overview = true, reuse = true }
+        cat.tabs[1] = cat.overview
+    end
     for _, page in ipairs(cat.pages) do
         page.category, page.reuse = cat, true
         page.heading = { heading = page.name }
@@ -236,9 +274,12 @@ local function AddCategory(cat)
         end
         cat.tabs[#cat.tabs + 1] = page
     end
+    cat.overview = cat.overview or cat.tabs[1]
     for _, page in ipairs(cat.tabs) do
         page.key, page.modules = PAGE_KEY:format(cat.name, page.name), {}
         PAGES[page.key] = page
+        if page.tools then placed[page.key .. ":planning"] = page.key end
+        if page.overview and cat.module then Place(page, cat.module) end
         if page.tab then Place(page, page.tab) end
         for _, entry in ipairs(page.sources or NONE) do
             Place(page, entry.source)
@@ -282,6 +323,8 @@ end
 local function PageItems(page, mineOnly)
     local items, seen, others = {}, {}, false
     local class = select(2, UnitClass("player"))
+    if page.category.module then AddSource(items, seen, page.category.module) end
+    if page.tools and O.PlanningCard then Add(items, seen, O.PlanningCard(page)) end
     for _, entry in ipairs(page.sources) do
         if Mine(entry, class) then AddSource(items, seen, entry.source) else others = true end
     end
@@ -295,6 +338,7 @@ end
 
 local function OverviewItems(cat)
     local items, seen = {}, {}
+    if cat.module then AddSource(items, seen, cat.module) end
     for _, page in ipairs(cat.pages) do
         local heading = page.heading
         for _, item in ipairs(page.sources and PageItems(page, true) or NONE) do

@@ -8,6 +8,7 @@ local Items = M.Items
 
 local QUESTION = C.QUESTION
 local TRINKET_TOP, TRINKET_BOTTOM = 13, 14
+local FIRST_AID, FOREVER_FIRST_AID = 129, 2942
 
 local TEXT_FULL_GENERAL = ns.L("General macros are full, so %s could not be made. Delete one and it will be added.")
 local TEXT_NOT_FOUND = ns.L("%s was made, but the game could not find it by name, so it will not be made again until you reload.")
@@ -27,6 +28,7 @@ local MACROS = {
     { key = "healthstone", name = "NF Healthstone" },
     { key = "healthPotion", name = "NF Health Potion" },
     { key = "mana", name = "NF Mana" },
+    { key = "manaGem", name = "NF Mana Gem" },
     { key = "food", name = "NF Food" },
     { key = "drink", name = "NF Drink" },
     { key = "bandage", name = "NF Bandage" },
@@ -36,14 +38,15 @@ local MACROS = {
     { key = "acceptPopup", name = "NF Accept", icon = C.ACCEPT_ICON },
 }
 
-local BAG_MACROS = { health = true, healthstone = true, healthPotion = true, mana = true, food = true,
+local BAG_MACROS = { health = true, healthstone = true, healthPotion = true, mana = true, manaGem = true, food = true,
     drink = true, bandage = true }
-local POTION_STEPS = 8
+local MAX_STEPS = 8
 local PLACEHOLDER = "#showtooltip"
 local EXTRA_SUFFIX = "Extra"
 local LINE_BREAK = "\\n"
+local REWRITES = { foodOnly = "food", foodWellFed = "food", manaGemRunes = "manaGem", manaGemRunesFirst = "manaGem" }
 
-local ready, pending
+local ready, pending, queued
 local warnedFull
 local lost = {}
 local warnedLong, warnedScript = {}, {}
@@ -62,9 +65,23 @@ local function BarOnly()
     return db.barOnly
 end
 
-local function FirstCarried(list)
+local function FirstAidRank(...)
+    local loaded = false
+    for i = 1, select("#", ...) do
+        local slot = select(i, ...)
+        if slot then
+            loaded = true
+            local _, _, rank, _, _, _, line, modifier = GetProfessionInfo(slot)
+            if line == FIRST_AID or line == FOREVER_FIRST_AID then return (rank or 0) + (modifier or 0) end
+        end
+    end
+    return loaded and 0 or nil
+end
+
+local function FirstCarried(list, rank)
     for _, id in ipairs(list) do
-        if C_Item.GetItemCount(id) > 0 and ns.ConsumableLevelAllowed(id) then return id end
+        if (not rank or rank >= Items.BANDAGE_RANK[id]) and C_Item.GetItemCount(id) > 0
+            and ns.ConsumableLevelAllowed(id) then return id end
     end
 end
 
@@ -83,14 +100,15 @@ local function Sequence(list)
     return "#showtooltip\n/castsequence reset=combat item:" .. table.concat(list, ", item:")
 end
 
-local function PotionSteps()
+local function CarriedSteps(list)
     wipe(steps)
-    for _, id in ipairs(ns.HEALING_POTIONS) do
+    for _, id in ipairs(list) do
         local count = C_Item.GetItemCount(id)
         if count > 0 and ns.ConsumableLevelAllowed(id) then
-            for _ = 1, math.min(count, POTION_STEPS - #steps) do steps[#steps + 1] = id end
+            for _ = 1, math.min(count, MAX_STEPS - #steps) do steps[#steps + 1] = id end
         end
     end
+    return steps
 end
 
 local function TrinketLines(slot)
@@ -103,7 +121,7 @@ end
 
 local BODIES = {
     health = function()
-        PotionSteps()
+        CarriedSteps(ns.HEALING_POTIONS)
         local stone = FirstCarried(ns.HEALTHSTONES)
         if stone then
             table.insert(steps, (S.Get("healthOrder") == "potion" and steps[1]) and 2 or 1, stone)
@@ -111,18 +129,25 @@ local BODIES = {
         return Sequence(steps)
     end,
     healthstone = function() return UseLines(ItemLine(FirstCarried(ns.HEALTHSTONES))) end,
-    healthPotion = function()
-        PotionSteps()
-        return Sequence(steps)
-    end,
+    healthPotion = function() return Sequence(CarriedSteps(ns.HEALING_POTIONS)) end,
     mana = function() return UseLines(ItemLine(FirstCarried(ns.MANA_POTIONS))) end,
+    manaGem = function()
+        local list = Items.MANA_GEMS
+        if S.Get("manaGemRunes") then
+            list = S.Get("manaGemRunesFirst") and Items.RUNES_AND_MANA_GEMS or Items.MANA_GEMS_AND_RUNES
+        end
+        return Sequence(CarriedSteps(list))
+    end,
     food = function()
         local food, drink = ns.BestFoodAndDrink(S.Get("foodWellFed"))
         if S.Get("foodOnly") or drink == food then drink = nil end
         return UseLines(ItemLine(food), ItemLine(drink))
     end,
     drink = function() return UseLines(ItemLine((select(2, ns.BestFoodAndDrink())))) end,
-    bandage = function() return UseLines(ItemLine(FirstCarried(Items.BANDAGES), "[@player] ")) end,
+    bandage = function()
+        local rank = FirstAidRank(GetProfessions())
+        return rank and UseLines(ItemLine(FirstCarried(Items.BANDAGES, rank), "[@player] "))
+    end,
     trinket1 = function() return TrinketLines(TRINKET_TOP) end,
     trinket2 = function() return TrinketLines(TRINKET_BOTTOM) end,
     acceptPopup = function() return "/click StaticPopup1Button1" end,
@@ -208,20 +233,33 @@ local function Wanted()
     return any, bags
 end
 
-local function Listen(event, on)
-    if on then events:RegisterEvent(event) else events:UnregisterEvent(event) end
+local function Listen(event, on, unit)
+    if not on then
+        events:UnregisterEvent(event)
+    elseif unit then
+        events:RegisterUnitEvent(event, unit)
+    else
+        events:RegisterEvent(event)
+    end
 end
 
 local function SyncEvents()
     local any, bags = Wanted()
     Listen("BAG_UPDATE_DELAYED", bags)
-    Listen("UNIT_LEVEL", bags)
+    Listen("UNIT_LEVEL", bags, "player")
+    Listen("SKILL_LINES_CHANGED", (S.Get("enabled") and S.Get("bandage")) or UsedByBar("bandage"))
     Listen("GET_ITEM_INFO_RECEIVED", bags)
     Listen("UPDATE_MACROS", any)
     Listen("GROUP_ROSTER_UPDATE", S.Get("enabled") and S.Get("focus") and S.Get("focusAnnounce"))
 end
 
-local function UnusableItems(body)
+local function UnusableItems(key, body)
+    if key == "bandage" then
+        local item = tonumber(body:match("^#showtooltip\r?\n/use [^\n]-item:(%d+)"))
+        local required = Items.BANDAGE_RANK[item]
+        local rank = FirstAidRank(GetProfessions())
+        return required and ((rank and rank < required) or not ns.ConsumableLevelAllowed(item))
+    end
     for id in body:gmatch("item:(%d+)") do
         if not ns.ConsumableLevelAllowed(tonumber(id)) then return true end
     end
@@ -234,7 +272,8 @@ local function Keep(m)
     if not body and BAG_MACROS[m.key] then
         local index = GetMacroIndexByName(m.name)
         local current = index > 0 and GetMacroBody(index) or ""
-        if index == 0 or refresh[m.key] or not current:find("item:", 1, true) or UnusableItems(current) then
+        if index == 0 or refresh[m.key] or not current:find("item:", 1, true)
+            or UnusableItems(m.key, current) then
             body = WithExtra(m, PLACEHOLDER)
         end
     end
@@ -272,7 +311,7 @@ end
 
 local function SettingChanged(key, value)
     for _, m in ipairs(MACROS) do
-        if key == m.key .. EXTRA_SUFFIX or ((key == "foodOnly" or key == "foodWellFed") and m.key == "food") then refresh[m.key] = true end
+        if key == m.key .. EXTRA_SUFFIX or REWRITES[key] == m.key then refresh[m.key] = true end
     end
     if value == false then
         for _, m in ipairs(MACROS) do
@@ -288,18 +327,26 @@ local function Reapply()
     Update()
 end
 
-local function OnEvent(_, event, unit, success)
-    if event == "UNIT_LEVEL" and unit ~= "player" then return end
-    if event == "GET_ITEM_INFO_RECEIVED" and (not success or C_Item.GetItemCount(unit) == 0) then return end
+local function RunQueued()
+    queued = false
+    Update()
+end
+
+local function OnEvent(_, event, item, success)
+    if event == "GET_ITEM_INFO_RECEIVED" and (not success or C_Item.GetItemCount(item) == 0) then return end
     if event == "PLAYER_ENTERING_WORLD" then
         ready = true
         SyncEvents()
-    elseif event == "PLAYER_REGEN_ENABLED" and not pending then
+        return Update()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if pending then Update() end
         return
     elseif event == "GROUP_ROSTER_UPDATE" and not (S.Get("focus") and S.Get("focusAnnounce")) then
         return
     end
-    Update()
+    if queued then return end
+    queued = true
+    C_Timer.After(0, RunQueued)
 end
 
 local function On() return S.Get("enabled") == true end

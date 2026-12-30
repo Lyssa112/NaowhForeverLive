@@ -1,6 +1,7 @@
 -- Run with Lua 5.1 from the repository root: the Enchanting item slot (UI/EnchantSlot.lua, Recipes.lua Craft).
 -- An Enchanting recipe gets a slot under its description. Picking an item in it makes Create cast
--- CraftEnchant on that item, once; without one Create starts the recipe and leaves the targeting cursor.
+-- CraftEnchant on that item as many times as asked; without one Create starts the recipe and leaves the targeting cursor.
+-- An item that already has an enchant gets one cast: Yes on the game's Replace Enchant prompt drops the rest of a batch.
 local Load = dofile("Tools/regression/load_files.lua")
 
 local checks = 0
@@ -9,7 +10,7 @@ local function check(label, value) assert(value, label); checks = checks + 1 end
 local function Noop() end
 
 local methods = {}
-for _, name in ipairs({ "SetSize", "SetFrameStrata", "SetToplevel", "EnableMouse", "EnableMouseWheel", "SetClampedToScreen",
+for _, name in ipairs({ "SetSize", "SetToplevel", "EnableMouse", "EnableMouseWheel", "SetClampedToScreen",
     "SetAllPoints", "SetJustifyH", "SetWordWrap", "SetTexCoord", "SetTexture", "SetAlpha", "RegisterForClicks",
     "SetTextColor" }) do
     methods[name] = Noop
@@ -33,13 +34,16 @@ function methods.GetStringHeight() return 12 end
 function methods.SetPoint(self, ...) self.points[#self.points + 1] = { ... } end
 function methods.ClearAllPoints(self) self.points = {} end
 function methods.SetHeight(self, h) self.height = h end
+function methods.SetFrameStrata(self, strata) self.strata = strata end
+function methods.GetFrameStrata(self) return self.strata end
 function methods.CreateTexture(self) return Widget(self) end
 function methods.CreateFontString(self) return Widget(self) end
 
 local color = { r = 1, g = 1, b = 1 }
 local items = { guidA = "Zweihander", guidB = "Axe", guidC = "Mace" }
 local valid = { guidA = true, guidB = true, guidC = true }
-local casts, renders, buttons, frames = {}, 0, {}, {}
+local links = { guidA = "|Hitem:1:::|h", guidB = "|Hitem:2:0::|h", guidC = "|Hitem:3:41:0|h" }
+local casts, renders, buttons, frames, printed = {}, 0, {}, {}, {}
 
 local ns = {
     L = function(text) return text end,
@@ -47,9 +51,11 @@ local ns = {
     THEME = { fg = color, muted = color, accent = color, bg = color, line = color, panel = color },
     Shared = { Style = dofile("Tools/regression/shared_style.lua") },
     Font = function(parent) return Widget(parent) end,
+    DialogSurface = function() end,
     Solid = function(parent) return Widget(parent) end,
     Border = function(parent) return Widget(parent) end,
     Tooltip = Noop,
+    Print = function(text) printed[#printed + 1] = text end,
     Button = function(parent, text, _, _, onClick)
         local b = Widget(parent)
         b.label = text
@@ -59,6 +65,7 @@ local ns = {
     Professions = {
         Settings = { DB = function() return {} end },
         State = {},
+        Window = {},
         Links = { Viewing = function() return false end },
         Detail = { Render = function() renders = renders + 1 end },
     },
@@ -93,7 +100,10 @@ local env = setmetatable({
             }
         end,
     },
-    C_Item = { GetItemLocation = function(guid) return { guid = guid } end },
+    C_Item = {
+        GetItemLocation = function(guid) return { guid = guid } end,
+        GetItemLinkByGUID = function(guid) return links[guid] end,
+    },
     C_TradeSkillUI = {
         IsTradeSkillLinked = function() return false end,
         IsTradeSkillGuild = function() return false end,
@@ -117,8 +127,22 @@ Load({
     "NaowhForever_Professions/UI/EnchantSlot.lua",
 }, env)
 
+do
+    local file = assert(io.open("NaowhForever_Professions/UI/Takeover.lua", "rb"))
+    local source = file:read("*a"):gsub("\r\n", "\n")
+    file:close()
+    local function Slice(from, to)
+        local first = assert(source:find(from, 1, true), from)
+        return source:sub(first, assert(source:find(to, first, true), to) - 1)
+    end
+    local chunk = assert(loadstring("local P = ...\n" .. Slice("local STRATA =", "local TABS_DROP")
+        .. Slice("local function NextStrata(", "local function OutlineTab(")))
+    chunk(P)
+end
+
 local W, R, Slot = P.State, P.Recipes, P.EnchantSlot
-local win = { detail = Widget() }
+local win = Widget()
+win.detail, win.strata = Widget(), "HIGH"
 Slot.Build(win, win.detail)
 local slot = buttons[1]
 
@@ -153,6 +177,16 @@ check("it returns", Slot.Render(info, 0) > 0)
 
 Click()
 check("clicking the slot opens the picker", Picker() and Picker():IsShown())
+check("one layer above the window", Picker().strata == "DIALOG")
+Click()
+win.strata = "FULLSCREEN"
+Click()
+check("and still above it when another addon raised Blizzard's window, and ours with it",
+    Picker():IsShown() and Picker().strata == "FULLSCREEN_DIALOG")
+Click()
+win.strata = "HIGH"
+Click()
+check("and back in its usual layer after", Picker().strata == "DIALOG")
 check("the list is sorted by name", Picker().rows[1].name.text == "[Axe]" and Picker().rows[3].name.text == "[Zweihander]")
 Picker().rows[2].button.scripts.OnClick()
 check("choosing an item closes the picker and redraws", not Picker():IsShown() and renders == 1)
@@ -182,11 +216,22 @@ check("hiding the slot closes the picker", not Picker():IsShown())
 
 W.selectedID = 7418
 R.Craft(5)
-check("Create enchants the chosen item once, no cursor",
-    #casts == 1 and casts[1][1] == "enchant" and casts[1][2] == 7418 and casts[1][3] == 1
+check("Create enchants the chosen item as many times as asked, no cursor",
+    #casts == 1 and casts[1][1] == "enchant" and casts[1][2] == 7418 and casts[1][3] == 5
     and casts[1][4] == nil and casts[1][5] == "guidB")
 Click("RightButton")
 R.Craft(5)
 check("without an item Create starts the recipe", casts[2][1] == "recipe" and casts[2][2] == 7418 and casts[2][3] == 5)
+check("an unenchanted item says nothing", #printed == 0)
+check("no item is not enchanted", not Slot.Enchanted(7418))
+
+Click()
+Picker().rows[2].button.scripts.OnClick()
+check("an item with an enchant reads as enchanted", Slot.Enchanted(7418))
+R.Craft(31)
+check("an item that already has an enchant is enchanted once, and the chat says why",
+    casts[3][1] == "enchant" and casts[3][3] == 1 and casts[3][5] == "guidC" and #printed == 1)
+R.Craft(1)
+check("a single Create on it says nothing", casts[4][3] == 1 and #printed == 1)
 
 print(("test-profession-enchant-slot: %d checks passed"):format(checks))

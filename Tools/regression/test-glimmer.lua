@@ -83,7 +83,23 @@ local function Session(settings, opts)
             return S
         end },
     }
-    SHARED.Parts = { HudText = function(fs) return fs end }
+    SHARED.Parts = {
+        HudText = function(fs) return fs end,
+        Toast = function(spec)
+            log.toast = Widget(log)
+            log.toast.spec, log.toast.shown = spec, false
+            function log.toast:HookScript(_, fn) self.onShow = fn end
+            return log.toast
+        end,
+        FillToast = function(toast, title, line, textures) toast.title, toast.line, toast.textures = title, line, textures end,
+        ShowToast = function(toast)
+            log.toasts = (log.toasts or 0) + 1
+            if log.busy or toast.shown then return end
+            toast.shown = true
+            toast.onShow(toast)
+        end,
+    }
+    SHARED.Sounds = { Play = function(key) log.sound, log.sounds = key, (log.sounds or 0) + 1 end }
     SHARED.MapPins = {}
     SHARED.Ago = function() return "today" end
     SHARED.ScalePin = function() end
@@ -129,7 +145,7 @@ local function Session(settings, opts)
             DecompressString = function(s) return s end,
             DeserializeCBOR = function(s)
                 log.dataLoaded = s
-                return { 1429, { 1731, 500, 520, 1618, 510, 500, 1732, 900, 900 } }
+                return { 1429, { 2843, 505, 505, 1731, 500, 520, 1618, 510, 500, 1732, 900, 900 } }
             end,
         },
         Enum = { TooltipDataLineType = { QuestObjective = 8 }, CompressionMethod = { Deflate = 0 } },
@@ -175,9 +191,9 @@ local function Session(settings, opts)
         },
         C_Minimap = {
             GetViewRadius = function() return 100 end,
-            GetNumTrackingTypes = function() return 2 end,
+            GetNumTrackingTypes = function() return 3 end,
             GetTrackingInfo = function(i)
-                local spell = i == 1 and 2580 or 2383
+                local spell = i == 1 and 2580 or i == 2 and 2383 or 2481
                 return { spellID = spell, active = game.tracking == spell }
             end,
         },
@@ -199,9 +215,10 @@ local function Session(settings, opts)
                 p.GetMap = function() return {
                     GetMapID = function() return 1429 end,
                     RemoveAllPinsByTemplate = function() for k in pairs(game.pins) do game.pins[k] = nil end end,
-                    AcquirePin = function(_, _, entry, x, y, mapID)
-                        game.pins[#game.pins + 1] = entry
-                        game.at[entry] = { x, y, mapID }
+                    AcquirePin = function(_, _, id, spotX, spotY, x, y, mapID, entry)
+                        local pin = entry or { id = id, x = spotX, y = spotY, spawn = true }
+                        game.pins[#game.pins + 1] = pin
+                        game.at[pin] = { x, y, mapID }
                     end,
                 } end
             end,
@@ -424,6 +441,193 @@ check("a quest giver's plate keeps its bar and level by default",
     unitFrame.HealthBarsContainer.alpha == nil and unitFrame.LevelFrame.alpha == nil
     and unitFrame.PlayerLevelDiffFrame.alpha == nil)
 check("and the effect sits at the usual height", Lit(log).point[5] == -40)
+do
+    local function Part(kind, role, alpha)
+        local part = Widget(log)
+        part.kind, part.details, part.alpha = kind, { kind = role }, alpha
+        function part:GetAlpha() return self.alpha end
+        return part
+    end
+    local bar, hp, level = Part("bars", "health", 0.7), Part("texts", "health", 1), Part("texts", "level", 0.5)
+    local name, cast, quest = Part("texts", "creatureName", 1), Part("bars", "cast", 1), Part("markers", "quest", 1)
+    local raid, elite = Part("markers", "raid", 1), Part("markers", "elite", 1)
+    local arrows, focus = Part("highlights", "target", 0.8), Part("highlights", "focus", 1)
+    local layout = Widget(log)
+    function layout:IsVisible() return true end
+    function layout:GetChildren() return name, level, cast, quest, hp, bar, raid, elite, arrows, focus end
+    local other, alternate = Widget(log), Part("bars", "health", 0.6)
+    function other:IsVisible() return false end
+    function other:GetChildren() return alternate end
+    log.game.loaded.Platynator = true
+    local scans = 0
+    function log.game.plate:GetChildren()
+        scans = scans + 1
+        return layout, other
+    end
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED", "z", "y")
+    check("Platynator stays unchanged by default", bar.alpha == 0.7 and hp.alpha == 1 and level.alpha == 0.5
+        and arrows.alpha == 0.8 and elite.alpha == 1)
+    log.Set("giverHideBar", true)
+    check("Platynator hides health, health text and level regardless of order",
+        bar.alpha == 0 and hp.alpha == 0 and level.alpha == 0)
+    check("the elite marker and target arrows fade with the bar", elite.alpha == 0 and arrows.alpha == 0)
+    check("the name and unrelated parts stay", name.alpha == 1 and cast.alpha == 1 and raid.alpha == 1
+        and quest.alpha == 1 and focus.alpha == 1)
+    check("the alternate layout is ready before it becomes visible", alternate.alpha == 0)
+    bar:SetAlpha(1)
+    Watch.OnUpdate(Watch, 0)
+    check("a late plate setup cannot leave the bar visible", bar.alpha == 0)
+    bar:SetAlpha(1)
+    local beforeTarget = scans
+    log.Fire("PLAYER_TARGET_CHANGED")
+    check("targeting hides a redrawn bar immediately without a layout scan", bar.alpha == 0 and scans == beforeTarget)
+    alternate:SetAlpha(1)
+    Watch.OnUpdate(Watch, 0)
+    check("a target redraw is covered before rendering", alternate.alpha == 0)
+    log.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    bar:SetAlpha(1)
+    Watch.OnUpdate(Watch, 0)
+    check("re-adding the soft target refreshes the plate", bar.alpha == 0)
+    local cursor = log.game.cursor
+    log.game.cursor = nil
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("a brief missing quest cursor does not restore health", bar.alpha == 0 and alternate.alpha == 0)
+    log.now = log.now + 0.658
+    Watch.OnUpdate(Watch, 0.658)
+    check("the longest observed gap keeps both bars hidden", bar.alpha == 0 and alternate.alpha == 0)
+    log.game.cursor = cursor
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    log.now = log.now + 0.2
+    Watch.OnUpdate(Watch, 0.2)
+    check("the same giver keeps the bar hidden after recovery", bar.alpha == 0)
+    local giverGUID = log.game.guid
+    log.game.cursor = nil
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    log.now = log.now + 0.29
+    log.Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    check("a pooled plate is returned with its original opacity", bar.alpha == 0.7)
+    log.game.guid = "Creature-0-1-2-3-99-9"
+    log.Fire("NAME_PLATE_UNIT_ADDED", "nameplate9")
+    check("an unrelated NPC can reuse the plate", bar.alpha == 0.7)
+    log.game.guid = giverGUID
+    log.now = log.now + 0.12
+    log.Fire("NAME_PLATE_UNIT_ADDED", "nameplate9")
+    check("the returning giver's bar is hidden before the cursor catches up", bar.alpha == 0 and not Lit(log))
+    bar:SetAlpha(1)
+    Watch.OnUpdate(Watch, 0)
+    check("late layout setup on the returning plate stays covered", bar.alpha == 0)
+    log.game.cursor = cursor
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("the highlight takes over the returning plate", bar.alpha == 0 and Lit(log))
+    log.Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    scans = 0
+    local cog = log.game.plate.UnitFrame.SoftTargetFrame
+    local setScale = cog.SetScale
+    function cog:SetScale(scale) setScale(self, scale); bar:SetAlpha(1) end
+    log.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    cog.SetScale = setScale
+    check("a giver returning with its cursor ready needs one scan", scans == 1 and bar.alpha == 0 and Lit(log))
+    bar:SetAlpha(1)
+    Watch.OnUpdate(Watch, 0)
+    check("the next frame still catches a late redraw", scans == 2 and bar.alpha == 0)
+    Watch.OnUpdate(Watch, 0.016)
+    check("an unchanged plate needs no further scans", scans == 2)
+    log.Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    log.game.cursor = nil
+    log.Fire("NAME_PLATE_UNIT_ADDED", "nameplate9")
+    log.now = log.now + 0.71
+    Watch.OnUpdate(Watch, 0.71)
+    check("a returning giver without a highlight gets its bar back", bar.alpha == 0.7)
+    log.game.cursor = cursor
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    log.game.cursor = nil
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    log.now = log.now + 0.71
+    Watch.OnUpdate(Watch, 0.71)
+    check("a lasting loss restores both layouts", bar.alpha == 0.7 and alternate.alpha == 0.6)
+    log.game.cursor = cursor
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    log.game.cursor = nil
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    local previousPlate = log.game.plate
+    log.game.plate = Plate(log)
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("a different plate ends the hold immediately", bar.alpha == 0.7 and alternate.alpha == 0.6)
+    log.game.plate, log.game.cursor = previousPlate, cursor
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    log.game.cursor = nil
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    log.game.combat = true
+    log.Fire("PLAYER_REGEN_DISABLED")
+    check("combat ends the hold immediately", bar.alpha == 0.7 and alternate.alpha == 0.6)
+    log.game.combat = false
+    log.game.cursor = cursor
+    log.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    log.Fire("PLAYER_TARGET_CHANGED")
+    log.Set("giverHideBar", false)
+    check("disabling cancels the pending refresh and target listener",
+        alternate.alpha == 0.6 and not Listening(log, "PLAYER_TARGET_CHANGED"))
+    check("Platynator gets its original opacity back", bar.alpha == 0.7 and hp.alpha == 1 and level.alpha == 0.5
+        and arrows.alpha == 0.8 and elite.alpha == 1)
+    log.game.loaded.Platynator, log.game.plate.GetChildren = nil, nil
+end
+do
+    local r = Session({ enabled = true, giver = true, giverHideBar = true }, { loaded = { Platynator = true } })
+    local function GiverPlate()
+        local p, bar, layout = Plate(r), Widget(r), Widget(r)
+        p.UnitFrame.HealthBarsContainer, p.UnitFrame.LevelFrame, p.UnitFrame.PlayerLevelDiffFrame = Widget(r), Widget(r), Widget(r)
+        function p.UnitFrame.HealthBarsContainer:GetAlpha() return self.alpha end
+        bar.kind, bar.details, bar.alpha = "bars", { kind = "health" }, 1
+        function bar:GetAlpha() return self.alpha end
+        function layout:GetChildren() return bar end
+        function p:GetChildren() return layout end
+        return p, bar
+    end
+    r.Login()
+    local first, bar = GiverPlate()
+    r.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("an empty interaction target needs no giver retry", #r.timers == 0)
+    r.RunTimers()
+    r.game.guid, r.game.object = GUID(999999), true
+    r.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("an unrelated game object needs no giver retry", #r.timers == 0)
+    r.RunTimers()
+    r.game.guid, r.game.object = "Creature-0-1-2-3-4-5", false
+    r.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("a creature still gets a retry before its plate arrives", #r.timers == 1)
+    r.RunTimers()
+    r.game.guid, r.game.object, r.game.plate = "Creature-0-1-2-3-4-5", false, first
+    r.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    r.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    check("overlapping cursor and plate events queue one retry", #r.timers == 1)
+    r.game.cursor = "Cursor_QuestTurnIn_Unable"
+    r.RunTimers()
+    check("a late out-of-reach quest cursor lights the giver without moving closer",
+        Lit(r) and bar.alpha == 0 and first.UnitFrame.HealthBarsContainer.alpha == 0)
+    local second, other = GiverPlate()
+    r.game.plate = second
+    r.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    r.RunTimers()
+    check("the new plate takes over when the soft unit stays the same",
+        Lit(r) and other.alpha == 0 and bar.alpha == 1 and second.UnitFrame.HealthBarsContainer.alpha == 0)
+    r.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    second.UnitFrame.HealthBarsContainer:SetAlpha(1)
+    other:SetAlpha(1)
+    r.RunTimers()
+    check("a late reset of both bars on the same plate is repaired",
+        other.alpha == 0 and second.UnitFrame.HealthBarsContainer.alpha == 0)
+    check("range recovery does not repeat", #r.timers == 0)
+    r.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    r.game.combat = true
+    r.Fire("PLAYER_REGEN_DISABLED")
+    r.RunTimers()
+    check("a pending range check cannot hide bars in combat", other.alpha == 1 and not Lit(r))
+    r.game.combat = false
+    r.Set("hideLocked", true)
+    r.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    r.RunTimers()
+    check("the range check respects the locked filter", other.alpha == 1 and not Lit(r))
+end
 log.Set("giverHideBar", true)
 check("Hide Health Bar and Level: the bar and both level frames go, the name stays",
     unitFrame.HealthBarsContainer.alpha == 0 and unitFrame.LevelFrame.alpha == 0
@@ -530,7 +734,7 @@ check("the game's Interact Key Icons option turning the object icon off is undon
     cv.SoftTargetIconGameObject == "1")
 cv.SoftTargetInteract = "1"
 log.Fire("CVAR_UPDATE", "SoftTargetInteract", "1")
-check("Enable Interact Key turned off by the player stays off", cv.SoftTargetInteract == "1")
+check("Enable Interact Key turned off by the player stays off until Glimmer next applies", cv.SoftTargetInteract == "1")
 cv.SoftTargetInteract = "3"
 log.Set("questSparkle", false)
 check("sparkle off: the old value comes back", cv.outlineModeShowLootEffectWhenDisabled == "0"
@@ -564,6 +768,7 @@ do
     o.Login()
     check("old save: the new setting is saved on top", o.account.glimmerSoftCVars.SoftTargetIconGameObject == "0"
         and o.account.glimmerSoftCVars.SoftTargetInteract == "1" and o.cvars.SoftTargetIconGameObject == "1")
+    check("old save: Enable Interact Key found off at login is turned back on", o.cvars.SoftTargetInteract == "3")
     o.Set("enabled", false)
     check("old save: and put back", o.cvars.SoftTargetIconGameObject == "0" and o.account.glimmerSoftCVars == nil)
 end
@@ -710,7 +915,11 @@ do
     c.game.combat = true
     c.Fire("PLAYER_SOFT_INTERACT_CHANGED", "", "y")
     check("an NPC's too, in a fight as well", cog.ignoreScale == true and cog.scale == size)
+    check("an NPC's speech bubble is faded", cog.alpha == 0)
     c.game.combat = false
+    c.game.guid, c.game.object = GUID(999999), true
+    c.Fire("PLAYER_SOFT_INTERACT_CHANGED", "y", "x")
+    check("an object's cog shows again after an NPC", cog.alpha == 1)
     c.Set("enabled", false)
     check("given back when Glimmer is turned off", cog.ignoreScale == false and cog.scale == 1)
 end
@@ -784,6 +993,27 @@ do
     check("no herbalism or mining: no spots, and the spot data stays packed", Shown() == 0 and m.dataLoaded == nil)
     m.Set("myProfessions", false)
     check("Only My Professions off: every near spot", Shown() == 2)
+end
+
+-- The Market's farm mode draws herbs and veins itself: Glimmer's give way while it runs, chests stay.
+do
+    local m = Session({ enabled = true, minimapIcons = true, chestSpots = true })
+    m.game.herbalism = 50
+    m.Login()
+    local function Shown(kind)
+        local n = 0
+        for _, f in ipairs(m.frames) do
+            if f.ring and f.shown and f.id and (m.ns.Glimmer.NODES[f.id][1] == "chest") == (kind == "chest") then n = n + 1 end
+        end
+        return n
+    end
+    local nodes, chests = Shown("node"), Shown("chest")
+    check("before farm mode: herbs, veins and a chest", nodes == 2 and chests > 0)
+    m.ns.Glimmer.YieldNodes(true)
+    check("while it runs, chests only, with no setting changed", Shown("node") == 0 and Shown("chest") == chests
+        and m.ns.Glimmer.Settings.Get("minimapIcons") == true)
+    m.ns.Glimmer.YieldNodes(false)
+    check("after it, herbs and veins again", Shown("node") == nodes and Shown("chest") == chests)
 end
 
 -- Find Minerals on: the vein's icon moves onto the ring, leaving the game's own dot to show inside it.
@@ -905,6 +1135,33 @@ do
     check("a lower-case name still puts the sparkle back", q.cvars.outlineModeShowLootEffectWhenDisabled == "1")
 end
 
+-- Nothing picked to light up: the sparkle stays, Enable Interact Key is the player's.
+do
+    local n = Session({ enabled = true, questSparkle = true, ore = false, herb = false, quest = false,
+        giver = false, chest = false, bobber = false })
+    n.Login()
+    check("no rows: Enable Interact Key left alone", n.cvars.SoftTargetInteract == "1"
+        and n.cvars.SoftTargetIconGameObject == "0" and n.account.glimmerSoftCVars == nil)
+    check("no rows: the sparkle is on", n.cvars.outlineModeShowLootEffectWhenDisabled == "1")
+    n.Fire("CVAR_UPDATE", "SoftTargetIconGameObject", "0")
+    check("no rows: the game's icon setting is not fought", n.cvars.SoftTargetIconGameObject == "0")
+    local listening = false
+    for _, f in ipairs(n.frames) do listening = listening or f.events.PLAYER_SOFT_INTERACT_CHANGED or false end
+    check("no rows: nothing listening for the soft target", not listening)
+    n.Set("ore", true)
+    check("a row on: the soft target is set", n.cvars.SoftTargetInteract == "3"
+        and n.account.glimmerSoftCVars.SoftTargetInteract == "1")
+    n.game.guid = GUID(COPPER)
+    n.Fire("PLAYER_SOFT_INTERACT_CHANGED", "", "x")
+    n.game.plate = Plate(n)
+    n.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    check("a row on: the vein lights", Lit(n) ~= nil)
+    n.Set("ore", false)
+    check("last row off: the player's settings come back", n.cvars.SoftTargetInteract == "1"
+        and n.account.glimmerSoftCVars == nil and n.cvars.outlineModeShowLootEffectWhenDisabled == "1")
+    check("last row off: dark", Lit(n) == nil)
+end
+
 -- The outlines an older version turned off for the sparkle come back, and the sparkle stays.
 do
     local o = Session({ enabled = true, questSparkle = true })
@@ -951,6 +1208,70 @@ do
         and cvars.graphicsOutlineMode == "2" and account.glimmerSoftCVars == nil and account.glimmerSparkleCVars == nil)
 end
 
+-- Every Spawn Point: the zone's spots on the world map, for the gathering you have, without listening to loot.
+do
+    local s = Session({ enabled = true, spawnPins = true })
+    s.Login()
+    check("spawn pins do not listen to loot", not Listening(s, "LOOT_READY"))
+    check("they listen for skill changes and the end of combat", Listening(s, "SKILL_LINES_CHANGED")
+        and Listening(s, "PLAYER_REGEN_ENABLED"))
+    check("and do not unpack the spot data before the map draws", s.dataLoaded == nil)
+    s.game.mapShown = true
+    s.game.combat = true
+    s.provider:RefreshAllData()
+    check("the map drawn in combat before the data is unpacked: no spots", #s.game.pins == 0 and s.dataLoaded == nil)
+    s.game.combat = false
+    s.Fire("PLAYER_REGEN_ENABLED")
+    check("a miner sees both veins and not the herb", #s.game.pins == 2 and s.game.pins[1].spawn
+        and s.game.pins[1].id ~= 1618 and s.game.pins[2].id ~= 1618)
+    local tin
+    for _, pin in ipairs(s.game.pins) do if pin.id == TIN then tin = pin end end
+    local at = s.game.at[tin]
+    check("placed at its spot on its own map", at[1] == 0.9 and at[2] == 0.9 and at[3] == 1429)
+    s.game.herbalism = 50
+    s.Fire("SKILL_LINES_CHANGED")
+    check("learning Herbalism adds the herb to the open map", #s.game.pins == 3)
+    s.game.herbalism = 0
+    s.Fire("SKILL_LINES_CHANGED")
+    s.Set("myProfessions", false)
+    check("Only My Professions off: the herb too", #s.game.pins == 3)
+    s.Set("herb", false)
+    check("herbs off: not on the map", #s.game.pins == 2)
+    s.env.NaowhForeverGatheredPinMixin.OnClick({ spotX = 900, spotY = 900, node = s.ns.Glimmer.NODES[TIN],
+        mapID = 1429 }, "LeftButton")
+    check("a spawn pin's waypoint is its spot", s.waypoint and s.waypoint[2] == 1429 and s.waypoint[3] == 90
+        and s.waypoint[4] == 90)
+    s.Set("spawnPins", false)
+    check("switched off: gone from the map", #s.game.pins == 0)
+end
+
+-- Every Spawn Point with nothing wanted never unpacks the spot data.
+do
+    local n = Session({ enabled = true, spawnPins = true })
+    n.game.mining = 0
+    n.Login()
+    n.game.mapShown = true
+    n.provider:RefreshAllData()
+    check("no gathering profession: no spots, and the data stays packed", #n.game.pins == 0 and n.dataLoaded == nil)
+end
+
+-- Both on: a spot you have gathered at shows once, as its gathered pin.
+do
+    local b = Session({ enabled = true, spawnPins = true, gatheredPins = true })
+    b.Login()
+    local copper = { id = COPPER, x = 503, y = 517, count = 2, last = 0 }
+    local far = { id = TIN, x = 700, y = 700, count = 1, last = 0 }
+    b.account.glimmerGathered = { [1429] = { ["1731:503:517"] = copper, ["1732:700:700"] = far } }
+    b.game.mapShown = true
+    b.provider:RefreshAllData()
+    local spawned, gathered = 0, 0
+    for _, pin in ipairs(b.game.pins) do
+        if pin.spawn then spawned = spawned + 1 else gathered = gathered + 1 end
+    end
+    check("a gather noted beside its spot hides that spot; a far one hides nothing", spawned == 1 and gathered == 2)
+    check("gathered pins still listen to loot", Listening(b, "LOOT_READY"))
+end
+
 -- With the spot data loaded, a first gather is pinned at the data's own spot.
 do
     local d = Session({ enabled = true, gatheredPins = true, minimapIcons = true })
@@ -987,10 +1308,96 @@ do
     check("a node of the zone beside it is pinned too", #g.game.pins == 2 and at ~= nil)
     check("where OpenMap draws it, past the map underneath's edge, knowing its own map",
         math.abs(at[1] - 1.1) < 1e-9 and math.abs(at[2] - 0.5) < 1e-9 and at[3] == 1430)
-    g.env.NaowhForeverGatheredPinMixin.OnClick({ entry = beside, node = g.ns.Glimmer.NODES[COPPER], mapID = 1430 },
-        "LeftButton")
+    g.env.NaowhForeverGatheredPinMixin.OnClick({ spotX = beside.x, spotY = beside.y, node = g.ns.Glimmer.NODES[COPPER],
+        mapID = 1430 }, "LeftButton")
     check("its waypoint is on its own map", g.waypoint and g.waypoint[2] == 1430 and g.waypoint[3] == 10)
     api.stitched = false
+end
+
+-- Chest Spots: chests on the world map and minimap on their own switch, without the herbs and veins.
+do
+    local s = Session({ enabled = true, chestSpots = true })
+    s.Login()
+    s.game.mapShown = true
+    s.provider:RefreshAllData()
+    check("chest spots alone: only the chest on the world map", #s.game.pins == 1 and s.game.pins[1].id == CHEST)
+    local pin
+    for _, f in ipairs(s.frames) do
+        if f.ring and f.shown and f.id then
+            check("and only the chest on the minimap", pin == nil and f.id == CHEST)
+            pin = f
+        end
+    end
+    local color = s.S.Get("chestColor")
+    check("ringed in the chest color, with Find Treasure's icon", pin and pin.ring.color[1] == color.r
+        and pin.icon.texture == "spell2481")
+    s.game.tracking = 2481
+    s.Fire("MINIMAP_UPDATE_TRACKING")
+    check("Find Treasure on: the icon moves to the ring's edge", pin.icon.point[2] > 0 and pin.icon.point[3] < 0)
+    s.Set("spawnPins", true)
+    check("with Every Spawn Point too, a miner's veins join it", #s.game.pins == 3)
+    local out = {}
+    check("the veins come first, so chests never crowd them off the minimap",
+        s.ns.Glimmer.Spots.ForMap(1429, out, true, true) == 3 and out[7] == CHEST)
+    s.Set("chest", false)
+    check("Light Up Chests off: the chest goes too", #s.game.pins == 2)
+    s.Set("chest", true)
+    s.Set("chestSpots", false)
+    check("switched off: the veins stay, the chest goes", #s.game.pins == 2)
+end
+
+-- Chest Alert: a toast and a sound the first time Glimmer's soft target is each chest.
+do
+    local off = Session({ enabled = true })
+    off.Login()
+    off.game.guid = GUID(CHEST)
+    off.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("off: no toast for a chest", off.toasts == nil)
+    local a = Session({ enabled = true, chestAlert = true })
+    a.Login()
+    a.game.guid = GUID(COPPER)
+    a.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("a vein is no chest", a.toasts == nil)
+    a.game.guid = GUID(178244)
+    a.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("a quest's chest is no world chest", a.toasts == nil)
+    a.game.guid = GUID(CHEST)
+    a.game.combat = true
+    a.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    a.game.combat = false
+    a.game.instance = true
+    a.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    a.game.instance = false
+    check("it rests in combat and in dungeons, like Glimmer", a.toasts == nil)
+    a.game.guid = GUID(CHEST)
+    a.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("a chest: one toast named for it, and its sound", a.toasts == 1 and a.toast.title == "Battered Chest"
+        and a.sounds == 1 and a.sound == "game:mapping")
+    a.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("the same chest again: nothing more", a.toasts == 1 and a.sounds == 1)
+    a.Set("chestAlertSound", false)
+    a.game.guid = "GameObject-0-1-2-3-2843-0000ABCDF1"
+    a.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("another chest with the sound off: a toast and no sound", a.toasts == 2 and a.sounds == 1)
+    a.toast.shown = false
+    a.busy = true
+    a.game.guid = "GameObject-0-1-2-3-2843-0000ABCDF3"
+    a.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("a toast waiting behind the game's banner makes no sound yet", a.toasts == 3 and a.sounds == 1)
+    a.busy = false
+    a.Set("chestAlertSound", true)
+    a.ns.Shared.Parts.ShowToast(a.toast)
+    check("it sounds as it shows", a.sounds == 2)
+    a.Set("chestAlert", false)
+    check("switched off: the toast goes", not a.toast.shown)
+    a.game.guid = "GameObject-0-1-2-3-2843-0000ABCDF2"
+    a.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("and no more come", a.toasts == 4)
+    local dark = Session({ enabled = true, chestAlert = true, chest = false })
+    dark.Login()
+    dark.game.guid = GUID(CHEST)
+    dark.Fire("PLAYER_SOFT_INTERACT_CHANGED")
+    check("Light Up Chests off: no alert", dark.toasts == nil)
 end
 
 print(("test-glimmer: %d checks passed"):format(checks))

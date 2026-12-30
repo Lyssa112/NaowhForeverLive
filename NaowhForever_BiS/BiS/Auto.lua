@@ -1,7 +1,6 @@
 -- Auto.lua: the Auto list: your best gear for your level, from what you wear and the gear you can get (B.Auto).
 local ns = _G.NaowhForever
 
-local GetInventoryItemID, GetInventoryItemLink = GetInventoryItemID, GetInventoryItemLink
 local RequestLoadItemDataByID = C_Item.RequestLoadItemDataByID
 
 local B = ns.BiS
@@ -18,19 +17,21 @@ local REFRESH_DELAY = 0.5
 local PAIR = Items.PAIR
 local AFTER = { [12] = 11, [14] = 13, [OFF_HAND] = MAIN_HAND }
 local TRINKETS = { [13] = true, [14] = true }
-local EVENTS = { "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED" }
+local EVENTS = { "PLAYER_LEVEL_UP", "PLAYER_EQUIPMENT_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE" }
 local LOADED = "GET_ITEM_INFO_RECEIVED"
+local SKILLS_CHANGED = "SKILL_LINES_CHANGED"
 local NONE = {}
 
 local pool, pending = {}, {}
 local base, scores, ranked, chosen, current = {}, {}, {}, {}, {}
-local scoredKey, scoredWeights, scoredTop, poolWaiting
+local scoredKey, scoredWeights, scoredTop, scoredDualWield, poolWaiting
 local simRank = {}
 local sortBy
 local waiting = false
 local watching
 local queued = false
 local events, OnEvent
+local skillEvents
 
 local function ByScore(a, b)
     if sortBy[a] ~= sortBy[b] then return sortBy[a] > sortBy[b] end
@@ -52,7 +53,7 @@ local function Gather(spec)
     wipe(pool)
     wipe(simRank)
     for i, id in ipairs(spec.trinkets or NONE) do
-        if not R.OtherSideQuest(id) and not R.Hidden(id) then pool[id], simRank[id] = true, i end
+        if not R.OtherSide(id) and not R.Hidden(id) then pool[id], simRank[id] = true, i end
     end
     for _, gear in ipairs(Items.GEAR_SLOTS) do
         AddAll(R.Candidates(gear[1], spec))
@@ -60,7 +61,7 @@ local function Gather(spec)
     end
     for _, level in ipairs(ns.BiSLeveling.levels) do
         for _, id in pairs(R.LevelPicks(spec.key, level) or NONE) do
-            if not R.OtherClassQuest(id) and not R.Hidden(id) then pool[id] = true end
+            if not R.OtherClass(id) and not R.Hidden(id) then pool[id] = true end
         end
     end
 end
@@ -92,9 +93,9 @@ local function ScorePool(weights, top)
 end
 
 local function AddWorn(byID, from, slot, weights)
-    local id = GetInventoryItemID("player", from)
+    local id = Items.WornID(from)
     if not id then return end
-    local stats = SW.Stats(GetInventoryItemLink("player", from))
+    local stats = SW.Stats(Items.WornLink(from))
     if not stats then return Wait(id) end
     local worth = SW.Worth(stats, weights, SW.DpsShare(slot))
     if not byID[id] or worth > byID[id] then byID[id] = worth end
@@ -167,13 +168,14 @@ function Auto.Build(spec)
         waiting = false
         return Listen()
     end
-    local top = UnitLevel("player") + S.Get("bisAutoAhead")
-    if spec.key ~= scoredKey or weights ~= scoredWeights or top ~= scoredTop then
+    local top = SW.Level() + S.Get("bisAutoAhead")
+    local dualWield = SW.CanDualWield()
+    if spec.key ~= scoredKey or weights ~= scoredWeights or top ~= scoredTop or dualWield ~= scoredDualWield then
         waiting = false
         wipe(pending)
         Gather(spec)
         ScorePool(weights, top)
-        scoredKey, scoredWeights, scoredTop, poolWaiting = spec.key, weights, top, waiting
+        scoredKey, scoredWeights, scoredTop, scoredDualWield, poolWaiting = spec.key, weights, top, dualWield, waiting
     end
     waiting = poolWaiting
     for _, gear in ipairs(Items.GEAR_SLOTS) do Rank(gear[1], weights) end
@@ -201,6 +203,58 @@ function Auto.Fill(list)
         end
     end
     return changed
+end
+
+local function RaidWorth(id, slot, weights, loading)
+    if not R.Wieldable(id, slot) then return nil end
+    local stats = SW.Stats(id)
+    if stats then return SW.Worth(stats, weights, SW.DpsShare(slot)) end
+    loading[#loading + 1] = id
+    RequestLoadItemDataByID(id)
+end
+
+function Auto.Raid(key)
+    local weights = SW.For(key)
+    local pre, preExtra = R.PreRaid(key)
+    if not (weights and pre) then return nil end
+    local loading, worth, order = {}, {}, {}
+    for _, gear in ipairs(Items.GEAR_SLOTS) do
+        local slot = gear[1]
+        local candidates, byID, ids = R.RaidDrops(slot), {}, {}
+        for _, from in ipairs({ slot, PAIR[slot] }) do
+            candidates[#candidates + 1] = pre[from]
+            for _, id in ipairs(preExtra[from] or NONE) do candidates[#candidates + 1] = id end
+        end
+        for _, id in ipairs(candidates) do byID[id] = RaidWorth(id, slot, weights, loading) end
+        for id in pairs(byID) do ids[#ids + 1] = id end
+        sortBy = byID
+        table.sort(ids, ByScore)
+        worth[slot], order[slot] = byID, ids
+    end
+    local off = order[OFF_HAND]
+    for _, id in ipairs(order[MAIN_HAND]) do
+        local other = off[1]
+        if other == id then other = off[2] end
+        if other and not Items.IsTwoHand(id) then worth[MAIN_HAND][id] = worth[MAIN_HAND][id] + worth[OFF_HAND][other] end
+    end
+    sortBy = worth[MAIN_HAND]
+    table.sort(order[MAIN_HAND], ByScore)
+    local slots, extra = {}, {}
+    for _, gear in ipairs(Items.GEAR_SLOTS) do
+        local slot = gear[1]
+        local picks = Take(order[slot], AFTER[slot] and slots[AFTER[slot]], {})
+        slots[slot] = picks[1]
+        if picks[2] then extra[slot] = { select(2, unpack(picks)) } end
+    end
+    for slot, partner in pairs(PAIR) do
+        local backups = extra[slot] or NONE
+        for i = #backups, 1, -1 do
+            if backups[i] == slots[partner] then table.remove(backups, i) end
+        end
+        if extra[slot] and #extra[slot] == 0 then extra[slot] = nil end
+    end
+    if slots[MAIN_HAND] and Items.IsTwoHand(slots[MAIN_HAND]) then slots[OFF_HAND], extra[OFF_HAND] = nil, nil end
+    return slots, extra, loading
 end
 
 local function Refresh()
@@ -238,18 +292,52 @@ local function OnWeights()
     if watching then Queue() end
 end
 
+local function Rescore()
+    scoredKey = nil
+    if watching then Queue() end
+end
+
+local function OnSkillsChanged()
+    if not R.ReadProfessions() then return end
+    Rescore()
+    B.ListChanged()
+end
+
+local function WatchSkills()
+    local on = B.On() and S.Get("bisOtherProfessions")
+    if on then
+        if not skillEvents then
+            skillEvents = CreateFrame("Frame")
+            skillEvents:SetScript("OnEvent", OnSkillsChanged)
+        end
+        skillEvents:RegisterEvent(SKILLS_CHANGED)
+        R.ReadProfessions()
+    elseif skillEvents then
+        skillEvents:UnregisterEvent(SKILLS_CHANGED)
+    end
+end
+
 local function OnSetting(key)
     if key == "bis" then
         Watch()
+        WatchSkills()
     elseif key == "bisPvP" then
-        scoredKey = nil
-        if watching then Queue() end
+        Rescore()
+    elseif key == "bisOtherProfessions" then
+        WatchSkills()
+        Rescore()
     elseif key == "bisAutoAhead" and watching then
         Queue()
     end
 end
 
+local function OnApply()
+    Watch()
+    WatchSkills()
+end
+
 B.OnListChange(Watch)
 SW.OnChange(OnWeights)
+SW.OnPlan(function() scoredKey = nil end)
 S.OnChange(OnSetting)
-ns.OnApply(Watch)
+ns.OnApply(OnApply)

@@ -4,6 +4,7 @@ local ns = _G.NaowhForever
 local IP = ns.InspectPanel
 local CP = ns.CharacterPanel
 local B = ns.BiS
+local S = ns.QoLSettings
 local SW = ns.StatWeights
 local Shared = ns.Shared
 local Items, Parts, St = Shared.Items, Shared.Parts, Shared.Style
@@ -13,6 +14,8 @@ local GetInventoryItemLink = GetInventoryItemLink
 local GetDetailedItemLevelInfo = C_Item.GetDetailedItemLevelInfo
 
 local MAIN, OFF = 16, 17
+-- The game's inspect slot buttons carry no IsLeftSide, unlike the character panel's.
+local LEFT = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [9] = true, [15] = true, [19] = true }
 local BARE_TIP = ns.L("No enchant")
 local SLOT_BUTTON = "Inspect%sSlot"
 local NO_ITEM = IP.NO_ITEM
@@ -21,7 +24,7 @@ local FOREVER_KIND = B.C.FOREVER_KIND
 
 local overs = {}
 local installed = false
-local gear = { up = {}, with = {}, bare = {}, bareCount = 0, empty = 0, ups = 0 }
+local gear = { up = {}, with = {}, withBank = {}, bare = {}, bareCount = 0, empty = 0, ups = 0 }
 
 function IP.Gear(guid)
     if guid ~= nil and gear.guid == guid then return gear end
@@ -39,6 +42,7 @@ local function Paint(over)
     Parts.PaintItemMarks(over.marks, link and GetDetailedItemLevelInfo(link), id and IP.TheirRank(guid, slot, id),
         id and Parts.IsForever(FOREVER_KIND, id), fresh and gear.up[slot] ~= nil)
     over.bare:SetShown(fresh and gear.bare[slot] == true)
+    if over.enchant then B.View.PaintEnchantText(over.enchant, link, S.Get("inspectPanelEnchantText"), false) end
 end
 
 local function PaintAll()
@@ -52,7 +56,7 @@ end
 local function SlotUpdated(button)
     local over = overs[button]
     if not over or not IP.On() then return end
-    CP.CropSlot(button, true)
+    if not CP.Forever() then CP.CropSlot(button, true) end
     Paint(over)
 end
 
@@ -64,6 +68,7 @@ local function ReadGear(unit, guid)
     local twoHand = main and Items.IsTwoHand(main)
     wipe(gear.up)
     wipe(gear.with)
+    wipe(gear.withBank)
     wipe(gear.bare)
     gear.guid, gear.bareCount, gear.empty, gear.ups = guid, 0, 0, 0
     for _, entry in ipairs(Items.GEAR_SLOTS) do
@@ -75,10 +80,10 @@ local function ReadGear(unit, guid)
         elseif not link then
             IP.Wait()
         else
-            local gain, partner
-            if weights then gain, partner = SW.BestGain(id, link, weights, power) end
+            local gain, partner, inBank
+            if weights then gain, partner, inBank = SW.BestGain(id, link, weights, power) end
             if gain then
-                gear.up[slot], gear.with[slot] = gain, partner
+                gear.up[slot], gear.with[slot], gear.withBank[slot] = gain, partner, inBank
                 gear.ups = gear.ups + 1
             end
             if B.Enchants.SLOTS[slot] then
@@ -112,7 +117,7 @@ local function OnItemTooltip(tooltip)
     local _, guid = IP.Current()
     local gain = guid and gear.guid == guid and gear.up[over.slot]
     if not gain then return end
-    tooltip:AddLine(Parts.UpgradeLine(gain, SpecName(), nil, gear.with[over.slot]))
+    tooltip:AddLine(Parts.UpgradeLine(gain, SpecName(), nil, gear.with[over.slot], gear.withBank[over.slot]))
 end
 
 local function Install()
@@ -122,6 +127,10 @@ local function Install()
         if button then
             local over = CP.SlotOver(button, slot)
             over.bare = B.View.EnchantBadge(over, { color = St.WARN_RGB, tip = BARE_TIP })
+            if B.Enchants.TEXT_SLOTS[slot] then
+                over.enchant = B.View.EnchantText(over)
+                CP.PlaceText(over.enchant, button, slot, LEFT[slot])
+            end
             overs[button] = over
         end
     end
@@ -132,10 +141,12 @@ end
 IP.OnApply(function(on)
     if on and not installed then Install() end
     if not installed then return end
+    local styled = on and not CP.Forever()
     for button, over in pairs(overs) do
-        CP.FadeSlot(button, on and 0 or 1)
-        CP.CropSlot(button, on)
-        over.look:SetShown(on)
+        CP.FadeSlot(button, styled and 0 or 1)
+        CP.CropSlot(button, styled)
+        CP.FitMarks(over, button, styled)
+        over.look:SetShown(styled)
         if on then Paint(over) else over:Hide() end
     end
 end)

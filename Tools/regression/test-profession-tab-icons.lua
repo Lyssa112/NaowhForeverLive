@@ -11,15 +11,18 @@ end
 
 local ATLAS, FALLBACK = "Profession-button-red-crossmark", "Interface/RAIDFRAME/ReadyCheck-NotReady"
 local OUTLINE_ATLAS, OUTLINE_SUBLEVEL = "common-sidetab-hover", 7
-local WIN = {}
+local WIN = { GetFrameStrata = function() return "HIGH" end, GetFrameLevel = function() return 5 end,
+    GetEffectiveScale = function() return 1 end }
+local BLIZZARD = { GetEffectiveScale = function() return 0.8 end }
 local textures = 0
 local function Env(atlasKnown, tabsLeft, frame)
     local hooks = 0
     textures = 0
     local env = {
         UNLEARN_ATLAS = ATLAS, UNLEARN_FALLBACK = FALLBACK, UNLEARN_SIZE = 20, outlines = {},
-        TAB_OUTLINE_ATLAS = OUTLINE_ATLAS, TAB_OUTLINE_SUBLEVEL = OUTLINE_SUBLEVEL,
-        TABS_DROP = -60, EMPTY = {}, win = WIN, tabsLeft = tabsLeft, mirrored = {}, flippedArt = {},
+        TAB_OUTLINE_ATLAS = OUTLINE_ATLAS, TAB_OUTLINE_SUBLEVEL = OUTLINE_SUBLEVEL, TAB_LEVEL = 20, tabLayers = {},
+        TABS_DROP = -60, TAB_GAP = 2, EMPTY = {}, win = WIN, tabsLeft = tabsLeft, mirrored = {}, flippedArt = {},
+        InCombatLockdown = function() return false end,
         hookedArt = {}, placing = false, ProfessionsFrame = frame,
         FLIP = { LEFT = "RIGHT", RIGHT = "LEFT", TOPLEFT = "TOPRIGHT", TOPRIGHT = "TOPLEFT",
             BOTTOMLEFT = "BOTTOMRIGHT", BOTTOMRIGHT = "BOTTOMLEFT" },
@@ -30,7 +33,7 @@ local function Env(atlasKnown, tabsLeft, frame)
     }
     setmetatable(env, { __index = _G })
     local code = Slice("local function OutlineTab(", "\nlocal function Place(")
-        .. "\nreturn OutlineTab, ShowUnlearn, DockTabs, OnHeadTabPlaced"
+        .. "\nreturn OutlineTab, ShowUnlearn, DockTabs, OnTabPlaced"
     local chunk = assert(loadstring(code)); setfenv(chunk, env)
     local Outline, Show, Dock, HeadPlaced = chunk()
     return env, Outline, Show, function() return textures end, Dock, function() return hooks end, HeadPlaced
@@ -58,7 +61,7 @@ end
 local function Anchored(points)
     local region = { points = points }
     function region:GetNumPoints() return #self.points end
-    function region:GetPoint(i) return unpack(self.points[i]) end
+    function region:GetPoint(i) if self.points[i] then return unpack(self.points[i]) end end
     function region:ClearAllPoints() self.points = {} end
     function region:SetPoint(...) self.points[#self.points + 1] = { ... } end
     return region
@@ -74,6 +77,17 @@ local function Tab()
     tab.art = art
     function tab:GetRegions() return self.art end
     function tab:SetIgnoreParentAlpha(on) self.ignoring = on end
+    tab.strata, tab.level = "MEDIUM", 3
+    function tab:GetFrameStrata() return self.strata end
+    function tab:GetFrameLevel() return self.level end
+    function tab:SetFrameStrata(s) self.strata = s end
+    function tab:SetFrameLevel(l) self.level = l end
+    tab.parent, tab.scale = BLIZZARD, 1
+    function tab:GetParent() return self.parent end
+    function tab:SetParent(p) self.parent = p end
+    function tab:GetScale() return self.scale end
+    function tab:SetScale(s) self.scale = s end
+    function tab:GetEffectiveScale() return self.parent:GetEffectiveScale() * self.scale end
     return tab
 end
 local function Frame()
@@ -150,6 +164,68 @@ Case("docked tabs that something else moves off the window are docked again, and
     Dock(false)
     HeadPlaced(head)
     assert(head.points[1][2] == "parent", "put back, it stays where Blizzard has it")
+end)
+Case("every profession follows the preceding tab on either side and restores all original anchors", function()
+    for _, left in ipairs({ false, true }) do
+        local frame = Frame()
+        local head, first, second = frame.ProfessionsOverviewTab, frame.rightProfessionTabs[1], Tab()
+        frame.rightProfessionTabs[2] = second
+        first:SetPoint("BOTTOMLEFT", "parent", "BOTTOMRIGHT", 7, 1)
+        local _, _, _, _, Dock, _, Placed = Env(true, left, frame)
+        Dock(true)
+        local corner = left and "TOPRIGHT" or "TOPLEFT"
+        assert(#first.points == 1 and first.points[1][2] == head)
+        first:ClearAllPoints()
+        first:SetPoint(corner, head, "BOTTOMLEFT", -90, -2)
+        Placed(first)
+        assert(first.points[1][4] == 0 and first.points[1][3] == (left and "BOTTOMRIGHT" or "BOTTOMLEFT"))
+        second:SetPoint("BOTTOMLEFT", "parent", "BOTTOMRIGHT", 90, 0)
+        Dock(true)
+        assert(#second.points == 1 and second.points[1][1] == corner and second.points[1][2] == first)
+        assert(second.points[1][4] == 0 and second.points[1][5] == -2)
+        Dock(false)
+        assert(#first.points == 2 and first.points[2][4] == 7 and second.points[1][2] == "parent")
+        Placed(second)
+        assert(second.points[1][2] == "parent")
+    end
+end)
+Case("a protected tab defers the entire column until combat ends", function()
+    local frame = Frame()
+    local head, tab = frame.ProfessionsOverviewTab, frame.rightProfessionTabs[1]
+    local env, _, _, _, Dock, _, Placed = Env(true, false, frame)
+    Dock(true)
+    env.InCombatLockdown = function() return true end
+    function WIN:IsProtected() return false end
+    function head:IsProtected() return false end
+    function tab:IsProtected() return true end
+    tab:ClearAllPoints()
+    tab:SetPoint("TOPLEFT", head, "BOTTOMLEFT", -90, -2)
+    Placed(tab)
+    assert(env.tabsPending and tab.points[1][4] == -90)
+    Dock(false)
+    assert(env.tabsPending and tab.parent == WIN and head.parent == WIN)
+    env.InCombatLockdown = function() return false end
+    Dock(false)
+    assert(not env.tabsPending and tab.parent == BLIZZARD and head.parent == BLIZZARD)
+end)
+Case("docked tabs sit above the window, so one moved over it can still be clicked, and go back under it", function()
+    for _, left in ipairs({ false, true }) do
+        local frame = Frame()
+        local head, tab = frame.ProfessionsOverviewTab, frame.rightProfessionTabs[1]
+        local _, _, _, _, Dock = Env(true, left, frame)
+        Dock(true)
+        Dock(true)
+        assert(head.strata == "HIGH" and head.level == 25 and tab.strata == "HIGH" and tab.level == 25, "above")
+        assert(head.parent == WIN and tab.parent == WIN,
+            "the window's own, so they come to the front with it: Blizzard's window stays behind The Market")
+        assert(math.abs(head:GetEffectiveScale() - 0.8) < 1e-9 and math.abs(tab:GetEffectiveScale() - 0.8) < 1e-9,
+            "at the size they had on Blizzard's window, not grown to ours")
+        Dock(false)
+        assert(head.parent == BLIZZARD and tab.parent == BLIZZARD, "and handed back to Blizzard's window")
+        assert(head.scale == 1 and tab.scale == 1, "with their own scale back")
+        assert(head.strata == "MEDIUM" and head.level == 3 and tab.strata == "MEDIUM" and tab.level == 3,
+            "Blizzard's layer back, not the raised one saved by docking twice")
+    end
 end)
 Case("Dock Shopping List on: the tabs move to the left edge, mirrored, with no outline", function()
     local frame = Frame()

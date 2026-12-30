@@ -3,6 +3,7 @@ local ns = _G.NaowhForever
 
 local S = ns.QoLSettings
 local Parts = ns.Shared.Parts
+local Sounds = ns.Shared.Sounds
 local T = ns.THEME
 local LF = ns.LootFeed
 local Look, On, CountSize = LF.Look, LF.On, LF.CountSize
@@ -18,16 +19,21 @@ local GPH_SIZE, GPH_RGB, GPH_GAP = LF.GPH_SIZE, LF.GPH_RGB, LF.GPH_GAP
 local VALUE_INSET, COIN_GAP, PAIR_GAP = LF.VALUE_INSET, LF.COIN_GAP, LF.PAIR_GAP
 local ROUND = ns.QoLConstants.ROUND
 local DISPLAY_TIME_RANGE = { 0.5, 10, 0.5 }
+local ALERT_RANGE = { 0, 500, 1 }
+local BRIGHTNESS_RANGE = { 100, 200, 10 }
+local QUEST_GOLD = { r = 1, g = 0.82, b = 0 }
 
 local TEXT_COINS = LF.TEXT_COINS
 local TEXT_FADES = ns.L("Each line fades out after %ss.")
 local TEXT_SUMMARY = ns.L("%d lines, %s%s")
 local TEXT_NO_BACKGROUND, TEXT_LIGHT, TEXT_DARK = ns.L("no background"), ns.L("light"), ns.L("dark")
 local TEXT_GPH = ns.L(", gold per hour")
+local TEXT_NEEDS_ZONES = ns.L("Needs Only in Farm Zones or Start in Farm Zones")
 local TEXT_EDIT = ns.L("Edit the Feed")
 local TEXT_LINES_SHOW = ns.L("Lines Show")
 local TEXT_GLOW = ns.L("Glow")
 local TEXT_QUALITY_BORDER = ns.L("Quality Border")
+local TEXT_QUEST_BORDER = ns.L("Quest Item Border")
 
 local Group = ns.Shared.Settings.Group
 local QUALITY = { { [0] = "Poor", [1] = "Common", [2] = "Uncommon", [3] = "Rare", [4] = "Epic" }, { 0, 1, 2, 3, 4 } }
@@ -35,6 +41,7 @@ local STYLE = { { dark = "Dark", light = "Light", none = "None" }, { "dark", "li
 local PRICE = { { vendor = "Vendor Price", ahscan = "Auction (Naowh Scan)", tsm = "Auction (TSM)" },
     { "vendor", "ahscan", "tsm" } }
 local GROWTH = { { up = "Up", down = "Down" }, { "up", "down" } }
+local BOX_LOOK = { { card = "Card", line = "Line" }, { "card", "line" } }
 
 local FADING = { 1, 0.6, 0.25 }
 local ITEM_ROWS = 2
@@ -241,6 +248,7 @@ local function LineMenu(_, root)
     root:CreateDivider()
     root:CreateCheckbox(TEXT_GLOW, Toggled, Toggle, "lootFeedGlow")
     root:CreateCheckbox(TEXT_QUALITY_BORDER, Toggled, Toggle, "lootFeedQualityBorder")
+    root:CreateCheckbox(TEXT_QUEST_BORDER, Toggled, Toggle, "lootFeedQuestBorder")
     for i = 1, #RADIOS do
         local radio = RADIOS[i]
         root:CreateDivider()
@@ -387,10 +395,11 @@ local function PaintPreview(preview, state)
         samples[3]:Hide()
     end
     local cloth = S.Get("lootFeedBank") and SAMPLE_CLOTH_BANK or SAMPLE_CLOTH_BAGS
-    Look.Fill(samples[2], CLOTH_ICON, SAMPLE_CLOTH_NAME, nil, cloth, values and SAMPLE_CLOTH or nil, Enum.ItemQuality.Common)
+    Look.Fill(samples[2], CLOTH_ICON, Look.SampleName(SAMPLE_CLOTH_NAME), nil, cloth, values and SAMPLE_CLOTH or nil,
+        Enum.ItemQuality.Common, LF.QUEST_BORDER)
     shown[#shown + 1] = samples[2]
-    Look.Fill(samples[1], PANTS_ICON, SAMPLE_PANTS_NAME, nil, SAMPLE_PANTS_BAGS, values and SAMPLE_PANTS or nil,
-        Enum.ItemQuality.Uncommon)
+    Look.Fill(samples[1], PANTS_ICON, Look.SampleName(SAMPLE_PANTS_NAME), nil, SAMPLE_PANTS_BAGS,
+        values and SAMPLE_PANTS or nil, Enum.ItemQuality.Uncommon)
     shown[#shown + 1] = samples[1]
     for i, row in ipairs(shown) do
         Look.StyleRow(row)
@@ -442,14 +451,32 @@ local function PaintPreview(preview, state)
     if preview.part then ShowTip(preview) end
 end
 
+local function GetAlertSound()
+    return S.Get("lootFeedAlertSoundKey")
+end
+
+local function SetAlertSound(key)
+    S.Set("lootFeedAlertSoundKey", key)
+    Sounds.Play(key)
+end
+
+local function AddZone()
+    LF.AddFarmZone()
+end
+
 local function ResetGPH()
     ns.ResetLootFeedSession()
+end
+
+local function UsesZones()
+    return S.Get("lootFeedAutoStart") or S.Get("lootFeedGPHBox") and S.Get("lootFeedGPHZones")
 end
 
 local function LootFeedSummary(store)
     local style = store.Get("lootFeedStyle")
     style = style == "none" and TEXT_NO_BACKGROUND or style == "light" and TEXT_LIGHT or TEXT_DARK
-    return TEXT_SUMMARY:format(store.Get("lootFeedCount"), style, store.Get("lootFeedGPH") and TEXT_GPH or "")
+    return TEXT_SUMMARY:format(store.Get("lootFeedCount"), style,
+        (store.Get("lootFeedGPH") or store.Get("lootFeedGPHBox")) and TEXT_GPH or "")
 end
 
 ns.Shared.Settings.Page("QoL/Loot & Items", S):Card({
@@ -470,6 +497,8 @@ ns.Shared.Settings.Page("QoL/Loot & Items", S):Card({
           help = "A line for the experience from each kill. Quest experience is on the quest's "
               .. "own line." },
         { key = "lootFeedQuality", label = "Lowest Quality Shown", choice = QUALITY },
+        { key = "lootFeedCountFirst", label = "Amount Before Name", toggle = true,
+          help = "Shows 2x Linen Cloth in place of Linen Cloth x2, so a narrow feed cuts the name, not the amount." },
         { key = "lootFeedCount", label = "Lines Shown", slider = COUNT_RANGE },
         { key = "lootFeedFade", label = "Display Time", slider = DISPLAY_TIME_RANGE, unit = "s",
           help = "How long each line stays before it fades." },
@@ -486,8 +515,46 @@ ns.Shared.Settings.Page("QoL/Loot & Items", S):Card({
         { key = "lootFeedGPH", label = "Gold per Hour", toggle = true,
           help = "A running gold per hour beside the newest line, counting money and item value "
               .. "since your first loot this session." },
+        { key = "lootFeedGPHBox", label = "Gold per Hour Box", toggle = true,
+          help = "Keeps gold per hour on screen; hover it for what you looted, at auction and vendor prices." },
+        { key = "lootFeedGPHLook", label = "Box Look", choice = BOX_LOOK, needs = "lootFeedGPHBox",
+          help = "Card shows the session's clock, earnings and kills; Line is the rate on one line." },
+        { key = "lootFeedGPHZones", label = "Only in Farm Zones", toggle = true, needs = "lootFeedGPHBox",
+          help = "Shows the box as you enter one of your farm zones, and hides it as you leave." },
+        { label = "Show or Hide Gold per Hour", binding = "NAOWHFOREVER_GOLDPERHOUR",
+          help = "Shows the box and starts gold per hour; press it again to pause and hide it." },
+        { key = "lootFeedKeepSession", label = "Keep Session After Logout", toggle = true,
+          help = "Gold per hour carries on from where it was when you log back in." },
+        { key = "lootFeedManualStart", label = "Start Manually", toggle = true,
+          help = "Gold per hour waits for you to start it, from the box or its item list." },
+        { key = "lootFeedAutoStart", label = "Start in Farm Zones", toggle = true,
+          help = "Starts or resumes gold per hour as you enter one of your farm zones, and pauses it as you leave." },
+        { key = "lootFeedZones", label = "Farm Zones", text = true, wide = true, needs = UsesZones, why = TEXT_NEEDS_ZONES,
+          help = "Zone names, separated by commas." },
+        { label = "Add This Zone", button = AddZone, buttonText = "Add", needs = UsesZones, why = TEXT_NEEDS_ZONES,
+          help = "Adds the zone you're in to Farm Zones." },
+        { key = "lootFeedHistory", label = "Keep Farm History", toggle = true,
+          help = "Keeps each finished session, by day and zone, in the Loot Session window's History tab." },
         { label = "Reset Gold per Hour", button = ResetGPH, buttonText = "Reset", always = true,
           help = "Starts the gold per hour count again from your next loot." },
+        Group("Loot Alert"),
+        { key = "lootFeedAlert", label = "Loot Alert", toggle = true,
+          help = "Tells you when one loot, an item stack or money, is worth at least the amount set for its quality. 0g turns that quality off." },
+        { key = "lootFeedAlertPoor", label = "Poor", slider = ALERT_RANGE, unit = "g", needs = "lootFeedAlert" },
+        { key = "lootFeedAlertCommon", label = "Common", slider = ALERT_RANGE, unit = "g", needs = "lootFeedAlert" },
+        { key = "lootFeedAlertUncommon", label = "Uncommon", slider = ALERT_RANGE, unit = "g", needs = "lootFeedAlert" },
+        { key = "lootFeedAlertRare", label = "Rare", slider = ALERT_RANGE, unit = "g", needs = "lootFeedAlert" },
+        { key = "lootFeedAlertEpic", label = "Epic", slider = ALERT_RANGE, unit = "g", needs = "lootFeedAlert",
+          help = "Epic and above." },
+        { key = "lootFeedAlertMoney", label = "Money", slider = ALERT_RANGE, unit = "g", needs = "lootFeedAlert" },
+        { key = "lootFeedAlertToast", label = "On-Screen Alert", toggle = true, needs = "lootFeedAlert",
+          help = "A toast with the loot and its worth." },
+        { key = "lootFeedAlertChat", label = "Chat Line", toggle = true, needs = "lootFeedAlert",
+          help = "A line in chat with the item's link and its worth." },
+        { key = "lootFeedAlertSound", label = "Play a Sound", toggle = true, needs = "lootFeedAlert" },
+        { key = "lootFeedAlertSoundKey", label = "Sound", choice = Sounds.Choices, needs = "lootFeedAlertSound",
+          help = "The game's own alert sounds first, then the addon's. Each plays as you pick it.",
+          get = GetAlertSound, set = SetAlertSound },
         Group("Loot Window"),
         { key = "hideLootWindow", label = "Hide Blizzard Loot Window", toggle = true, always = true,
           needs = ns.GamepadFree, why = ns.GamepadWhy,
@@ -511,5 +578,17 @@ ns.Shared.Settings.Page("QoL/Loot & Items", S):Card({
         { key = "lootFeedGlow", label = "Glow", toggle = true, help = "A soft glow beside each icon." },
         { key = "lootFeedQualityBorder", label = "Quality Border", toggle = true,
           help = "Edges each item's icon in its quality color." },
+        { key = "lootFeedQuestBorder", label = "Quest Item Border", toggle = true,
+          help = "Marks quest items like your bags do, with a ! on items that start a quest." },
+        { key = "lootFeedQuestBorderColor", label = "Quest Border Color", colour = true, needs = "lootFeedQuestBorder",
+          get = function()
+              local c = S.Get("lootFeedQuestBorderColor") or QUEST_GOLD
+              return c.r, c.g, c.b, 1
+          end,
+          set = function(r, g, b) S.Set("lootFeedQuestBorderColor", { r = r, g = g, b = b }) end,
+          help = "Keeps the game's gold until you pick one." },
+        { key = "lootFeedQuestBorderBrightness", label = "Quest Border Brightness", slider = BRIGHTNESS_RANGE, unit = "%",
+          scale = ns.Shared.Style.PERCENT_SCALE, needs = "lootFeedQuestBorder",
+          help = "Above 100% the border glows brighter, like the one in the game's loot window." },
     },
 })

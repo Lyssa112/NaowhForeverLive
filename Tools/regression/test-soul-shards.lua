@@ -1,8 +1,8 @@
--- Loads SoulShards.lua against stubbed bag, cursor, item bar and settings APIs and checks the Soul Shards feature (QoL): the
--- card and its rows, which shards are past the number to keep (the Soul Bags counted first), and the optional button:
+-- Loads SoulShards.lua against stubbed bag, cursor, item bar and settings APIs and checks the Soul Shards Button (QoL): the
+-- card and its rows, which shards are past the number Bag Space keeps (the Soul Bags counted first), and the button:
 -- nothing built while it is off, hidden until a shard is past the number, and one click deleting one, never in combat, with a
--- full cursor, at a vendor or for an ignored shard, and what it does when the game balks. Bag Space's use of the count is in
--- test-bag-space.lua.
+-- full cursor, at a vendor or for an ignored shard, and what it does when the game balks. The offer in Bag Space is its own,
+-- in test-bag-space.lua.
 -- Run from the repo root: lua Tools/regression/test-soul-shards.lua
 local f = assert(io.open("NaowhForever_QoL/Loot/SoulShards.lua", "rb"))
 local source = f:read("*a"); f:close()
@@ -43,8 +43,8 @@ local function NewFrame()
 end
 
 local function Fixture(opts)
-    local defaults = { enabled = true, soulShards = false, soulShardsKeep = 10, soulShardsButton = false,
-        soulShardsButtonSize = 36, soulShardsButtonHide = true }
+    local defaults = { enabled = true, soulShards = false, bagSpaceShardsKeep = 20, soulShardsButtonSize = 36,
+        soulShardsButtonHide = true }
     local settings = {}
     for k, v in pairs(opts.settings or {}) do settings[k] = v end
     local bags, behave = opts.bags or {}, opts.behave or {}
@@ -229,7 +229,7 @@ local function Fixture(opts)
     return t
 end
 
-local ON = { soulShards = true, soulShardsKeep = 1, soulShardsButton = true }
+local ON = { soulShards = true, bagSpaceShardsKeep = 1 }
 local function With(extra)
     local out = {}
     for k, v in pairs(ON) do out[k] = v end
@@ -237,65 +237,24 @@ local function With(extra)
     return out
 end
 
--- The count for Bag Space: past the number, the Soul Bags first, nothing with the feature off.
+-- The number is Bag Space's: changing it redraws the button, and nothing here asks Bag Space to scan.
 do
-    local soul = Bag(8, Shards(2), SOUL_BAG)
-    local t = Fixture({ settings = { soulShards = true, soulShardsKeep = 4 }, bags = { [0] = Bag(16, Shards(5)), [1] = soul } })
-    local S = t.ns.SoulShards
-    S.Begin()
-    local over = {}
-    for slot = 1, 5 do over[slot] = S.Over(6265, 1) and "o" or "k" end
-    Check("Over: the plain bags keep two after the Soul Bag's two, and the rest are over", table.concat(over), "kkooo")
-    Check("Over: another item is never over", S.Over(1, 1), false)
-    Check("the Soul Bag was read to count its shards", t.Reads() > 0, true)
-    S.Begin()
-    Check("Begin: the count starts again", S.Over(6265, 1), false)
-
-    soul = Bag(8, { { 6265, 3 } }, SOUL_BAG)
-    t = Fixture({ settings = { soulShards = true, soulShardsKeep = 4 }, bags = { [0] = Bag(16, Shards(3)), [1] = soul } })
-    t.ns.SoulShards.Begin()
-    over = {}
-    for slot = 1, 3 do over[slot] = t.ns.SoulShards.Over(6265, 1) and "o" or "k" end
-    Check("Over: a stack of shards in the Soul Bag counts for all it holds", table.concat(over), "koo")
-
-    soul = Bag(8, Shards(4), SOUL_BAG)
-    t = Fixture({ settings = { soulShards = true, soulShardsKeep = 4 }, bags = { [0] = Bag(16, Shards(2)), [1] = soul } })
-    t.ns.SoulShards.Begin()
-    Check("Over: with the Soul Bag holding the number to keep, every plain-bag shard is over",
-        tostring(t.ns.SoulShards.Over(6265, 1)) .. " " .. tostring(t.ns.SoulShards.Over(6265, 1)), "true true")
-
-    t = Fixture({ settings = { soulShards = true, soulShardsKeep = 2 }, bags = { [0] = Bag(16, Shards(3)) } })
-    t.ns.SoulShards.Begin()
-    Check("Over: a stack counts for all it holds", tostring(t.ns.SoulShards.Over(6265, 2)) .. " "
-        .. tostring(t.ns.SoulShards.Over(6265, 1)), "false true")
-
-    soul = Bag(8, Shards(2), SOUL_BAG)
-    t = Fixture({ settings = { soulShardsKeep = 0 }, bags = { [0] = Bag(16, Shards(2)), [1] = soul } })
-    t.ns.SoulShards.Begin()
-    Check("Over: with the feature off nothing is over", t.ns.SoulShards.Over(6265, 1), false)
-    Check("Begin: and the Soul Bags are not read", t.Reads(), 0)
-    t = Fixture({ settings = { soulShards = true, soulShardsKeep = 0, enabled = false }, bags = { [0] = Bag(16, Shards(2)) } })
-    t.ns.SoulShards.Begin()
-    Check("Over: nor with the QoL module off", t.ns.SoulShards.Over(6265, 1), false)
-    t = Fixture({ settings = { soulShards = true, soulShardsKeep = 0 }, bags = { [0] = Bag(16, Shards(2)) } })
-    t.ns.SoulShards.Begin()
-    Check("Over: with 0 to keep every shard is over", t.ns.SoulShards.Over(6265, 1), true)
-end
-
--- Bag Space is asked to scan again when the switch, the module or the number changes, and for nothing else.
-do
-    local t = Fixture({ settings = { soulShards = true }, bags = { [0] = Bag(16, Shards(3)) } })
-    t.Set("soulShardsKeep", 5)
-    Check("the number changed: Bag Space is asked to scan again", t.Rescans(), 1)
-    t.Set("soulShards", false)
-    Check("the switch changed: it is too", t.Rescans(), 2)
-    t.Set("enabled", false)
-    Check("the QoL module changed: it is too", t.Rescans(), 3)
-    t.Set("soulShardsButton", true)
+    local t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(5)) } })
+    Check("two past the number to keep", t.buttons[1].count, 2)
+    t.Set("bagSpaceShardsKeep", 4)
+    Check("the number changed in Bag Space: the button shows the new count", t.buttons[1].count, 1)
+    t.Set("bagSpaceShardsKeep", 5)
+    Check("and hides when none is past it", t.frames[1].shown, false)
     t.Set("soulShardsButtonSize", 40)
     t.Set("soulShardsButtonPos", { point = "CENTER" })
+    t.Set("soulShards", false)
+    t.Set("enabled", false)
     t.Set("bagSpaceCount", 3)
-    Check("the button's settings, its place and another setting: it is not", t.Rescans(), 3)
+    Check("no setting asks Bag Space to scan: it reads its own number", t.Rescans(), 0)
+    local soul = Bag(8, Shards(2), SOUL_BAG)
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 4 }), bags = { [0] = Bag(16, Shards(5)), [1] = soul } })
+    Check("the Soul Bag's two count first: three of the five are past the number", t.buttons[1].count, 3)
+    Check("the Soul Bag was read to count its shards", t.Reads() > 0, true)
 end
 
 -- The button: off to start, and nothing is built or listened for until the feature and the button are on.
@@ -303,10 +262,9 @@ do
     local bags = { [0] = Bag(16, Shards(3)) }
     local t = Fixture({ bags = bags })
     Check("off to start: no frame, no listener", #t.frames .. " " .. t.Made() .. " " .. t.Registered(), "0 0 0")
-    t = Fixture({ settings = { soulShards = true }, bags = bags })
-    Check("the feature on, the button off: nothing is built", #t.frames .. " " .. t.Made() .. " " .. t.Registered(), "0 0 0")
-    t = Fixture({ settings = { soulShardsButton = true }, bags = bags })
-    Check("the button on, the feature off: nothing is built", #t.frames .. " " .. t.Made() .. " " .. t.Registered(), "0 0 0")
+    t = Fixture({ settings = { soulShardsButtonHide = false }, bags = bags })
+    Check("the feature off, with its other settings changed: nothing is built", #t.frames .. " " .. t.Made() .. " "
+        .. t.Registered(), "0 0 0")
     t = Fixture({ settings = With({ enabled = false }), bags = bags })
     Check("with the QoL module off: nothing is built", #t.frames .. " " .. t.Made() .. " " .. t.Registered(), "0 0 0")
     t = Fixture({ settings = ON, bags = bags })
@@ -320,9 +278,9 @@ do
     Check("it is put where it was saved, or low on the screen to start", t.puts[1], "soulShardsButton -270")
     Check("it listens for the bags changing and the world loading, and nothing else", t.Registered(), 2)
     Check("its mover is shut until the HUD Editor opens", bar.mover.shown, false)
-    t.Set("soulShardsButton", false)
+    t.Set("soulShards", false)
     Check("turned off: it is hidden and listens to nothing", tostring(bar.shown) .. " " .. t.Registered(), "false 0")
-    t.Set("soulShardsButton", true)
+    t.Set("soulShards", true)
     Check("and on again: it is the same bar, listening again", #t.frames .. " " .. t.Made() .. " " .. t.Registered(), "1 1 2")
     t.Set("soulShardsButtonSize", 50)
     Check("a new size is applied", t.buttons[1].shape .. " " .. bar.w, "50x50 50")
@@ -333,38 +291,38 @@ do
     Check("nor does another setting", #t.puts, puts)
     t.Unlock(true)
     Check("the HUD Editor open: its mover is shown", bar.mover.shown, true)
-    t.Set("soulShardsButton", false)
+    t.Set("soulShards", false)
     Check("turned off with the HUD Editor open: the bar and its mover are gone",
         tostring(bar.shown) .. " " .. tostring(bar.mover.shown), "false false")
 end
 
 -- What it shows: hidden until a shard is past the number, then how many, dim when none.
 do
-    local t = Fixture({ settings = With({ soulShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(3)) } })
+    local t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(3)) } })
     local bar, button = t.frames[1], t.buttons[1]
     Check("nothing past the number: it is hidden", bar.shown, false)
-    t = Fixture({ settings = With({ soulShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(5)) } })
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(5)) } })
     bar, button = t.frames[1], t.buttons[1]
     Check("two past the number: it is shown with the shard icon and a 2", tostring(bar.shown) .. " " .. tostring(button.texture)
         .. " " .. tostring(button.count) .. " " .. tostring(button.desaturated), "true 12345 2 false")
 
-    t = Fixture({ settings = With({ soulShardsKeep = 3, soulShardsButtonHide = false }), bags = { [0] = Bag(16, Shards(2)) } })
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 3, soulShardsButtonHide = false }), bags = { [0] = Bag(16, Shards(2)) } })
     bar, button = t.frames[1], t.buttons[1]
     Check("always shown: it is shown, with no number and dim", tostring(bar.shown) .. " " .. tostring(button.count) .. " "
         .. tostring(button.desaturated), "true nil true")
 
-    t = Fixture({ settings = With({ soulShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(5)) }, behave = { noIcon = true } })
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(5)) }, behave = { noIcon = true } })
     Check("a shard icon the game has not loaded yet is the known one", t.buttons[1].texture, "Interface\\Icons\\INV_Misc_Gem_Amethyst_02")
 
     local soul = Bag(16, Shards(12), SOUL_BAG)
-    t = Fixture({ settings = With({ soulShardsKeep = 10 }), bags = { [0] = Bag(16, Shards(2)), [1] = soul } })
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 10 }), bags = { [0] = Bag(16, Shards(2)), [1] = soul } })
     Check("the Soul Bag's twelve are past the number, but only the two in the plain bags can go", t.buttons[1].count, 2)
     soul = Bag(16, Shards(9), SOUL_BAG)
-    t = Fixture({ settings = With({ soulShardsKeep = 10 }), bags = { [0] = Bag(16, Shards(4)), [1] = soul } })
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 10 }), bags = { [0] = Bag(16, Shards(4)), [1] = soul } })
     Check("with nine in the Soul Bag, three of the four in the plain bags are past the number", t.buttons[1].count, 3)
 
     local bags = { [0] = Bag(16, Shards(3)) }
-    t = Fixture({ settings = With({ soulShardsKeep = 3 }), bags = bags })
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), bags = bags })
     bags[0][4], bags[0][5] = { id = 6265, count = 1 }, { id = 6265, count = 1 }
     t.Fire("BAG_UPDATE_DELAYED")
     Check("the bags change: it shows again, with the new number", tostring(t.frames[1].shown) .. " " .. tostring(t.buttons[1].count),
@@ -373,13 +331,13 @@ do
     t.Fire("BAG_UPDATE_DELAYED")
     Check("and hides again when none are past the number", t.frames[1].shown, false)
 
-    t = Fixture({ settings = With({ soulShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(3)) } })
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(3)) } })
     t.Unlock(true)
     Check("the HUD Editor open: it is shown, with its mover, to be moved", tostring(t.frames[1].shown) .. " " .. tostring(t.frames[1].mover.shown),
         "true true")
     t.Unlock(false)
     Check("and shut: hidden again, the mover too", tostring(t.frames[1].shown) .. " " .. tostring(t.frames[1].mover.shown), "false false")
-    t = Fixture({ settings = { soulShards = true }, bags = { [0] = Bag(16, Shards(3)) } })
+    t = Fixture({ bags = { [0] = Bag(16, Shards(3)) } })
     t.Unlock(true)
     Check("the HUD Editor with the button off: nothing is built", #t.frames .. " " .. t.Made(), "0 0")
 end
@@ -399,7 +357,7 @@ do
         "1 no Soul Shard is past the number you keep.")
 
     local soul = Bag(8, Shards(4), SOUL_BAG)
-    t = Fixture({ settings = With({ soulShardsKeep = 4 }), bags = { [0] = Bag(16, Shards(3)), [1] = soul } })
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 4 }), bags = { [0] = Bag(16, Shards(3)), [1] = soul } })
     t.Click()
     t.Click()
     t.Click()
@@ -408,7 +366,7 @@ do
         t.Count(6265, 0) .. " " .. t.Count(6265, 1), "0 4")
 
     soul = Bag(8, Shards(2), SOUL_BAG)
-    t = Fixture({ settings = With({ soulShardsKeep = 4 }), bags = { [0] = Bag(16, Shards(5)), [1] = soul } })
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 4 }), bags = { [0] = Bag(16, Shards(5)), [1] = soul } })
     t.Click()
     Check("the Soul Bag's two count, so the plain bags keep two and the last goes first",
         t.Count(6265, 0) .. " " .. tostring(t.At(0, 5)), "4 nil")
@@ -482,17 +440,17 @@ end
 
 -- Its tooltip.
 do
-    local t = Fixture({ settings = With({ soulShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(5)) } })
+    local t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(5)) } })
     Check("the tooltip says what is carried and what a click does", t.Tip(),
         "Soul Shards|5 carried, keeping 3.|2 past the number. Click to delete one.")
     Check("and goes when the mouse leaves", t.Leave(), true)
-    t = Fixture({ settings = With({ soulShardsKeep = 3, soulShardsButtonHide = false }), bags = { [0] = Bag(16, Shards(2)) } })
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 3, soulShardsButtonHide = false }), bags = { [0] = Bag(16, Shards(2)) } })
     Check("with none past the number it says so", t.Tip(), "Soul Shards|2 carried, keeping 3.|None past the number.")
     local soul = Bag(16, Shards(2), SOUL_BAG)
-    t = Fixture({ settings = With({ soulShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(5)), [1] = soul } })
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(5)), [1] = soul } })
     Check("the Soul Bag's shards are carried too, and four of the seven are past the number", t.Tip(),
         "Soul Shards|7 carried, keeping 3.|4 past the number. Click to delete one.")
-    t = Fixture({ settings = With({ soulShardsKeep = 3 }), ignored = { [6265] = 1 }, bags = { [0] = Bag(16, Shards(5)) } })
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), ignored = { [6265] = 1 }, bags = { [0] = Bag(16, Shards(5)) } })
     Check("an ignored shard is said on it", t.Tip():find("ignore list", 1, true) ~= nil, true)
 end
 
@@ -502,35 +460,33 @@ do
     local card = t.cards.soulShards
     Check("the card is on Loot & Items", t.Page(), "QoL/Loot & Items")
     Check("its own card, switched by soulShards, in the Bags & Junk order",
-        card and card.name == "Soul Shards" and card.switch == "soulShards" and card.order == 63, true)
-    Check("its help says what it does", card.help and card.help:find("Soul Bag", 1, true) ~= nil
-        and card.help:find("Ctrl-click", 1, true) ~= nil, true)
+        card and card.name == "Soul Shards Button" and card.switch == "soulShards" and card.order == 63, true)
+    Check("its help says what it does and where the number is", card.help and card.help:find("Soul Bag", 1, true) ~= nil
+        and card.help:find("Bag Space", 1, true) ~= nil, true)
     local rows = {}
     for _, row in ipairs(card.rows) do rows[row.key] = row end
-    local keepRow, buttonRow, sizeRow, hideRow = rows.soulShardsKeep, rows.soulShardsButton, rows.soulShardsButtonSize,
-        rows.soulShardsButtonHide
-    Check("the number to keep, from 0 to 40 in ones", keepRow and keepRow.label == "Soul Shards to Keep"
-        and keepRow.slider[1] .. keepRow.slider[2] .. keepRow.slider[3] == "0401", true)
-    Check("the button's switch", buttonRow and buttonRow.label == "Soul Shards Button" and buttonRow.toggle == true
-        and buttonRow.needs == nil, true)
-    Check("its size, only with the button on", sizeRow and sizeRow.label == "Icon Size" and sizeRow.needs == "soulShardsButton"
+    local sizeRow, hideRow = rows.soulShardsButtonSize, rows.soulShardsButtonHide
+    Check("no number or switch of its own: Bag Space's number and the card's switch are the ones",
+        rows.bagSpaceShardsKeep == nil and rows.soulShardsKeep == nil and rows.soulShardsButton == nil, true)
+    Check("its size", sizeRow and sizeRow.label == "Icon Size" and sizeRow.needs == nil
         and sizeRow.slider[1] .. sizeRow.slider[2] .. sizeRow.slider[3] == "20701", true)
-    Check("and whether it hides, only with the button on", hideRow and hideRow.label == "Only When Past the Number"
-        and hideRow.toggle == true and hideRow.needs == "soulShardsButton", true)
+    Check("and whether it hides", hideRow and hideRow.label == "Only When Past the Number"
+        and hideRow.toggle == true and hideRow.needs == nil, true)
     local short = true
     for _, row in ipairs(card.rows) do
         if #row.help >= 100 or row.help:find("%. %u") then short = false end
     end
     Check("their help is one short sentence each", short, true)
-    Check("there is nothing else in it", #card.rows, 4)
+    Check("there is nothing else in it", #card.rows, 2)
     local defaults = assert(io.open("Core/Settings.lua", "rb"))
     local defaultText = defaults:read("*a")
     defaults:close()
-    Check("off to start, with 10 to keep", defaultText:find("soulShards = F.soulShards, soulShardsKeep = 10,", 1, true) ~= nil, true)
-    Check("the button off, 36 big, hiding, anchored to the screen",
-        defaultText:find("soulShardsButton = false, soulShardsButtonSize = 36,", 1, true) ~= nil
+    Check("off to start, 36 big, hiding, anchored to the screen",
+        defaultText:find("soulShards = F.soulShards, soulShardsButtonSize = 36,", 1, true) ~= nil
         and defaultText:find("soulShardsButtonHide = true, soulShardsButtonAnchor = \"UIParent\",", 1, true) ~= nil, true)
-    Check("and no setting to delete by itself", defaultText:find("soulShardsDelete", 1, true), nil)
+    Check("no number or button switch of its own, and no setting to delete by itself",
+        defaultText:find("soulShardsKeep", 1, true) == nil and defaultText:find("soulShardsButton = ", 1, true) == nil
+        and defaultText:find("soulShardsDelete", 1, true) == nil, true)
     local features = assert(io.open("Core/Features.lua", "rb"))
     local featureText = features:read("*a")
     features:close()

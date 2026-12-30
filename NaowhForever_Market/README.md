@@ -1,28 +1,62 @@
 # The Market
 
+With Market Tools enabled, open Smart Restock from Buy > Watch List or Shopping List.
+Choose Raid Ready supplies or a saved profile to preview missing quantities. Check the
+last recorded stock on alts and turn off alt counts if those supplies are unavailable.
+Compare Crafting estimates whole recipe batches. Set aside items you plan to craft,
+then choose Restock Missing for live quotes. Each purchase needs confirmation.
+Collecting stored supplies and crafting are manual.
+
 At the auction house The Market is a panel docked to the right of Blizzard's own window, which stays
 exactly as the game draws it. The panel has four tabs, and follows Blizzard's own. Buy is your Watch List:
-search your scans for an item, give it a price, and each scan tells you in chat when it is at or under it. Its
-Searches view keeps named lists of searches and the last ones you ran; a click runs one in Blizzard's own Buy tab. With
+search your scans for an item, give it a price, and each scan tells you in chat when it is at or under it; a click on
+a watched item searches for it. Its
+Searches view keeps named lists of searches and the last ones you ran; a click runs one in Blizzard's own Buy tab, and
+Search All runs a whole list and shows every item it found once, at its cheapest, with how many are listed. With
 Cheap Upgrades on, its Upgrades view lists the gear in your scans that beats what you wear, at or under a price you set,
-biggest upgrade first or by required level; a click searches for it. Sell lists your bags most valuable first, puts the
+biggest upgrade first or by required level; a click searches for it. With Crates & Writs on, its Orders view lists every
+Waylaid Crate or Craftsman's Writ, the ones in your bags first, then the least gold per Merchant's Favor or reputation
+from your scans, or the cheapest to fill, with how many of the goods you hold; a box above prices the Favor or
+reputation you want to earn at the best rate, and a click searches for the cheapest goods to fill one. Plan, under
+it, picks the crates or writs that earn that amount, Cheapest or Fastest, lists what is left to buy with its price
+against the plan's, then who takes each one, marked on your map by a click; Runs lists what each finished plan handed
+in, what it cost and what each Coin Pouch paid; Route sets off round who takes them, nearest first, and names the
+flight paths near them you have not learned. Under the plan, Buy checks the live price of everything left to buy and
+buys it one press at a time; a price well over its usual one, up since you first saw it, or up after a buy failed, takes a second press,
+and a right click checks an item's price again. With Sniper on, its Sniper view reads the whole auction house again
+and again while it runs and lists what is listed at or under a share of its median price you set, or with Vendor
+Flips for less than a vendor pays, in the order found; Buy buys the picked one, one press a
+purchase. Accept and Hand In accepts a writ when you open it and hands writs and
+sealed crates in when you talk to who takes them. Writs to Hand In, once on, is a small panel while you carry writs:
+what each still needs and where its goods are, its quest's time left, your trade reputation with what they add and
+the rank that brings, Open
+Next (or its key) to open the next writ, and Route. Sell lists your bags most valuable first, puts the
 item in front of you at a price one step under the cheapest listing that is not yours, says how it
 compares, and posts it with the Post button, or with Space (post), S (skip) and Up and Down (the next
 price step) once Post With Keys is on. Under the form it lists the item's listings, cheapest first, with where
 your price lands among them: a click takes a listing's price, and a row's Buy or Cancel buys it or takes
 yours down. My Auctions checks each of your auctions against the listings,
-undercut ones first, filtered by name, and cancels them one press at a time, of its button or of a key you bind. Shopping List, with Professions loaded, lists
+undercut ones first, filtered by name, searches for one you click, and cancels them one press at a time, of its button or of a key you bind. Groups,
+a tab with Farm's, keeps named groups of items, each with a floor, normal and ceiling price (in gold or a share of
+the market value (the median of the last full scan or the release's prices) or the two-week average), how many to keep in your bags, how many to post at most and what to do
+when the cheapest listing is under the floor; Post Group puts a group's items first in Sell's Up Next at those
+prices, and My Auctions offers a grouped auction for cancel only when its repost would stay at or over the floor. Shopping List, with Professions loaded, lists
 what your Shopping List and your alts' still need; a row clicked there shows its listings with Buy, and what you
 buy there or in Blizzard's window counts on that character's list. Farm, Price Graph, Reagents and Ledger tabs, after Blizzard's Auctions tab and drawn like it,
 dock The Market's own window in the panel's place; the same tab again or the window's X brings the panel
 back. Shift + drag moves the auction house with whatever is docked. Away from it, `/market` (or
 `/nfmarket`) or its key binding open that window, anywhere, with four tabs along the
 bottom: Farm, the zones where your Herbalism and Mining gather the most, a zone's map with every herb
-and vein priced, and a loop through it you can follow by waypoint (click a node to loop only its item); Reagents, what each reagent in your
+and vein priced, and a loop through it you can follow by waypoint (click nodes to loop only their items); Reagents, what each reagent in your
 bags goes into, in every profession, and whether crafting it beats selling it; Price Graph, any item in
 your scans, found by name or picked from your bags, with its median price each day over two weeks; and
 Ledger, once Record Gold is on, every character's gold over time, what it sold, bought, earned and spent,
-and its auctions that came back. What
+its auctions that came back, and each item it dealt in at the auction house with what it paid and got on average,
+the profit on what it resold and how much of what it put up sold. With Crates & Writs on, a Writs tab joins them: every zone with Craftsman's Writs, what
+is open there today and its price from your scans, and its continent's map with a marker for each; pick zones on
+either, and Plan Zones plans every open writ in them, its way round drawn on the map. A zone's arrow, or picking it,
+opens it to its writs with what each costs, and a writ's switch leaves it out of every plan;
+writs whose customer is not known have a zone of their own. What
 you gather is recorded, and what you really gather prices Farm's nodes. Bag Worth, once on, puts what your
 bags would fetch on your bags, and item tooltips gain The Market's lines: your stack's worth, the
 price over the past week, disenchanting, who makes it, what it crafts into and, if you ask, the best way
@@ -48,43 +82,69 @@ NaowhForever_Market/
   Listings.lua       one item's live listings, cheapest first (Market.Listings)
   Post.lua           posting from a click or key press, and the game's answer (Market.Post)
   Purchase.lua       buying a listing from a click: an item at its buyout, a commodity at the game's quote (Market.Purchase)
+  Groups.lua         your groups of items and each one's posting rules, for the account (Market.Groups)
   Sell.lua           the sell queue, each item's price from its listings, what you posted (Market.Sell)
   Sales.lua          what you sold, from your sold auctions, per realm and faction (Market.Sales)
-  Ledger.lua         what each character earns and spends, and its gold over time, from every change in its gold (Market.Ledger)
+  Ledger.lua         what each character earns and spends, and its gold over time, from every change in its gold, and how much of each item it posts (Market.Ledger)
+  Resale.lua         each item's auction house record from the Ledger: average buy and sell price, profit on what was resold, sell rate (Market.Resale)
   Auctions.lua       your auctions, each checked against the listings, and cancelling (Market.Auctions)
   History.lua        each item's median price per day and how many were listed, from your fast scans and the release's prices, two weeks of them, and the items whose price moved most (Market.History)
   Watch.lua          the items you watch for a price, and the chat line when one is at or under it (Market.Watch)
   Results.lua        what the auction house's last browse search found, however it was sent bar a price scan's, and more as you scroll (Market.Results)
-  Searches.lua       your searches in named lists and the last ones you ran, run in Blizzard's Buy tab, and a list as a string to share (Market.Searches)
+  Sniper.lua         the whole auction house read again and again while Sniper runs, what is listed under your share of its median price or a vendor's price, and buying one with a press (Market.Sniper)
+  Searches.lua       your searches in named lists and the last ones you ran, found in Blizzard's Buy tab, a list as a string to share, and Search All: every search of a list into one table (Market.Searches)
   Upgrades.lua       the gear in your scans that would make you stronger than what you wear, at or under your price (Market.Upgrades)
+  Orders.lua         the Waylaid Crates and Craftsman's Writs, each with what it still costs to buy and fill from your scans, what you hold, and its gold per Favor or reputation (Market.Orders)
+  Plan.lua           a plan to earn an amount of reputation or Favor, what it still needs bought, the writs left out of plans, and each run's log with what it cost and what the Coin Pouches paid (Market.Plan)
+  Decisions.lua      scan medians, market warnings and buy, craft or farm comparisons
+  Restock.lua        saved shopping targets and raid shortages
+  SmartRestock.lua   supply coverage, alt stock and whole-batch crafting comparisons for the cart
+  Repost.lua         review cancelled auctions and prepare returned items for sale
+  UI/Cart.lua        grouped shopping needs, price limits and reviewed commodity quotes (Market.Cart)
+  UI/Insights.lua    selling advice and crafting profit comparisons (Market.Insights)
+  Shopper.lua        buying a plan's shopping list: each item's live listings, the next buy within a step of the cheapest, a second press when its price looks wrong or rose after a buy failed, and the buy (Market.Shopper)
+  Route.lua          the way round a plan's hand-ins, nearest first, followed as a waypoint route, and the flight paths worth learning on it (Market.Route)
+  Handin.lua         accepting a writ when you open it, and handing writs and sealed crates in when you talk to who takes them (Market.Handin)
+  Writs.lua          the writ zones with what is open and its price, the zones picked, the writs you carry with where their goods are and their quests' time left, and the rank they bring (Market.Writs)
   Worth.lua          what your bags would fetch, their most valuable items, and the best way to sell an item (Market.Worth)
   Bank.lua           what your bank held when you last had it open, kept for each character, and what it would fetch (Market.Bank)
-  Crafts.lua         your characters' known recipes priced at their best outlet, and what your bags make (Market.Crafts)
+  Crafts.lua         your characters' known recipes priced at their best outlet, what your bags make, any recipe's cost, and its cost each day of the price history (Market.Crafts)
   Runs.lua           your gathering runs, what each node yields on average, and the pools you fish from (Market.Runs)
+  Respawn.lua        how often a node you gathered was up again when you came back, by how long you were away, and how long it stays faded (Market.Respawn)
   Farm.lua           zones ranked for your skills, a zone's spots priced, and its loop (Market.Farm)
+  FarmShare.lua      the herbs and veins you gather and the stop you ride to, told to your party, and theirs (Market.FarmShare)
+  FarmMode.lua       while a loop runs: every spot of what it gathers, the stop you are on, what you gathered lately and the Loot Session's clock (Market.FarmMode)
   Data/
-    Skinning.lua     the creatures you can skin, their loot and their camps, packed, from Tools/build/market_gather.py
     Fishing.lua      what each zone's water catches, and the fishing pools, from Tools/build/market_gather.py
     Writs.lua        the Craftsman's Writs each profession can fill, from Tools/build/market_writs.py
+    Orders.lua       the Merchant's Favor each Waylaid Crate and the reputation each Craftsman's Writ gives, their quests, Coin Pouches and sides, and who takes them and where, from Tools/build/market_orders.py
   View/
     Style.lua        The Market's own look, over Shared/Style.lua (Market.Style)
-    Spark.lua        an item's last two weeks of prices as a small line, for Farm (Market.Spark)
-    Chart.lua        an item's median price each day as a chart you can hover for the day's price and how many were listed, for Price Graph, and in the full window Sell, Buy and Shopping List (Market.Chart)
+    Spark.lua        an item's last two weeks of prices as a small line, for Farm and, with no label and its craft cost beside it, the Professions recipe (Market.Spark)
+    Chart.lua        an item's median price each day as a chart you can hover for the day's price and how many were listed, with its craft cost each day under Craft Cost Line, for Price Graph, and in the full window Sell, Buy and Shopping List (Market.Chart)
     Finder.lua       an item list searched by name across your scans, and the Watch price box, for Buy, Shopping List and Price Graph (Market.Finder)
-    Listed.lua       the listings of the item on Sell or the full window's Buy, where your price lands, and Buy and Cancel on a row (Market.Listed)
+    Listed.lua       the listings of the item on Sell or the full window's Buy, where your price lands, Buy and Cancel on a row, and the Favorites star (Market.Listed)
     Quantity.lua     the chips over Sell's quantity box: 1, a number and All, kept as the default for that type of item (Market.Quantity)
     Browse.lua       the full window's auction house search beside Buy and Shopping List: name, category, results, and the picked item's listings (Market.Browse)
   UI/
     Window.lua       The Market's window: title bar, scan line, the Farm, Reagents and Price Graph pages, free or docked, or every page over the auction house; and the holders the pages move between it and the panel in (Market.Window)
     Farm.lua         the Farm page: the zone list, the zone's map, its loop and the picked item
+    FarmPins.lua     farm mode's spots on the minimap and arrows on its edge, in place of Glimmer's herbs and veins
+    PoolPins.lua     the fishing pools you have fished from, on the world map and the minimap; its pin's template in PoolPins.xml
+    Writs.lua        the Writs page: the writ zones to pick, each opened to its writs with their prices and a switch to leave one out, a continent's map with their markers, Plan Zones and the plan's way round
+    Handin.lua       the Writs to Hand In panel: the writs you carry, their time left, your reputation, Open Next and Route (Market.HandinPanel)
     Tabs.lua         a tab bar for the window and the panel, with Buy's, Sell's and My Auctions' counts after their labels (Market.Tabs)
     Sell.lua         the panel's Sell page: the item, its price against the listings, the post line, its listings, Up Next
+    SellCover.lua    the cover on Blizzard's sell form after a post from the panel, until it takes another item
     Auctions.lua     the panel's My Auctions page: your auctions, undercut first, a name filter, Cancel, Cancel Undercut and its key
     Reagents.lua     the Reagents page: Professions' Reagents list under a search
-    Prices.lua       the Price Graph page: any item in your scans by name, from your bags, a writ filter or the movers, and its price chart
-    Ledger.lua       the Ledger page: gold over time and what was earned and spent, and the sales, purchases, other gold and failed auctions as lists
-    Searches.lua     the Buy page's Searches view: a saved list or Recent, run with a click, kept and edited from menus (Market.SearchView)
-    Buy.lua          the Buy page: your Watch List with any item in your scans to add to it, your saved searches, or Cheap Upgrades' gear, and in the full window Browse beside them
+    Prices.lua       the Price Graph page: any item in your scans by name, from your bags, a writ filter, the movers or your watch list, and its price chart; opened on one item from elsewhere (ns.MarketShowPrices)
+    Ledger.lua       the Ledger page: gold over time and what was earned and spent, the sales, purchases, other gold and failed auctions as lists, and Items: each auction house item's prices, profit and sell rate
+    Sniper.lua       the Buy page's Sniper view: Start and Stop, the listings found with their share or vendor profit, and Buy for the picked one (Market.SniperView)
+    Groups.lua       the Groups page: your groups, the picked one's rules and how old their Market Value is, its items, items to add from your bags, your scans or a link, and Post Group
+    Searches.lua     the Buy page's Searches view: a saved list or Recent, run with a click, kept and edited from menus, or what Search All found (Market.SearchView)
+    View/PriceCard.lua  live commodity prices, history and inventory on Buy
+    Buy.lua          the Buy page: your Watch List with any item in your scans to add to it, your saved searches, Cheap Upgrades' gear, or Crates & Writs' Orders with its plan and runs, and in the full window Browse beside them
     Shopping.lua     the Shopping List page: yours and your alts' materials still to buy, counted when bought, and the picked one's listings with Buy
     Move.lua         Shift + drag moving Blizzard's auction house, and keeping it there (Market.Move)
     HouseTabs.lua    the Farm, Price Graph, Reagents and Ledger tabs under Blizzard's window, drawn as its own tabs (Market.HouseTabs)
@@ -108,6 +168,26 @@ NaowhForever_Market/
   beside it; others missed the one big window, so Full Window brings it back as a setting, off by default.
   The panel is anchored to the right edge of Blizzard's window, top to bottom, on its strata and
   scale, so it follows wherever the panel manager places it; Blizzard's frames are never anchored to it.
+- With Auctionator loaded, The Market leaves the auction house on its own layer and skips the paired
+  click raises. Auctionator's Shopping confirmation and price rows share the auction house as an ancestor.
+  Changing its layer can leave the rows over the confirmation buttons. Our dock follows the house's layer.
+- Otherwise, with the panel beside it, Blizzard's window is lifted to `HIGH` (`AH_STRATA`), the strata of The Market's
+  and the Shopping List's free windows, so Shift + drag over unit frames and action bars keeps it on top. It
+  gets its own strata back when The Market lets go of it, and under Full Window, which covers it one up.
+- Blizzard's own windows (the character pane, the spellbook) stay `MEDIUM`, so while the panel manager has one
+  shown in the slot beside the auction house (`GetUIPanel("right")`), Blizzard's window, the panel and the docked
+  window go back to Blizzard's strata and whichever is clicked comes to the front. Our other `HIGH` windows (Bags,
+  the profession window) stay above them until it closes. They are lifted again when it hides: the slot is not
+  cleared when a window is hidden without the panel manager, so its `OnHide` is hooked too. The manager puts that
+  window where the panel is docked, so it is moved past Blizzard's window, the panel or docked window and the
+  Professions panels at the auction house's edge (`ns.AuctionSideRight`), if it fits on the screen (`Dock.Place`,
+  after each placing). One the player moved, anchored elsewhere, is left where it is, and so is a protected one in
+  combat. The panel-layout attributes (`extraWidth`) would make the manager leave the room itself, but writing
+  them from an addon taints the panel manager.
+- Our other windows (the profession window, the Bags) share that strata, so Blizzard's window, the panel and
+  The Market's docked window come to the front together: the panel is toplevel like Blizzard's window, and a
+  press or release on any of the three (`GLOBAL_MOUSE_DOWN`, `GLOBAL_MOUSE_UP`, listened for only while the
+  auction house is open) raises all three on the next frame, after the game's own raise of the one clicked.
 - Full Window fades Blizzard's window to alpha 0 rather than hiding it (hiding frames other Blizzard code lays
   out taints it), and The Market's window covers it from its top-left corner one strata up, at least its own
   size or Blizzard's window plus `BLIZZARD_TABS` (40) for the tabs under it, in its own scale, so nothing of
@@ -127,6 +207,8 @@ NaowhForever_Market/
   the picked item instead of Sell's; with no price of yours they have no "Your price" mark and a click takes no
   price. A commodity bought there from the Shopping List counts on the list of the row it was picked from, as one
   bought in Blizzard's buy dialog does beside the panel.
+- A shift-clicked item link goes into Blizzard's search bar (`AuctionHouseFrame:SetSearchText`, from the chat
+  link handler), which the full window hides, so Browse post-hooks it and searches for the name itself.
 - Browse builds only the rows in view and moves them as you scroll: a category can find thousands of items, and a
   row frame for each froze the game. Every item found answers with its own `ITEM_KEY_ITEM_INFO_RECEIVED`,
   hundreds in a frame, so they repaint the rows in view once on the next frame, and sort again only under the
@@ -148,6 +230,9 @@ NaowhForever_Market/
   see `Shared/README.md`). The panel, a docked window and Full Window step aside while `ns.AuctionHouseShown` is
   false and come back a frame after it is true again, once the other addon has put Blizzard's window back where it
   was, so the panel's width is measured beside it. TSM's tab is made through LibAHTab, so the tabs follow it.
+- An addon can make its LibAHTab tab a frame after Blizzard's window opens (TransmogSweep does), later than the
+  tabs are placed, so each new one (`CreateTab`) places them again. Without it both took the same spot until the
+  next visit.
 - They look like Blizzard's tabs beside them by copying, each time the auction house shows and again a frame
   later (a skin restyles on the same show), what Blizzard's last tab reads back: its height and frame level, the
   seam between its tabs, its idle and picked label offsets, and its font objects (normal, highlight on hover,
@@ -223,10 +308,28 @@ NaowhForever_Market/
   it and picks that item on the panel's Sell page; Blizzard's own Sell tab takes it too. Blizzard's tab
   locks the item with `C_Item.LockItem`, and Sell passes over locked slots, so the hook unlocks it.
   Blizzard's auction house code never reads that lock.
+  With the Sell tab showing, Blizzard's bag click sends empty slots to `SetPostItem` too, so the hook passes
+  over a location with no item in it.
+- The Market never calls a method of Blizzard's auction window that changes it (`SetPostItem`, `ClearPostItem`,
+  `SetDisplayMode`, `SelectBrowseResult`, `SendBrowseQuery`). Each leaves the window's own fields (its tab, the
+  item it sells) tainted until a reload. Its OnShow and OnHide read them on the way to `OpenAllBags` and
+  `CloseAllBags`, which keep the frame that opened the bags; the next bank visit reads that and sets
+  `BankPanel.bankType`, and every right-click on a bag item hands that to the protected
+  `C_Container.UseContainerItem`. Using any item from the bags was then blocked with The Market named, bank and
+  auction house long closed (Terraztar, 2026-12-29). Traced in Blizzard's source, not yet reproduced in game.
+  Hooks after those methods are fine.
+  `Tools/regression/test-taint-scan.lua` refuses the calls.
+- So a left-click on an Up Next row only picks it on the panel. It used to go to `SetPostItem` as well, which showed
+  the item in Blizzard's Sell tab beside the panel (Robin asked for that).
 - Blizzard's Sell tab doesn't watch the bags. Once The Market posts from the stack it holds, its quantity
   can be more than is left, `CalculateCommodityDeposit` returns nil, and its `CanPostItem` errors comparing
-  it. So a post clears Blizzard's tab with `ClearPostItem` when it holds the same item, as Blizzard does
-  after its own post.
+  it; with a piece of gear gone, each item search would compare with the empty slot's item level. So a post
+  sets that tab's quantity to 1, never more than is left, and takes the search result events off its frame until
+  it takes another item. Both are plain widget calls that write no field. The form still points at the emptied bag
+  slot, where a hover or a new price errors and its Post button would sell whatever lands there next. So
+  `UI/SellCover.lua` lays a cover over it that takes the mouse. The cover is a child of `AuctionHouseFrame`: the sell
+  forms lay out their own children and would read ours. The form registers its events again on each show, so they come
+  off again then. It counts as taking an item only when the one it holds changes: a refused item leaves it as it was.
 - `PostCommodity`, `PostItem` and their Confirm calls need a hardware event, so a post only ever runs
   from the Post button or from Space in the panel's OnKeyDown. The key is claimed with
   `SetPropagateKeyboardInput(false)` only for that press, out of combat, as the Dungeon Journal does.
@@ -309,6 +412,9 @@ NaowhForever_Market/
   (`undercutAmount`, saved in copper, set in whole silver from 1 to 500) under it. Both go through the same
   rounding as the other choices, down to the item's step, so no price goes under one step; your own
   cheapest listing is still matched.
+- Market requires an unlocked item to post. On a game warning, acceptance rechecks the original
+  bag slot, stack GUID, quantity, item variant and eligibility. A change cancels the request. The
+  price, bid and duration come from the original request.
 - Starting Bid (`startingBid`, off) adds a bid box to Sell for an item that is not a commodity, with
   copper when its price box has it. It is the bid for one item, `PostItem`'s fourth argument, before the
   buyout, and the same bid answers the game's own confirm (`ConfirmPostItem`). Blank or zero posts a buyout
@@ -351,8 +457,16 @@ NaowhForever_Market/
   `buyoutAmount`, read as the price for one, as Blizzard's auctions list shows it.
 - An auction is undercut when the cheapest listing that is not yours is under its price. Under
   `UNDERCUT_SMALL` (3%) it shows the amount in warning orange, more in red as a percent. An item
-  (not a commodity) that someone else lists at exactly your price shows as Matched in orange rather
-  than Lowest, as a buyer may take theirs first; it is not counted as undercut.
+  (not a commodity) that someone else lists at exactly your price shows as Last in green when yours was
+  posted after every one of theirs at that price, and as Matched in orange when one of theirs came after
+  yours. Matched is cancelled with the undercut ones (Cancel Undercut, its count, the key and the tab's
+  orange count), so you can post again; Last is not. Which was posted later is read from the auction IDs:
+  a higher `auctionID` is taken as posted later. Neither Blizzard's API documentation nor its UI says
+  so, and nothing else tells: other sellers' item results have only a time-left band, which also depends
+  on the duration they chose, and equal buyouts come back in no stated order. Each price row of an item's
+  listings keeps the highest `auctionID` of the auctions at that price that are not yours (`newest`).
+  A commodity is never Last or Matched: its listings are one row per price, with no single auction to
+  compare, and others at your price already count as ahead of you.
 - `CancelAuction` needs a hardware event: each Cancel and each Cancel Undercut press cancels one
   auction. A row's Cancel asks first with `ns.Confirm`, whose Yes is the click that cancels. Cancel
   Undercut does not ask: its label says what it does and it cancels one per press. An auction once
@@ -360,6 +474,53 @@ NaowhForever_Market/
   A check's answer is kept under the item it was asked for, since the auctions are read again (and
   their tables reused) whenever the game sends them. Cancelled items come
   back by mail, so a cancelled auction cannot be posted again from here.
+- Groups are the account's, in two tables of `ns.AccountSettings()`, so mailing and banking by group can
+  read the same ones later. `marketGroups` is keyed by group name, each a rule:
+  `{ floor, floorFrom, normal, normalFrom, ceiling, ceilingFrom, keep, most, under }`. A price's `From` is
+  `"gold"` (the price is copper) or `"market"` or `"average"` (the price is a percent of QoL's median,
+  `ns.AuctionMedianList()`, or of `History.Average` over `HISTORY_DAYS`); 0 is no price. `Price` returns nil and
+  true for a percent whose source has no price yet. The market value is the median, not `ns.AuctionPrice`: that
+  is the lowest buyout seen, which every search lowers, Sell's own listings search and your own posts
+  included, so a floor or ceiling taken from it was a share of the very listing it was checked against and
+  never fired. The median comes only from a full scan or the release's prices. `keep` and `most` are counts, 0 for none; `under` is `"skip"`, `"floor"` or `"normal"`.
+  `marketGroupItems` maps item ID to group name, so an item is in one group at most and a rename moves
+  every item with it. Names are the keys.
+- Other files use `Market.Groups`: `List()` (a new array of names, sorted as the page lists them), `Of(itemID)`
+  (its group name or nil), `Items(name)` (a new array of item IDs, empty for none; a table passed second is
+  wiped and filled instead), `Get(name)` (the rule table), `MarketAge(name, itemID)` (seconds since the median a
+  percent of the market value reads, nil for a rule with none or an item with no median; the Groups page leaves out
+  the item), `Stale(name, itemID)` (that age in whole days once it is past `STALE_DAYS`), and `OnChange(fn)`, The Market's own listener list
+  as `Plan.OnChange` and `Shopper.OnChange` have it, called when a group is made, renamed or deleted or an
+  item is added or removed. Rule edits do not call it: they change no membership. A rename passes the old
+  and new names and a delete the old one, so Sell's Post Group follows the group or ends with it.
+- A grouped item on Sell is priced as any other (one step under the cheapest that is not yours, or matching
+  it), then held to its rules: under the floor it posts at the floor, at the normal price or not at all, as
+  `under` says; over the ceiling at the normal price, or the ceiling with none; with nobody selling, at the
+  normal price, or your last scan's price with none. No path posts under the floor: a normal price, ceiling or
+  scan price under it posts at the floor instead. A floor that is a percent of a source with no price for the
+  item (Auction Prices off, never scanned, no history) holds the item rather than posting it with no floor,
+  until a price is typed by hand. So does any percent of the market value when the median is over a week old
+  (`STALE_DAYS`): nothing caps its age, since a page by page scan never refreshes it and Scan on Opening is off
+  by default, and a market that has moved since would put the floor, ceiling and normal price in the wrong
+  place. Its age is `ns.AuctionMedianList()`'s time: your fast scan's, or the release's prices', which is
+  when Blizzard last updated them. Rules in gold alone ignore it. The floor rounds up to the next price that can post, so it is never undercut. Keep in Bags and
+  Post at Most cap its quantity, Post at Most counting what this visit already posted (`Sell.Posted`); an item
+  with nothing left to post is held. The rules apply whenever a grouped item is posted, not only from Post Group.
+- Post Group checks a group's items one at a time as Up Next reaches them, through Sell's own listings search,
+  rather than searching them all first: Sell already searches one item at a time and Blizzard throttles
+  searches. An item its floor says not to post is held the moment its listings come back and Up Next moves
+  on; held items list under Held by Group Rules, and one picked from there stays, with Post off, until a price
+  is typed by hand. The group and what it held last until you leave the auction house (`Sell.Reset`), except
+  holds for a missing or stale Market Value, which a fast scan that writes new medians releases
+  (`Sell.PricesChanged`, through `ns.MarketMediansChanged`). Not in `Sell.Read` or `ns.MarketRefresh`: those run
+  on every bag update and every update of another price source, which Sell's own searches can cause, so the
+  item would be released, searched and held again, spending the auction house's search budget.
+- My Auctions shows a grouped auction that is undercut or Matched as Below floor, and leaves it out of Cancel
+  Undercut, when the price Sell would repost it at (`Sell.Repost`, the cheapest that is not yours less your
+  Undercut) is under the group's floor: cancelling it would only post it lower than you allow. A floor with no
+  price to work from leaves it out of Cancel Undercut too, as No price for its floor.
+- The Groups page adds an item by link through a post-hook on `ChatFrameUtil.InsertLink`, as Professions'
+  shopping window does, installed the first time the page shows: a shift-click while its box has focus fills it.
 - An owned auction's item key info (`GetItemKeyInfo`) can be missing until
   `ITEM_KEY_ITEM_INFO_RECEIVED`; until then it shows as Checking and is checked when it arrives.
 - Price history keeps each item's median price per day from QoL's medians (`ns.AuctionMedianList`), for
@@ -394,11 +555,25 @@ NaowhForever_Market/
   the nearest day that has a price, with "N listed" under the price on a day whose count is known. The
   count is on the hover alone: a second line under the prices needs a scale of its own, on a chart that is
   about price.
+- Craft Cost Line (`chartCost`, off) draws, beside an item's price, what it cost to craft each day
+  (`Crafts.CostSeries`): each reagent at its median that day from the price history, or a vendor's price
+  where one is known and cheaper, as `Shopping.BuyPrice` picks today; the sum is per item made, so it
+  sits on the same scale as the price. A day missing any auction reagent's price has no cost: a guess
+  from another day would draw a margin that never was. The recipe is the first in the game data that
+  makes the item, as Craft Costs' tooltip uses; Professions passes the chosen recipe's spell instead.
+  Reagents you make yourself are priced as bought, since the history has no day's craft of them. The
+  line is light blue (`COST_RGB`), not the theme's accent, which is orange in one theme, next to the gold
+  price. The hover adds the day's cost and the profit after the cut, from that day's price.
+- `ns.MarketShowPrices(itemID)` opens the window on Price Graph with that item, for Professions' Alt-click:
+  back on Items and All Items, its name typed in the search, so the item is picked in the list it is in,
+  and its chart drawn even when it is not in your scans. It does nothing while The Market is off.
 - Price Graph finds an item by name among the items in your scans (`ns.AuctionPriceList`), from
   `MIN_LETTERS` (2) letters typed, and only among the items the client already holds data for
   (`C_Item.IsItemDataCachedByID`): asking for thousands of names at once would flood the game with
   item loads. It lists at most `MAX_RESULTS` (50). With nothing typed it lists the items in your bags
-  that have a scan price, most valuable first.
+  that have a scan price, most valuable first. With Include Bank on it adds the bank as Bank last kept it
+  (`Bank.Items()`, unbound items only, each counted with what the bags hold of it) under "In your bags or
+  bank"; with it off no bank is kept, so there is none to list.
 - Price Graph's filter beside the search lists only Craftsman's Writs: every one in your scans, or the ones a
   profession fills, named by the client (`GetTradeSkillDisplayName`). A writ's profession is the one that
   crafts what it asks for: `Tools/build/market_writs.py` reads each writ quest's asked-for item from the
@@ -409,7 +584,14 @@ NaowhForever_Market/
 - Bag Worth counts an item at what it makes on the auction house after the cut when that beats its
   vendor price, and at the vendor price otherwise; bound items count at the vendor price. Its card sits
   above the combined bags or EllesmereUI's bags, and left of the backpack when bags open one by one,
-  so it never covers a bag. It is parented to the bag it sits on, so it shows and hides with it.
+  so it never covers a bag. It is parented to the bag it sits on, so it shows and hides with it. While NF Bags
+  is on there is no card: the game's bags are faded behind that window, so the card would be invisible and still
+  take clicks. NF Bags draws the total as a line of its own from `Market.BagWorth` (`Text`, `Point`,
+  `Leave`, `OnChange`).
+- An item the client hasn't loaded has no vendor price yet, which is most of the bank after a login. `Worth.unloaded`
+  notes those, and Bag Worth listens for `GET_ITEM_INFO_RECEIVED` only while there are any, then counts again.
+- In NF Bags the numbers show only while you point at the line, beside the list that explains them: there is no card
+  there, so on all the time they are clutter.
 - The numbers go on the first slot holding each of the `WORTH_TOP` (5) most valuable items, through
   `Shared/Game/Bags.lua` as Scrap Marker's marks do: after the game's `UpdateItems`, and EllesmereUI's
   overlay icons.
@@ -463,6 +645,11 @@ NaowhForever_Market/
   and left off the loop. Plan at max skill (`farmPlan`) ranks and loops every node as if each skill
   were maxed, so a player can compare professions before learning one; its nodes stay faded and marked
   Requires, since you still cannot gather them.
+- Right-clicking a herb or vein pin hides its item (`marketFarmHidden`, account-wide like Sell's
+  hidden list): its spots leave the map, the loop and the zone's estimate. A zone with a recorded run
+  keeps ranking by what you made there. Hidden (n) under the filters lists them to show again. Camps
+  and pools cannot be hidden: a camp's item is its most valuable drop at the last scan, which moves
+  with prices, and a pool's is only the zone's best catch.
 - The loop is a nearest-neighbour tour of the zone's spots you can gather, starting at the one nearest
   you when you are in the zone, on its own map ID or one `Shared.Places.SameMap` reads as it. Its time is its length at `TRAVEL_SPEED` (10 yards a second, riding)
   plus `GATHER_SECONDS` a node, and its worth assumes `OCCUPANCY` (a third) of spots hold a node at a
@@ -477,16 +664,118 @@ NaowhForever_Market/
   `POOLS_PER_MAP` (60) a map, the one seen longest ago going first. One within `POOL_MERGE` (1.5 map
   percent) of a known pool is that pool again. A fish row's loop runs through its pools, `POOL_SECONDS`
   (72, about four catches) at each; with none learned, its map has no pins and says to fish anywhere.
+- Fishing Pools on the Map (`poolPins`) and on the Minimap (`poolMinimap`), both off, show the same learned
+  pools outside Farm. Their rows are on The Market's settings page and lent to QoL's Map & Pins tab. A pin
+  says when you last fished there, never that a pool is up: the game tells an addon neither. One fished in
+  the last `PICKED_FADE` is faded, as on Farm. While farm mode runs a fishing loop it draws that zone's
+  pools, so these leave the minimap there. Pools are learned only while The Market is on, whether or not the
+  pins are.
 - The zone list rates each zone on the same loop its map gets: its richest `LOOP_STOPS` (25) toured
-  nearest-neighbour from the richest, so a zone's row and its map always agree. An estimate from the
+  nearest-neighbour from the richest, in straight lines. An estimate from the
   zone's area alone read the richest spots as spread over the whole map, when they bunch together, and
   put the hour at a third of the loop's. At 25 stops a tour is a few hundred distances, cheap enough
   for every zone. The map's loop is then turned to start at the stop nearest you, which keeps its length.
+- Loop every spot (`farmLoopAll`, off) lifts `LOOP_STOPS` from the map's loop only, so it runs every
+  spot left after the filters; the zone list keeps rating each zone on its richest 25. Clicking pins
+  picks a set of items to loop (`picked.only`), so a player can loop two ores and leave out a third.
+- Dragging across the zone's map (from empty map or a pin) draws an area, and the loop keeps only the
+  spots inside it; right-clicking empty map clears it. Areas are kept by map ID, account-wide
+  (`marketFarmAreas`), as map fractions. The zone list ignores areas: it rates the whole zone. A drag
+  under `DRAG_MIN` (8) pixels either way keeps the old area, so a click on a pin stays a click.
+- With Journeys on, the map's loop is then ordered by walking yards over Journeys' walking maps
+  (`Journeys.Walk`), so it goes round mountains rather than over them, and each leg is drawn along its
+  walk. Straight-line order put Mount Hyjal's 78 veins at 13 km drawn and 48 km walked; by walk, then
+  untangled (2-opt: a stretch is reversed when that walks at least `UNTANGLE_MIN`, a yard, shorter), 31 km. Each stop's search stops `LOOP_WALK_SEARCH` (3) zone diagonals out, which
+  cut those 78 searches from 1.3 s to under half a second offline. It runs a few milliseconds a frame,
+  so the straight loop shows first and the walked one replaces it; the result is kept for the same set of
+  stops; one that cannot be worked out (a map with no world position) is not tried again on every draw.
+  Leaving the page or turning Journeys off stops it. A leg the walking maps cannot walk, or walk within
+  the search, counts and draws as the straight line, as Journeys then guides it; for ordering it costs
+  the search's reach on top, so walkable neighbours come first. Every search is kept until the paths
+  are traced, so a loop of more than `LOOP_WALK_STOPS` (150) stops stays straight: about 60 KB a stop
+  on Hyjal. The loop's time and hour use the walked yards, so they can sit below the zone's row,
+  which is still rated in straight lines: walking every zone's loop would cost seconds.
 - A loop shorter than `LOOP_MIN_SECONDS` (two minutes), a zone with a stop or two, would only wait on
   respawns, so its hour is rated as if it took that long.
 - Start Loop hands the loop to the shared waypoint route (`ns.PlaceWaypointRoute`), which places the
-  next stop as you reach each, so the loop is followed by the game's own waypoint arrow. Open Map opens
-  the world map on the zone (`Shared.Places.ShowMap`).
+  next stop as you reach each, so the loop is followed by the game's own waypoint arrow. The loop goes
+  round (the route's `again`): after its last stop it starts over at its first, until you clear it.
+  Open Map opens the world map on the zone (`Shared.Places.ShowMap`).
+- Start Loop keeps its own copy of the loop (`Farm.Running`: its map, stops, items, nodes and area) for as
+  long as its route runs, since looking at another zone on the page works out `Farm.loop` anew. It is saved
+  per character (`marketFarmLoop`) and matched to the route by title, so a loop Journeys resumes after a
+  reload is known again; a plain route does not outlive a reload. While it runs, its zone's Start Loop
+  reads Stop Loop, with or without farm mode. The number of stops must match as well: every loop of a zone
+  has the same title, so an older one resumed from Journeys is not taken for the last one started. Farm mode
+  reads the stops from the route itself (`ns.WaypointRouteStops`), as one paused and resumed starts at the
+  stop it was on.
+- Farm mode (`farmMode`, off) puts every spot of what the running loop gathers on the minimap, not only the
+  loop's stops, inside the area it was started with. Which nodes those are is kept when the loop starts,
+  since your skills may not be read yet when a reload resumes it. It follows the route
+  (`ns.OnWaypointRouteChange`), so it ends however the loop ends: Stop Loop, the waypoint cleared, another
+  route. Off or with no loop it registers no events and runs no frames.
+- About one herb or vein spot in seven shares its place with another: Tin and Silver, Iron and Gold, Mithril and
+  Truesilver come up at the same spawn, one at a time. Farm mode makes them one spot (`ids`), named for all of
+  them, so gathering either fades it and coming back to the other is not an empty visit. A herb and a vein at one
+  place stay two, told apart by the stop's name.
+- Arrows on the minimap's edge point to the `ARROWS_MAX` (4) nearest spots just out of view, in their pins'
+  colors, and a larger gold one to the next stop however far it is. More than a few would ring the minimap in
+  a rich zone. A spot you gathered lately has none until it is back, unless it is the next stop. They come
+  with farm mode, with no switch of their own.
+- A gather fades the nearest spot of that node within `LOOP_GATHER_NEAR` yards, for as long as its respawns say (below), read from
+  your recorded runs when the loop starts and marked as you gather after that, since a run stops recording at
+  `RUN_EVENTS`. One timer waits for the first to come back. Camps do not fade.
+- Farm mode learns how likely a node is to be up some time after you gathered it, not a respawn timer:
+  another player may have picked it since, and Forever scrambles the spawn time in an object's GUID on
+  purpose, so nothing reads it. Coming back to a spot you gathered counts as up when you gather it again,
+  and as empty when you come within `LOOP_ARRIVE` (15) yards and go `RESPAWN_LEAVE` (40) yards off without.
+  You have to leave the spot first, so a vein mined in several goes is one gather. A gather alone would only
+  ever count successes, which is why nothing is learned outside farm mode, where both are seen. A pass in
+  combat, dead or on a flight counts for nothing. A node you chose to leave does count as empty, and a spot on
+  another layer as the same spot: neither can be told apart.
+- The counts are account-wide by node (`marketRespawns`), in `RESPAWN_STEPS` (12) steps of `RESPAWN_STEP`
+  (5 minutes). A node with `RESPAWN_MIN` (20) visits uses its own, else those of every herb or every vein,
+  else it fades for `PICKED_FADE` (10 minutes). Each step starts from `RESPAWN_PRIOR` (2) visits at the
+  usual `OCCUPANCY`, so one lucky or unlucky visit does not decide it, and a step that looks worse than an
+  earlier one is averaged with it, since a wait never makes a node less likely to be up. The fade ends at the
+  first step at half the last one's chance or more, 5 minutes at the least; past the longest wait you have
+  tried, nothing says the node is still gone, so it ends there, as it does for a node never up again. Farm's own map fades by the same rule.
+- Skip likely empty stops (`farmSkip`, off) moves a farm mode loop past stops still faded once you could ride
+  there (straight, at `TRAVEL_SPEED`), in one jump. Only a node with enough visits to know (`Respawn.Learned`)
+  is skipped, never one on the plain ten minutes, a pool or a camp. At most half the stops (`SKIP_SHARE`) are
+  skipped a lap: a stop never visited teaches nothing, and a small loop gathered faster than it comes back
+  would skip round and round. When no stop within that is likely up, it stays on the one it has. It runs a
+  frame after the route moves, so the others told of the move hear of it before the skip.
+- Share gathers with my party (`farmShare`, off) says each herb and vein you gather to your party, never a raid
+  or guild, under the `NaowhFarm` prefix: `1 G <GUID> <map> <node> <x> <y> <server time>`, x and y in ten
+  thousandths of the map. It needs no running loop, so a partner without one still helps you. A vein mined in
+  several goes is said once, which keeps it far under the game's one message a second. What cannot be sent (a
+  fight, chat lockdown, a refusal) waits, at most `QUEUE_MAX` (10), for the end of the fight or the next gather.
+- A shared gather is taken only from a party member whose name and GUID match (`ns.SenderIs`), for a herb or vein
+  on the map, gathered in the last hour. The last `GATHERS_MAX` (200) are kept in memory only and never
+  enter your runs, yields or gold an hour. In farm mode it marks the spot as if you had gathered it: it fades, its
+  tooltip says who, and the learned wait starts from then, so a node your partner took no longer counts as
+  empty against your own older gather. Your partner's gathers are not visits of yours and teach nothing by
+  themselves. When it is the stop you ride to, Skip likely empty stops looks again.
+- With the same tick, farm mode says which stop you ride to (`1 N <GUID> <map> <x> <y> <server time>`) and when
+  the loop ends (`1 E <GUID>`), so two people on one loop leapfrog. A stop within `LOOP_GATHER_NEAR` (30)
+  yards of one a member rides to is passed, by place and not by number, since skills and prices make each
+  player's loop their own. Whoever claimed it first keeps it, by the server's clock, and in the same second the
+  lower GUID, so both sides reach the same answer without asking. It is said only once the loop has settled on a
+  stop, not for those it passes, and again when someone joins or claims it after you, since a member who
+  reloaded has not heard yours. A claim ends with the member's next one, when they
+  leave, or after `CLAIM_LASTS` (5 minutes), for a message that never came. Passing a claimed stop counts toward
+  the same half a lap as an empty one, so with three or more on one loop some stops are ridden to twice.
+- Watching for visits is one look at your position a second (`LOOK_EVERY`), only while farm mode runs a
+  herb, vein or skinning loop with a spot gathered in the last hour.
+- While farm mode runs, Glimmer's herbs and veins leave the minimap (`Glimmer.YieldNodes`) and its chests
+  stay. No Glimmer setting is written, so a reload or a crash cannot leave its icons off.
+- Farm mode starts the Loot Session's clock only when it is not running, and pauses it at the end only if it
+  started it (`marketFarmMode`, per character, so that holds over a reload). The clock is read a frame late:
+  placing a route again ends and starts it in one frame, and after a reload Journeys can resume the loop
+  before the Loot Session has loaded. `LOGIN_SETTLE` (5) seconds after a login the clock of a plain route
+  that did not come back is paused. A session you paused yourself stays paused when its loop is
+  resumed after a reload or a death (`clocked`), and starts with the next loop. A death ends the loop until Journeys resumes it, and the clock with it.
 - A stop counts as reached within `LOOP_ARRIVE` (15) yards, as a Journeys stop does: a node's spot is
   where it spawns, and you gather it from beside it or mounted. A gather or a pool catch within
   `LOOP_GATHER_NEAR` (30) yards of the stop counts too (`Farm.Gathered`, only on the loop Start Loop
@@ -495,7 +784,7 @@ NaowhForever_Market/
   moves on at its own `ARRIVED` reach; gathers and the radius are for the plain route.
 - The zone map is drawn from the map's own art (`C_Map.GetMapArtLayers` and
   `GetMapArtLayerTextures`, laid out in tiles as Blizzard's map canvas does), scaled to fit and
-  clipped. A spot gathered in the last `PICKED_FADE` (10) minutes is faded, its node likely gone.
+  clipped. A spot you gathered lately is faded, its node likely gone (`Respawn.Fade`, 10 minutes until learned).
 - A gather is a loot window whose items come from a herb or vein: `GetLootSourceInfo` gives each
   slot's source GUID, and Glimmer's `GUID_OBJECT` pattern its object ID, looked up in `Glimmer.NODES`.
   An item counts when its slot is taken (`LOOT_SLOT_CLEARED`), and the window's haul is recorded when
@@ -506,6 +795,10 @@ NaowhForever_Market/
   character keeps its last `RUN_KEEP` (10) runs (`marketRuns`), each up to `RUN_EVENTS` (400) events
   with where they were. Values are worked out from your current scan, not frozen at the time, so the
   chart, the haul and the total agree.
+- Each cleared slot contributes only its own source quantities. A loot window covering
+  several nodes must keep them separate, even when two nodes share an item stack.
+  Hover a gathering pin or the node value to see the default yield or the sample size,
+  total quantities and each drop's contribution per node after fees.
 - What every node gives is kept account-wide (`marketYields`): after `YIELD_MIN` (3) nodes of a kind,
   Farm prices that node from its average loot, stones and gems included, instead of `YIELD`. A zone
   with a run of at least `RUN_MIN` (5) minutes is ranked by what you made an hour there, and says so.
@@ -540,9 +833,13 @@ NaowhForever_Market/
   as "": SavedVariables writes a secret as nil, and the hole broke the name filter (Vector, 2026-11-24).
   Rows already saved with a nil `who` are filled with "" at login before the oldest are dropped, since
   dropping shifts each column by its own length.
-- Every change in gold (`PLAYER_MONEY`) is recorded. Hooks on the game's own calls say what it was for: a
-  sale to a vendor (`C_Container.UseContainerItem` with a merchant open, `C_MerchantFrame.SellAllJunkItems`),
-  a vendor purchase or buyback (`BuyMerchantItem`, `BuybackItem`), an auction house purchase
+- The Ledger and Crates & Writs leave the protected `C_Container.UseContainerItem` alone. A bag click
+  was blocked with The Market named in the error. Both features now watch `ITEM_LOCKED` instead.
+  A lock can also mean moving a stack, so a sale needs a drop in the number carried. Only watch for
+  sales at a merchant. When the gold arrives first, check the count again next frame.
+  Sell All Junk and a lock on the same slot share one pending sale.
+- Every change in gold (`PLAYER_MONEY`) is recorded. Hooks on the game's own calls identify bulk sales
+  (`C_MerchantFrame.SellAllJunkItems`), a vendor purchase or buyback (`BuyMerchantItem`, `BuybackItem`), an auction house purchase
   (`C_AuctionHouse.PlaceBid`, `C_AuctionHouse.ConfirmCommoditiesPurchase`) and gold taken from mail
   (`TakeInboxMoney`, `AutoLootMailItem`) or sent (`SendMail`). Each leaves an amount expected, and only gold that then changes
   the same way within `LEDGER_PENDING` (10) seconds records it, so an item the vendor refused is never
@@ -577,6 +874,33 @@ NaowhForever_Market/
 - Each list tab keeps its own Type (`ledgerKindSales` and the like, "" for All Types). The pass that
   collects the rows notes every type that passes the name filter, so the Type list offers only those,
   plus the picked one, and needs no second pass.
+- What a character posts is counted per item (`posted`, with `postedAt` for when it last posted it) in its
+  `marketLedger` entry, from the hooks on `C_AuctionHouse.PostItem`, `PostCommodity` and their `ConfirmPost` calls, so
+  Blizzard's window and The Market's both count. A post counts only once the game makes it: a commodity's whole
+  quantity on `AUCTION_HOUSE_AUCTION_CREATED`, an item put up several at once (one auction each) by each
+  `AUCTION_MULTISELL_UPDATE`, nothing after `AUCTION_HOUSE_POST_ERROR` or `AUCTION_MULTISELL_FAILURE`. Only the
+  latest call waits: a post waiting on Blizzard's warning is replaced by the next one. A count, not a row a post, so
+  posting all day never crowds the Ledger's rows; at most `LEDGER_POSTED_ITEMS` (1000) items are kept per character,
+  the one posted longest ago going first, checked only when an item gets its first count. Posts are counted from
+  this version on and are not dated, so Items' Posted is every post kept, whatever the range.
+- A sold auction's mail pays its price less the cut plus the deposit back (Blizzard's `MailFrame.lua` shows
+  `bid + deposit - consignment`). The sale row is that less the deposit (the invoice's sixth return), and the deposit
+  is its own Auction Fees row with no item, so the earned total is unchanged and the fee it paid when posted nets
+  out. A sale mail with no invoice has no deposit to read and stays one row.
+- Items, and the tooltip lines, read the Ledger's own rows (`Market.Resale`): bought is what auction house
+  purchases cost (vendor purchases and what you crafted or looted never count), sold is what auction sales paid
+  after the cut, and expired and cancelled are the Failed rows. All are counts of items, not auctions, since a
+  commodity auction sells a part at a time. Profit is the gap between the average sell and buy price times as many
+  as were both bought and sold (the fewer of the two), so selling what you looted or crafted adds nothing to it;
+  shown only for an item both bought and sold. The sell rate is sold over sold, expired and cancelled.
+  A row kept by name (an item not cached when it sold) counts for its item once the client knows the name.
+- Items follows the page's characters and range like the lists, and its name filter is theirs. Below
+  `COMPACT_W` it drops Posted, Expired and Cancelled; Sell Rate stays. Its rows are the items, not the Ledger's
+  rows, so it keeps its own sort (`sortLedgerItems`), most profit first.
+- The tooltip's Your Buy Price, Your Sell Rate and Your Sold and Expired are off by default, like the other
+  tooltip lines past the prices, and show on both styles. They add up every character's rows once, into an index
+  built again only after an auction row or a post is added or a character is forgotten (`Ledger.version`), since a
+  tooltip is built five times a second. They show what the Ledger kept even after Record Gold is turned off.
 - The first Buy page, with its Favourites and saved searches, is gone: Blizzard's own Buy tab is
   what players buy in. Its saved data (`marketFavourites`, `marketSearches`, `sortBuy`) and the old Open at
   the Auctioneer setting (`openAtAuctioneer`) are left as they were, unread; the Searches view below keeps
@@ -630,9 +954,9 @@ NaowhForever_Market/
   held under the margin ranks just under the vendor, so disenchanting can still beat both, and the
   line reads "Auction only +..." with what the auction house would have added. It weighs only the
   verdict: Bag Worth and Crafts still count an item at the most it fetches.
-- Disenchanting counts only when Professions is loaded, the item takes it, and this character's
-  Enchanting can disenchant it now (`DisenchantDeals.MeetsSkill`): a way you cannot take is no advice, so
-  a character without Enchanting is told to sell even when the Disenchant line is higher. A bound item
+- Disenchanting counts only when Professions is loaded, the item takes it, and this character
+  has Enchanting (`DisenchantDeals.Skill`), at any skill: Forever dropped the skill an item needs (Nyanalol,
+  #643). A way you cannot take is no advice, so a character without Enchanting is told to sell even when the Disenchant line is higher. A bound item
   (`isBound` on its bag slot) has no auction house.
 - A way that applies but has no price (no scan price for an item that can be auctioned, or a material
   with none) makes the line read "Better:" and name only what it beat, never "Best:", as the unpriced
@@ -644,17 +968,86 @@ NaowhForever_Market/
 - The Watch List is the account's (`marketWatch`, item ID to a price in copper), so your alts watch the same items,
   and it holds at most `MAX_ITEMS` (100). It reads the lowest price of the realm and faction you are on from your
   scans (`ns.AuctionPrice`), so it only knows a price after a scan there.
+- A new price the auction house sends for a watched item, from any search including another addon's, redraws the
+  panel (`ns.MarketPricesSeen`), so the list shows it at once; a page-by-page scan redraws at most once a page.
+  Other prices seen that way do not redraw, since such a scan sends hundreds.
 - The Watch List lives on the panel's Buy tab, beside Blizzard's Buy, because you watch an item to buy it. Price
   Graph keeps a Watch box for the item it shows; both use `Market.Finder`, the one search list and price box.
-- Each finished scan (`ns.MarketRefresh`) prints one chat line for every watched item at or under your price, while
-  Watch Alerts is on. A listing search on the panel tells you too, once for each price it sees. The Watch List
-  never searches Blizzard's window for you: it names the item and its price, and you buy it there. A chat line cannot
-  open anything, since the addon has no clickable chat links.
+- A price refresh (`ns.MarketRefresh`) prints one chat line for a watched item at or under your price, while Watch
+  Alerts is on, once for each price: a later refresh says it again only at a new price, or after the price went back
+  over yours. With Auctionator Prices on, Auctionator's update callback runs for every page of results it reads, about
+  once a second during a scan, and each run used to print the line again. A listing search on the panel tells you too,
+  once for each price it sees, from the same record (`told`). A chat line cannot open anything, since the addon has no
+  clickable chat links.
+- A click on a Watch List row searches for it as an Upgrades row does: a name search in Blizzard's Buy tab in the
+  panel, its listings with Buy in the full window. Without it the panel's list could only be bought from by typing
+  the name into Blizzard's search box.
+- Sniper (`sniper`, off by default) is a view of the Buy page, as Upgrades and Orders are, shown only while it is on.
+  It reads only after Start is pressed and stops on Stop, on leaving the view, the panel or the auction house, and when
+  it is turned off: nothing is registered, hooked or built before the first Start. Stop keeps what it found to buy
+  from; leaving the view or the auction house forgets it, since those listings may be gone by the next look.
+- Forever's auction house has no way to ask for the newest listings: a browse query sorts by price, name, level, bid,
+  buyout or time left (`Enum.AuctionHouseSortOrder`), and a browse result is one row per item with its lowest price
+  (`minPrice`), not one per auction. `ReplicateItems` gives every auction but only once every 15 minutes. So Sniper
+  sends the same browse as QoL's page by page scan (every item, every quality), asks for each page until
+  `HasFullBrowseResults`, then checks what it found and starts over after `ROUND_DELAY` (2 seconds). A cheap listing
+  is seen once the round reaches it, not the moment it is posted: a round takes as many queries as the house has
+  pages, so a big house takes longer. Unverified in game: how long a round takes on a real realm, and how often
+  Forever's server lets the browse be sent again.
+- Every query waits for `IsThrottledMessageSystemReady` and goes on `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`, and none
+  is sent while a purchase is out (`Purchase.Busy`), so a buy never queues behind a search. A purchase from Browse in
+  the full window does not tell the Sniper when it ends, and the system can say it is ready before it does, so a
+  query held for a purchase is tried again after `SEARCH_RETRY` (1 second) until it goes, and a newer send or Stop
+  drops the retry (`gen`). A query with no answer in `SEARCH_TIMEOUT` seconds moves on: a check is given up until the
+  next round, and a page ends the round's reading.
+- A browse that fails (`AUCTION_HOUSE_BROWSE_FAILURE`) or times out checks what it read so far, so a house too big to
+  read in one go still gets checked, but keeps every find: finds are only compared with a whole read
+  (`HasFullBrowseResults`), since a part read would drop every find it had not reached yet.
+- While Blizzard's own item or commodity buy frame is up (`AuctionHouseFrame:GetDisplayMode()` is `ItemBuy` or
+  `CommoditiesBuy`), the Sniper holds its queries as it does for a purchase, so its listing searches do not replace the
+  ones that frame is showing. Behind the full window Blizzard's frame is shown at alpha 0 and can still be in a buy
+  mode, so it only holds while that frame can be seen. Unverified in game: that the buy frames are left alone with it.
+- The share is of the item's median price (`ns.AuctionMedianList`, from the fast scan or the release's prices), not
+  the lowest price tooltips show (`ns.AuctionPrice`): every browse result, the Sniper's too, is written into the
+  lowest prices as it arrives (QoL's `AuctionSeen.lua`), so a cheap listing would read as 100% of itself. An item with
+  no median is only found by Vendor Flips. Without QoL there are no medians.
+- Vendor Flips compares the price for one with the item's vendor sell price (`GetItemInfo`'s eleventh return), and
+  the profit shown is that price less what you pay. Buying to sell to a vendor pays no deposit and no cut; those are
+  only paid when you post. An item the client has not loaded has no sell price until it has, so it can be missed on
+  the first round.
+- An item found by the browse is then searched for its listings (`SendSearchQuery`, your own apart), since a browse
+  row has no auction to buy and its lowest price may be yours: for a commodity every unit others sell at or under
+  the limit, for anything else the auction with the lowest price for one, a stack's buyout over its quantity. At most
+  `MAX_CHECKS` (10) items are searched a round and `MAX_HITS` (50) are kept. An item whose kind
+  (`GetItemKeyInfo`) is not known yet waits for the next round.
+- `SendSearchQuery` is limited to 100 calls a minute (its API documentation on Forever), and a round with nothing new
+  to read is short. A search that found nothing to buy (the cheapest is yours, or everything under the limit is) is
+  remembered at its browse price (`skip`) and not searched again until that price changes or a setting does, since
+  the limit may have moved. A find left out once `MAX_HITS` are kept is not remembered, so it is found once a place
+  frees. On top of that the Sniper sends at most `SEARCH_BUDGET` (60) listing searches in any
+  `SEARCH_WINDOW` (60 seconds), each counted back down by a timer a window after it was sent, and rests the round when
+  they are spent: well under the limit, leaving room for the panel's own listing searches.
+- A find stays while the next round's browse shows the same lowest price for it; a different price searches it again
+  and no longer listed drops it. The browse is per item key, so gear of two item levels are two finds.
+- Buy buys the picked find through `Market.Purchase`, one press a purchase: an auction at its buyout (`PlaceBid`),
+  a commodity at the game's quote for all of it, confirmed at once when it is no dearer than found, as the plan's Buy
+  does; a dearer quote is let go and the find dropped. A bought, failed or let go find leaves the list, and comes back
+  next round if it is still there. Unverified in game: that Forever lets a quote be confirmed from the price event,
+  which the plan's Buy relies on too.
+- Another browse (Blizzard's Search, a saved search, the price scan, Favorites) stops the Sniper and says so: it pages
+  the game's one browse list, so it cannot share it. While the Sniper runs, Blizzard's Buy tab shows its pages, and
+  Browse in the full window and Results leave them out (`Sniper.Running`), as they do the price scan's. Its own
+  browse stops a page by page price scan already running.
+- Watch List Only (`sniperWatchOnly`) still reads the whole house and keeps only watched items: a browse of only some
+  items (`SearchForItemKeys`) takes item keys, and a watched item is an item ID with no item level.
+- Sound on a Find (`sniperSound`, off) plays the raid warning sound on the Master channel for each new find.
 - Cheap Upgrades (`cheapUpgrades`, off by default) reads your scans (`ns.AuctionPriceList`), not the auction
   house: it sends no searches, so the query throttle never comes into it, and it works before a scan from the price
   feed. Each piece is weighed by Stat Weights' `SW.BestGain`, the same gain as the upgrade line on tooltips, against
   what you wear, and only for your class and your level. Without the BiS List loaded there are no weights, so the
-  view says to turn it on.
+  view says to turn it on. With Stat Weights' Plan for Other Characters on, the button beside Up to This Price
+  picks another character, and the list is weighed against its gear, class and level instead
+  (`SW.PlanButton`, `SW.Level`).
 - Cheap Upgrades lists the biggest upgrade first, not the most per gold: your price already caps what it costs, and
   per gold a one-copper trinket of a tenth of a percent would top the list.
 - Its Level and Gain labels sort the list by required level (`Upgrades.ByLevel`, highest first, then the biggest
@@ -662,10 +1055,122 @@ NaowhForever_Market/
 - Its price, `upgradesMax`, is in copper (default 10 gold), set in the view's own box. The list is worked out again
   only when it goes stale: the view shown, the price changed, gear changed (`PLAYER_EQUIPMENT_CHANGED`, registered
   only while the view is shown), a scan's refresh, or item data arriving. Typing filters the last result.
+- Crates & Writs (`cratesWrits`, off by default) reads the crate fillings (`ns.WaylaidCrates`) and the item each
+  writ asks for (`ns.WritRequests`) from QoL's Auction Prices data, so without QoL loaded the Orders view says to
+  turn it on. A crate costs its cheapest filling once what you hold is taken off; a filling you already hold in full
+    costs nothing and shows Ready. A writ is priced for one of its item, as on its tooltip. Crates and writs are not
+  bound, so one you do not carry adds its own auction price, and has no cost while it is not in your scans. What you hold counts your
+  bank as the game last saw it (`GetItemCount` with the bank), and the crates and writs you carry, from your bags
+  alone, come first.
+- The Orders view has its own search (`finder.own`): typing filters its crates and writs by name instead of searching
+  your scans for any item. It redraws on
+  `BAG_UPDATE_DELAYED` and `CURRENCY_DISPLAY_UPDATE`, registered only while the view is shown.
+- What a turn-in gives is set on the server and is in neither the game's files nor its quest data, so
+  `Data/Orders.lua` is built from Wowhead: a crate's Merchant's Favor (currency 3402) is its tier's on the gathering
+  or crafted "A Sealed Crate" quest, and a writ's reputation is its quest's, the same amount to Azeroth Commerce
+  Authority and Durotar Supply and Logistics, of which you earn your side's. The writ's Coin Pouch is left out of
+  the rate: its money is what players reported and grows with your level. Who takes each one comes from the quest's
+  Wowhead page and where they stand from theirs (`ORDER_NPC`, `ORDER_NPCS`); a writ some side cannot take is in
+  `WRIT_SIDE`, from the game's quest data. Some writs go in a trunk or a tombstone, an object, kept under its ID
+  negated. Wowhead names no one for five writ quests; one customer seen in game is filled in by the build, and the
+  other four are left out of `ORDER_NPC`.
+- A plan (`Plan.Make`, kept per character in `marketPlan`) takes every writ or crate you carry first, then adds
+  the least gold per Favor or rep until the amount is reached; an amount of 0 plans only what you carry. Each one is
+  priced with what you still hold after the ones before it, so goods you hold count once. Each writ quest is its own
+  daily, so a plan leaves out a writ handed in today (`C_QuestLog.IsQuestFlaggedCompleted` on its quest) and any of
+  the other side; a customer with several writs takes them all the same day. 1.8.2 took one writ a customer, which
+  left most of the open writs out. Crates have no
+  such limit, so the best one repeats, up to `MAX_ORDERS` (40) in a plan (a zone plan has no cap), which keeps a six-figure amount from
+  planning thousands of crates. Fastest (`planMode`) takes a writ in a zone the plan already visits when it
+  costs no more than `FASTEST_LIMIT` (1.5) times the best one anywhere; the plan is made before any route, so zones
+  are what it can weigh.
+- Plan Zones (`Plan.ZONES`) plans every open writ whose customer stands in a picked zone, plus any you carry, with no
+  amount; a writ with nothing of it in your scans is left out and counted (`plan.unpriced`), so the plan says how
+  many it could not price. A zone (`Writs.Zones`) is the map its customers stand on, placed on its continent
+  (`C_Map.GetMapRectOnMap`) at their average spot; the zones are ordered with open ones first, then priced before
+  unpriced, then the least gold per rep. The picks are kept per character in `marketWritZones`. The page draws the
+  plan's stops in their route order (`Route.Path`), and a stop on another continent breaks the line.
+- A writ left out (`Plan.Skip`, kept per character in `marketWritSkip`) is not planned, by zone or to an amount,
+  unless you carry it: you already have it, so it is handed in. Its zone lists it but counts only the open writs
+  still in, and a zone whose open writs are all left out can still be picked to put them back. Leaving one out does
+  not change a plan already made; Plan Zones again does.
+- Writs with no customer in `ORDER_NPC` gather in a zone of their own (`Plan.UNKNOWN`, 0), always last and on no
+  map, so they can be planned and bought; Route leaves them out, as it has nowhere to send you.
+- The plan's Buy button (`Market.Shopper`) searches the live listings of what is left to buy, one item at a time:
+  the auction house takes one query at a time (`AUCTION_HOUSE_THROTTLED_SYSTEM_READY`), an unanswered one is asked
+  again up to `TRIES` (3) times and then left unchecked rather than read as none listed, and an item whose kind (`GetItemKeyInfo`) is not known yet waits for
+  `ITEM_KEY_ITEM_INFO_RECEIVED`. It keeps its own listings, apart from Listings', because it holds every item on the
+  list at once. It listens only once its first check starts and stops when the plan ends, Buy closes or the auction
+  house does, forgetting every price.
+- A buy takes commodity units cheapest first, or the cheapest auction no bigger than what is still needed, never a
+  listing more than `shopperStep` (20%) over the cheapest one it could buy; a commodity is bought at the game's quote
+  (`Purchase.Quote` with its own callbacks, so the Listings pane's dialog stays out of it), confirmed at once when
+  it is no dearer than the listings said. A price over your scans' (`ns.AuctionPrice`) by more than `shopperLimit`
+  (50%, 0 for never), one more than the step over the price first seen there this visit, or a dearer quote, takes a
+  second press after `ARM_DELAY` (1 second), so a double click cannot buy it. A price said yes to is not asked
+  about again this visit. What it buys counts for the plan through `Purchase.OnBought`; a failed buy is checked again.
+  A buy confirmed but unanswered by `BUY_TIMEOUT` may still go through, so it is held back ("not confirmed")
+  until a right click checks it again, instead of being offered a second time. The Buy button shows only at the
+  auction house; an auction item listed only in stacks bigger than the need says so and is not counted unlisted.
+- In a writs plan Buy holds a writ's goods back while the writ is not listed, only in bigger stacks or still being
+  checked, and a writ while its goods are (`Shopper.Held`): either alone hands nothing in. Goods two writs share are
+  held only for the writ that waits, and only as many as the plan buys for it (`buyGoods` and `buyID`, set when the
+  plan is made, after what you held went to the first orders), so the other writ's share is still bought; held in
+  your bags, either side counts as there. Held goods are left out of the row's price and the total. The row says "waits for its writ" or "waits for its goods".
+- Route (`Route.Start`) only orders the stops: one a taker (crates all at your side's collector, a writ with no
+  known customer left out), nearest first from where you stand by straight-line yards, then any stretch turned
+  round (2-opt) while that shortens it; another continent counts as `OTHER_CONTINENT` away, so each is finished
+  before the next. The way between them is Journeys' (`ns.PlaceWaypointRoute`), with its flights, boats and
+  replanning; with Journeys off it is the plain waypoint route. A hand-in routes again, quietly, from where you
+  stand while that route is the one followed, and the plan's end, or a reroute with nowhere to go, clears it;
+  another route is left alone. Followed means the route's title on the waypoint route, or its last stop as the
+  journey's destination or the user waypoint: a one-stop route with Journeys off is a plain waypoint, and a journey
+  between plans has no step, so neither carries the title. A new plan routes again even at the same size. The
+  flight paths named are your side's within `LEARN_NEAR` (500 yards) of a stop that you have not learned
+  (`ns.JourneyNetwork`, `ns.JourneyKnownFlights`), none while no flight point is known (the store fills when a
+  flight master's map opens), so none are named with Journeys' data not loaded. `NEVER_LEARNED` leaves out the
+  flights nobody learns: Nighthaven's druid flights (62, 63) and the Eastern Plaguelands towers (84-87).
+- What is left to buy is what the plan bought minus the most you have held of it since (`Plan.Left`), so filling a
+  crate or handing a writ in does not put it back on the list. What The Market's own Buy bought counts as held too
+  (`Purchase.OnBought`, `plan.bought`), since a purchase waits in the mailbox until you take it; until then its
+  writs read "goods in the mailbox". A commodity's quantity on Buy starts at what the plan still needs. Its price is coloured against the plan's: at or under,
+  within `PRICE_SLACK` (10%) over, or more. The gold left to buy ends in "+" while some of it is not in your scans.
+- Writs to Hand In carries a secure Open Next (`NaowhForeverOpenWrit`, type item), so the panel is protected: in
+  combat it changes only its text, and it shows, hides, resizes and sets Open Next's writ after combat
+  (`PLAYER_REGEN_ENABLED`). Its reputation is your side's trade faction, Azeroth Commerce Authority (2586) or Durotar
+  Supply and Logistics (2587). The rank the writs bring (`Writs.RankAfter`) counts past the next threshold with the
+  standard ones, which Blizzard's trade factions use: Friendly 3000, Honored 9000, Revered 21000, Exalted 42000. A quest's time left is `C_QuestLog.GetTimeAllowed`, ticking once a second only while
+  one is timed. Closed, it stays shut until you carry more writs than when you closed it, and it hides while the
+  auction house is open. Open Next's key works while the panel is hidden, once the panel has been built for writs
+  you carry. Its Route always goes round the writs it lists, the ones you carry, even with a writs plan: a plan can
+  hold writs you never bought, and following it sent handsupdb to a taker they had nothing for. That route is not
+  rerouted by plan changes; the plan's own route is on the Writs page.
+- A hand-in (`QUEST_TURNED_IN` on an order's quest) takes that order off; crates of one tier and kind share their
+  quest and the event does not say which went in, so it takes the first planned one of them, and the run logs that
+  one's cost. Handing in the last one, or Clear Plan with any
+  handed in, ends the plan and logs the run, the last `RUNS_KEPT` (20). Gold that leaves while the auction house is
+  open during a plan counts as spent there, deposits included. A Coin Pouch needs both a gain in gold
+  and fewer pouches in the bags. If the gold arrives first, check again on `BAG_UPDATE_DELAYED`.
+  The gold counts toward the oldest hand-in of that pouch not yet paid and in the pouch's average, which prices a later plan's pouches:
+  the first gain within `POUCH_WAIT` (5 seconds) of opening it, past any gold that leaves meanwhile.
+- A character has one plan at a time: a new one, of either kind, ends the old one and logs what it handed in. A
+  writ or crate you carry whose missing goods are not in your scans is left out, as it cannot be priced.
+- Accept and Hand In (`ordersHandIn`, off by default) answers only the writ and sealed crate quests
+  (`WRIT_QUEST`, `CRATE_QUEST`), on the gossip and the older quest greeting frames alike, so it works without QoL's
+  quest automation and leaves every other quest to it. The one exception is the camp's You're Hired! (100360
+  Alliance, 100361 Horde): it counts the stocked crates delivered while it is in the log, so it is accepted
+  before any crate quest is handed in or picked, and handed in when done. Special Deliveries, after it, offers a
+  choice of writ, so it is left to the player.
+- Its sort (`sortOrders`) is gold per Favor or rep by default (`Orders.each`, cost over reward), least first; Cost
+  sorts by what is left to buy. A crate or writ with no reward known has no rate and goes last by it.
+- The goal (`goalCrates`, `goalWrits`) is the Favor or reputation to earn, not a total to reach: reputation has no
+  number a player knows, and the Favor you hold is shown in its label. It is priced at the best rate in the list
+  above nothing (`Orders.Best`), so a crate you can already fill does not make the goal free.
 - Pieces arriving from the server are gathered for `LOADED_DELAY` before one redraw: each redraw weighs every
   piece in your scans, and a cold list brings hundreds of item loads in a few seconds.
-- A row's price is the scan's (`Upgrades.Price`), the one the list was filtered by, not `ns.AuctionPrice`, which
-  can answer from another addon's prices.
+- The scans say which pieces are on the auction house; each piece's price is `ns.AuctionPrice`, the one its tooltip
+  shows, so TSM Prices and Auctionator Prices count here too. A player who only scans with TSM otherwise saw
+  Naowh's prices from the release, days old. A row shows the price the list was filtered by (`Upgrades.Price`).
 - A random-enchantment piece ("of the Bear") is listed, priced and weighed as its base item: the price list is one
   price per item ID, and scans keep a variant's price by its name with no link to weigh, so such pieces rarely show.
 - In the panel a click runs a name search in Blizzard's Buy tab through `Searches.Run`, the Searches view's path,
@@ -706,29 +1211,51 @@ NaowhForever_Market/
   `AuctionCategories` by index: category, subcategory, sub-subcategory), `min` and `max` level (1 to 999, Blizzard's
   three-digit boxes), `quality` (the item qualities left on, 0 to 5, absent when all are) and `price`. Blizzard's
   Usable Only and Uncollected Only are not kept: a saved search runs the same whatever its Filter button is on.
-- Running one drives Blizzard's window as Professions' `P.AH.Search` does; The Market shows no results and never
-  buys. `SetDisplayMode(Buy)` comes first, since the search bar empties its box each time it shows; then the
-  category through the categories list's own `SetSelectedCategory`, the text with `SearchBar:SetSearchText`, and
-  `AuctionHouseFrame:SendBrowseQuery(text, min, max, filters)`, the call Blizzard's Search button ends in. The level
-  range and filters go as its arguments, so Blizzard's saved Filter choices (`g_auctionHouseFilters`) are never
-  written. The filter list is made new each run: Blizzard keeps the one it is given for its sort headers.
+- Running one sends `C_AuctionHouse.SendBrowseQuery` itself, with the same query as Search All (below), in the order
+  Blizzard's list is sorted in (`GetSortsForContext`). Blizzard's results list fills from
+  `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` whoever asked, so the item is bought there as before. Turning Blizzard's
+  window to its Buy tab would taint it, so when another tab or an item's page is up a chat line says which button
+  shows the results. With the WoW Token category picked, its Buy tab shows the token instead of the list, so the line
+  asks for another category. Blizzard's search box and category list are not filled in, and a click on one of its column
+  heads runs Blizzard's own last search again.
 - Exact Name is `Enum.AuctionHouseFilter.ExactMatch` added to that filter list. Forever's Filter menu has no tick for
   it, so it is set from a saved search's right-click menu. Unverified in game: that Forever's server honours it.
-- A category is kept as its indexes: they are the same in every client language and are what `SetSelectedCategory`
-  takes. Its name is read from `AuctionCategories` when drawn. One whose path is no longer there is left out of the
+- A category is kept as its indexes: they are the same in every client language and are what `GetSelectedCategory`
+  gives. Its name is read from `AuctionCategories` when drawn. One whose path is no longer there is left out of the
   run and the row.
-- Max Price is a note on the row. A browse query has no price field, and hiding results over it would take a result
-  list of The Market's own.
+- Max Price is a note on the row when a search runs in Blizzard's window: a browse query has no price field. Search All
+  has a result list of its own, so there it leaves out an item whose cheapest listing is over the term's max price.
+- Search All (`Searches.RunAll`) sends each term with `C_AuctionHouse.SendBrowseQuery` itself, the way QoL's price scan
+  does, and notes none of them in Recent. A term goes only when `IsThrottledMessageSystemReady` says so (or on
+  `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`, checked again then), the next only after its answer, and one unanswered in
+  `SEARCH_TIMEOUT` is passed over. A browse answer carries nothing that names its query, so one that comes after its
+  timeout is read as the next term's: dropping one answer after each timeout would instead lose every answer after
+  one that never comes. The query is built as Blizzard's own `SendBrowseQueryInternal` builds it: the category node's
+  `filters` as `itemClassFilters` and its `implicitFilter` added to the filters. Blizzard's results list shows each
+  term's answer as it comes, as it does during a price scan.
+- Search All reads the first page of each answer (`GetBrowseResults`), not more: a broad term would otherwise take
+  many queries, and the table is for the cheapest of each item. An item is keyed by its whole item key, so gear of
+  another item level or suffix is its own row; found by two terms it is one row at the lower `minPrice` (which can be
+  your own auction). The table holds at most `MAX_FOUND` (200) items: each is a row frame, and a long list of broad
+  terms could find thousands. Any other browse (Blizzard's Search button, a saved search clicked, QoL's scan) stops it,
+  seen by post-hooks on `C_AuctionHouse.SendBrowseQuery`, `SearchForFavorites` and `SearchForItemKeys` (all three
+  answer with `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED`), put on when the Buy page is first built, since its answer
+  would take the next term's place; what was found so far stays. Leaving the page stops it too; Back forgets the table.
+- A Search All row's click runs an exact-name search for the item in Blizzard's Buy tab, where it is bought, or its
+  term when the item's name is not loaded yet.
 - A browse sent while the auction house is busy is dropped (Professions' Why), so a run waits for
   `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`, listened to only while one waits. A newer click replaces it and leaving the
   page drops it.
-- Recent is the last `MAX_RECENT` (30) searches, newest first, each once, noted by a post-hook on
-  `AuctionHouseFrame:SendBrowseQuery`: the Search button's call and The Market's own, not the sort headers' query
-  again (`SendBrowseQueryInternal`) or QoL's scan (`ReplicateItems`). Its category is read back with
+- Recent is the last `MAX_RECENT` (30) searches, newest first, each once: The Market's own as they are sent, and
+  Blizzard's by a post-hook on `AuctionHouseFrame:SendBrowseQuery`, the Search button's call, not the sort headers'
+  query again (`SendBrowseQueryInternal`) or QoL's scan (`ReplicateItems`). Its category is read back with
   `GetSelectedCategory`. The hook goes on when the Buy page is first built and returns at once with The Market off.
   A browse with no text and no category is not noted.
-- Save Search reads Blizzard's window as it stands (`SearchBox:GetSearchString`, `GetLevelFilterRange`,
-  `FilterButton:CalculateFiltersArray`, `GetSelectedCategory`), searched yet or not. On Recent it asks which list.
+- Advanced Filters and Save Search take `Searches.Current()`: the last search sent while its results are up and
+  Blizzard's window has not been changed since, else Blizzard's window as it stands (`SearchBox:GetSearchString`,
+  `GetLevelFilterRange`, `FilterButton:CalculateFiltersArray`, `GetSelectedCategory`), searched yet or not. Another
+  browse or closing the auction house forgets the last search. On Recent, Save Search asks which list.
+- A click on an Advanced Filters result searches all categories for its name, to open in Blizzard's list.
 - A list is shared as `!NFMS1!` and its data, serialized, deflated and printable, written by `Shared.Encode` and
   read by `Shared.Decode` within its size, depth and bomb caps, as Console Variables' string is. An import is taken
   whole or not at all: an unknown field, a wrong type, or a level, quality or category out of range refuses it.
@@ -761,6 +1288,15 @@ NaowhForever_Market/
   query is added. They are a pane of their own between the form and Up Next (`View/Listed.lua`), under a head
   that folds them, "Listings (N)" with N the price rows. Open is the default, since the listings are what
   the price is set against; the fold is the account's (`marketListingsFolded`).
+- A star after "Listings (N)" adds the item to, or takes it off, Blizzard's own auction house Favorites
+  (`C_AuctionHouse.SetFavoriteItem`), so it shows in Blizzard's Favorites search; it keeps no list of its own
+  and is apart from Up Next's Favourite (`marketSellFavourites`). It is on every listings pane: Sell, Shopping List and the full window's Buy. The key is the one the
+  listings were asked for (`Listings.FavouriteKey`): a picked search result's or a commodity's, and for a bag
+  item its whole key from `GetItemKeyFromItem`, not the level-free key Sell's gear search sends. As in
+  Blizzard's window, with the Favorites full a star that is off is dimmed and does nothing, and with
+  `FavoritesAreAvailable` false it is hidden. `AUCTION_HOUSE_FAVORITES_UPDATED` repaints it, so a change made
+  in Blizzard's window shows; it calls `Listings.onFavourites`, not `onChange`, which My Auctions' checks read
+  as a search answered.
 - Blizzard's window is 538 tall, which leaves the Sell page about 458: the form takes 212 of it, so the list
   shows `ROWS` (4) rows of `ROW_H` (18) and the marker, and scrolls for the rest. A fifth row would leave Up
   Next one row once an item has a past post. Folded, the pane is its head, `HEAD_H` (22).
@@ -800,8 +1336,10 @@ NaowhForever_Market/
   `StartCommoditiesPurchase` and the head reads Getting the price. The game's quote
   (`COMMODITY_PRICE_UPDATED`) opens the confirm with the total the game quoted, not The Market's sum, and
   the confirm's Buy is the second click, `ConfirmCommoditiesPurchase`. A quote that changes while the
-  confirm is up asks again with the new total. Closing the confirm, leaving Sell or `BUY_TIMEOUT` (15)
-  seconds without an answer calls `CancelCommoditiesPurchase`, as Blizzard's dialog does when it hides.
+  confirm is up asks again with the new total. Closing the confirm, leaving Sell, a refused purchase or
+  `BUY_TIMEOUT` (15) seconds without a quote calls `CancelCommoditiesPurchase`, as Blizzard's dialog does when
+  it hides. A purchase that succeeded, or one confirmed that the game has not yet answered, is never cancelled:
+  the server answers that with "Internal auction error".
 - The game sells a commodity cheapest first, so a row's Buy is for every item listed up to that row's price
   that is not yours (`Listings.Others`), and the tooltip says how many and about how much.
 - With more than one to buy, the row's Buy asks how many first (`ns.PromptText`, filled in with them all),
@@ -827,6 +1365,10 @@ NaowhForever_Market/
 - A quantity typed in the box is for that post only: the default stays, no chip is lit, and the next post of
   the item is back on the default. No quantity is ever more than you carry. Up Next's worth and the totals
   still count all of an item, since what is left stays in the queue.
+- Advice > Remember quantity (Market Tools) keeps a quantity for one item, over its type's default, so no chip is
+  lit for it either. A chip clicked for that item forgets it: the last choice made on the form is the one used.
+  While Market Tools is off, or a group's limits set the quantity, it is not in use and a chip leaves it alone.
+- The number chip's prompt keeps the item it was opened on, by key, since a post can bring up the next item meanwhile.
 - The chips sit on the form's label line, over the quantity box and right-aligned to the form, as
   `Parts.Pill`s. Beside the box they do not fit: the price boxes, the quantity box and "of N" leave under 130
   of the panel's 360 pixels, and a row of their own would cost Up Next a row.
@@ -884,12 +1426,15 @@ NaowhForever_Market/
   not counted: it is no one character's.
 - It keeps at most `MAX_ITEMS` (500) different items a character. It is priced when the card is, from the
   current scan (`Worth.Each`, the bags' own rule), so a new scan reprices the bank too. An item the client
-  has not loaded yet counts at its auction price alone until it has.
+  has not loaded yet counts at its auction price alone until it has, and is then counted again.
 - The card says how old it is on a line of its own, "Bank as of 2 h ago" with what the bank would fetch, and
   Bags and bank under it; a bank not seen yet says to open it once. Beside Most Valuable there is no room
   for a longer total in the card's 260 pixels, so each is a row, a label left and coins right. The card's
   own total and its five items stay the bags': a click on one sells it from your bags, and Sell's queue
   never reads the bank.
+- `Bank.Items()` gives the kept items and bound items, with a count of looks at the bank this session,
+  for the Stat Weights' partner for the other hand; it gives nothing while Include Bank is off, so a
+  bank no longer watched is not offered.
 - With Include Bank off no bank event is registered and no frame is made. Turned on with the bank already
   open, it is read at the next visit.
 - Mailbox Total (`tooltipMail`, off, under Tooltip Lines) adds one line to the tooltip of a mail in the inbox:
@@ -923,6 +1468,25 @@ NaowhForever_Market/
   under the Auction line in Compact.
 - A bag tooltip is built again five times a second and a past day is one `match` over that day's string,
   so `History.Average` keeps its last answer, for that item and window, until the history changes.
+- Craft Costs (`tooltipCrafts`, off, under Tooltip Lines) prices any recipe in the game, not only the ones your
+  characters know: Professions' `RecipeData` names the item a recipe makes and the recipe item that teaches it,
+  and `RecipeReagents` its materials. A recipe item shows what it makes and sells for, by its best outlet, then
+  its materials and the profit for one craft. A crafted item nobody on the account makes shows Made by with its
+  profession and the same line; one a character knows keeps its own Made by line, in Detailed. Both styles show it.
+- Its materials are priced as Crafts' are, by Professions' `Shopping.BuyPrice`; one with no price leaves the
+  cost out and says so, rather than reading a profit from part of a craft. With neither the materials nor the
+  item priced there is no line. It needs Professions loaded, which holds the recipe data.
+- The index of recipe items and crafted items is built once, on the first hover with Craft Costs on, and each
+  hover prices one recipe into one reused table, since a bag tooltip is built again five times a second.
+- Fills Crates and Writs (`tooltipOrders`, off, under Tooltip Lines) names the Waylaid Crates and Craftsman's Writs a
+  material fills, from QoL's `WaylaidCrates` and `WritRequests`, crates with how many they take; writs only the other
+  side can take are left out (`WRIT_SIDE`). The reverse index is built once, on the first hover with it on and that
+  data loaded (nothing while QoL is off), and a tooltip lists the first `MAX_FILLS` (3) by item ID, then how many
+  more: a cloth or bar can fill a dozen.
+- A modified click on an item row (Finder's lists, Browse and the Ledger) goes to Blizzard's
+  `HandleModifiedItemClick`, so Shift links it in chat and Ctrl opens the Dressing Room, and the row is not
+  picked. Browse links the auction's sample link, which keeps a suffix. Ledger rows are Frames, so their
+  `OnMouseUp` checks the mouse is still over the row, as a Button's click would.
 
 ## Checking
 
@@ -930,15 +1494,18 @@ NaowhForever_Market/
 `test-market-auctions.lua` My Auctions and the items ahead, `test-market-auctions-page.lua` its page, filter and
 key, `test-market-worth.lua` the price history, Bag Worth and Best
 Way to Sell's verdict, `test-market-tooltip.lua` the tooltip lines and Shift swapping their stack prices, `test-market-chart.lua` the price
-chart, `test-market-crafts.lua` Crafts, `test-market-farm.lua` Farm, `test-market-runs.lua` gathering
-runs, `test-market-extras.lua` sales, `test-market-ledger.lua` the Ledger's recording and
+chart, `test-market-crafts.lua` Crafts, `test-market-farm.lua` Farm, `test-market-farm-mode.lua` farm mode, `test-market-farm-share.lua` party sharing, `test-market-respawn.lua` learned respawns, `test-market-pool-pins.lua` the fishing pool pins, `test-market-runs.lua` gathering
+runs, `test-market-extras.lua` sales, `test-market-ledger.lua` the Ledger's recording,
+`test-market-resale.lua` the posts it counts, each item's resale and sell rate and their tooltip lines, and
 `test-market-ledger-page.lua` its page; all load the rules through `Tools/regression/market_world.lua`.
 `test-market-dock.lua` checks the panel and the tabs beside Blizzard's window, `test-market-house-tabs.lua`
 those tabs' look, `test-market-window.lua` the window free and docked, `test-market-move.lua` Shift + drag
 and the spot kept, `test-market-shopping.lua` the
 Shopping List page, `test-market-tabs.lua` the tab bars, `test-market-searches.lua` the saved searches, running them
-and their share string, and `test-market-search-view.lua` Buy's Watch List and Searches views.
-`test-market-sell-listings.lua` covers the listings under Sell's form, buying and cancelling from them, and
+and their share string, `test-market-search-view.lua` Buy's Watch List and Searches views, and
+`test-market-sniper.lua` the Sniper's rounds, finds, buying and pacing.
+`test-market-sell-listings.lua` covers the listings under Sell's form, buying and cancelling from them,
+`test-market-favourite.lua` the Favorites star on their head, and
 `test-market-sell-quantity.lua` the quantity chips and each type's default.
 `test-market-houses.lua` covers the other auction house's price and what is kept per house,
 `test-market-movers.lua` the movers, and `test-market-buy-watch.lua` Price Graph's list, its views and its header.
@@ -1003,7 +1570,8 @@ In game, at an auctioneer, with The Market on:
 Away from the auction house:
 
 23. With Bag Worth on, opening your bags shows it above them: the total, and the five most valuable
-    items; the same five are numbered on their slots, in Blizzard's bags and in EllesmereUI's.
+    items; the same five are numbered on their slots, in Blizzard's bags and in EllesmereUI's. In NF Bags the
+    total is a line at the bottom of the window, and hovering it lists the five.
 24. Selling or looting changes the card and the numbers.
 25. At the auction house, clicking a Bag Worth row picks it on the panel's Sell page.
 26. A stack's tooltip shows Stack of N with its worth; after scans on two days, the change line shows.
@@ -1014,10 +1582,11 @@ Away from the auction house:
 30. A crafted item's tooltip shows Made by and its materials' cost; a material's shows Crafts into.
 31. Farm lists the zones for your Herbalism and Mining, richest first, each with its best items.
 32. Picking a zone draws its map with every herb and vein: bigger pins for more gold, a gold line for
-    the loop, faded pins for nodes you gathered in the last ten minutes.
+    the loop, faded pins for nodes you gathered lately (ten minutes until respawns are learned).
 33. Herbs, Veins and Nodes I Can't Gather Yet change the map, the loop and the list.
 34. Start Loop places a waypoint at the nearest stop and the next as you reach each: within 15 yards
-    of it, or when you gather a node near it. The Waypoint Pin's navigator skips to the next stop.
+    of it, or when you gather a node near it. The Waypoint Pin's navigator skips to the next stop, as
+    does the Skip to Next Stop key binding. After the last stop the first is placed again.
 35. Clicking a pin shows its item in the strip: price, the last 14 days, what you hold. With Farm docked
     at an auctioneer, Sell picks it on the panel's Sell page.
 36. Gather a few herbs or veins: Farm's picked item shows what you hold of it.
@@ -1116,10 +1685,10 @@ At an auctioneer, on the panel's Buy tab:
 
 71. Watch List and Searches switch the page, both labels whole. Searches opens on Recent, or on your first list.
 72. Search in Blizzard's Buy tab with a category picked, a level range and a quality unticked: the search shows at
-    the top of Recent with those under its name. Clicking it runs it again in Blizzard's window, with the category
-    picked in Blizzard's list and the name in its search box.
-73. The + on a recent search offers your lists and New List. With a list shown, Save Search keeps what Blizzard's
-    window has now, and says so when it is already there.
+    the top of Recent with those under its name. Clicking it runs it again and Blizzard's list shows what it finds.
+    With Blizzard's Sell tab up chat says to click its Buy tab, and with an item's page up to press Back.
+73. The + on a recent search offers your lists and New List. With a list shown, Save Search keeps the last
+    search you ran, or what you have changed Blizzard's window to since, and says so when it is already there.
 74. A saved search's right-click menu has Rename, Exact Name, Max Price, Move Up, Move Down and Delete; its x deletes
     it. A max price shows on the row as "Up to ...". Unverified: with Exact Name ticked, the results are only items
     of exactly that name.
@@ -1221,7 +1790,8 @@ The quantity chips on Sell:
 110. Right-click the number chip, type 40 and Save: the chip reads 40 and the quantity is 40. A potion's
      number chip still reads 20.
 111. Type 7 in the quantity box and post: 7 are posted, no chip is lit while it is typed, and the next ore
-     offers the default again.
+     offers the default again. With Market Tools on, Advice > Remember quantity 7 keeps 7 for that ore; clicking
+     All offers all of it again.
 112. The Market's settings, Selling: Default Quantity lists each type's default, and Reset puts them all back
      to All.
 
@@ -1350,6 +1920,8 @@ Sell's Up Next column:
      TSM's window shows alone. Switch back: the panel returns at its full width.
 151. Turn on TSM Prices: an item TSM has priced shows its TSM lowest buyout on its tooltip as "each, TSM", and
      The Market's Sell and Bag Worth use it. An item TSM has not priced shows our scan's price and age.
+     Run Scan Prices: for the next hour every item shows the scan's price and age instead of TSM's, Watch List
+     included.
 
 The price chart in the full window:
 
@@ -1378,8 +1950,9 @@ The Ledger:
 159. Buy an item and a commodity in Blizzard's auction house window: Purchases lists both with their price.
      Post an auction: its deposit shows in Other as Auction Fees.
 160. After an auction sells, take its gold from the mailbox, by its mail and by Open All: Sales lists it once,
-     with the buyer and the gold you got. Take an expired auction's item back: Failed lists it; with full bags,
-     click it: nothing is listed until it really comes out of the mail, then once.
+     with the buyer and the gold you got less the deposit, and Other lists the deposit back as Auction Fees. Take
+     an expired auction's item back: Failed lists it; with full bags, click it: nothing is listed until it really
+     comes out of the mail, then once.
      Bid on an auction under its buyout: nothing in Purchases. Outbid: the refund is not in Other. Win it: it is in
      Purchases at your bid once you take it from the mail.
 161. Summary: the gold line runs over the picked range, hovering a point shows its time and gold, the cards
@@ -1391,7 +1964,8 @@ The Ledger:
 163. Turn Record Gold off: the Ledger keeps what it has, says it is off, and nothing more is recorded.
 164. With Auctionator loaded, run its scan and turn on Auctionator Prices: an item Auctionator has priced shows
      Auctionator's price on its tooltip as "each, Auctionator", and The Market's Sell, Bag Worth and Professions'
-     costs use it. An item Auctionator has not priced shows our price and age. Disable Auctionator and reload:
+     costs use it. An item Auctionator has not priced shows our price and age. Run Scan Prices: for the next hour
+     every item shows the scan's price and age instead of Auctionator's. Disable Auctionator and reload:
      the row is unavailable and prices are our own again.
 165. On a commodity with several listings, hover the third row and click Buy: under the box it reads the total and
      the price each for 1, with the cheapest row lit. Type 0, a word, a number inside the second row and one past
@@ -1407,3 +1981,113 @@ Collect Mail, at a mailbox:
      Bought Auctions and Expired and Cancelled take only theirs; All Mail takes the rest.
 168. A C.O.D. mail stays. With full bags, Sold still takes gold, and Expired says items stayed in the mail.
 169. Click Stop, the Send tab, or close the mailbox, part way: it stops. No Lua error and no blocked action, in or out of combat.
+
+Craft Costs on tooltips:
+
+170. With Craft Costs off (the default), tooltips are as before. Turn it on and scan prices. Hover a pattern
+     nobody on the account knows (a Leatherworking pattern from a vendor): it shows the item it makes and what
+     it sells for, then Materials and the profit, green, or the loss, red. A recipe that makes more than one
+     names the count.
+171. Hover the item that pattern makes: Made by names Leatherworking, then the same Materials line. Hover an item
+     your character crafts: Made by names you, as before, with no second line.
+172. A pattern whose materials were not all scanned reads Materials not all scanned. An enchanting formula shows
+     only its materials. Switch to Compact: the lines follow the prices. No Lua error, in or out of combat.
+173. On Farm, right-click a herb pin: every pin of that herb leaves the map and the loop, the zone's line
+     and estimate change to match, and Hidden (1) under the filters turns white. Clicking it lists the
+     herb; clicking that puts it back. After a /reload and on an alt it is still hidden.
+174. On Sell, click the star after Listings for a commodity: it lights, and Blizzard's Favorites search on its Buy
+     tab lists the item. Unfavourite it there: the star goes off. Do the same for a piece of gear, for a
+     Shopping List row, and in the full window's Buy for a search result: Blizzard's Favorites search lists
+     each one. No Lua error and no blocked action, and Blizzard's own Buy Now still works after it.
+175. On My Auctions, post an item (not a commodity) at the cheapest price that is not yours: its row reads Last in
+     green, sorts just before Lowest, and Cancel Undercut's count leaves it out. When someone else then lists the
+     same item at that price, opening the page again reads Matched in orange; Cancel Undercut's count and the
+     tab's orange count include it, and a press of Cancel Undercut or the key cancels it.
+176. With chat open, shift-click a row on Items, Buy's Watch List, the full window's Buy results and the Ledger:
+     each puts the item's link in chat and the row is not picked; Ctrl-click opens the Dressing Room.
+
+Resale and sell rate, with Record Gold on:
+
+177. Post a commodity from Blizzard's window and another from Sell, an item several at once, and one through
+     Blizzard's warning: Ledger, Items lists each with Posted counting every item made. Decline the warning:
+     Posted does not change.
+178. Buy a stack of an item at the auction house, post it higher and let part sell, part expire, and cancel the
+     rest. After taking the mail: Items reads Bought and Avg Buy, Sold and Avg Sell after the cut, the profit in
+     green, Expired, Cancelled and the Sell Rate. Buy the same item from a vendor: Bought does not change.
+179. Sort each Items column both ways; filter by name; pick another character and range: the list and the foot's
+     profit follow. Narrow the window: Posted, Expired and Cancelled go, Sell Rate stays.
+180. Turn on Your Buy Price, Your Sell Rate and Your Sold and Expired: that item's tooltip shows what you paid each,
+     its sell rate and how many sold and expired, in Detailed and Compact; an item you never dealt in shows none.
+     No Lua error, in or out of combat.
+181. Turn on Fills Crates and Writs under Tooltip Lines, with QoL on. Hover Linen Cloth: Fills names the crates and
+     writs it fills, crates with a count, then how many more past three, in Detailed and Compact. A writ only the
+     other side takes is not named. Off (the default), tooltips are as before. No Lua error.
+182. Plan writs where one writ is not on the auction house but its goods are. Check Prices: the goods' row reads
+     waits for its writ and Buy never offers them; the other writs and their goods buy as before. With that writ in
+     your bags, Buy offers its goods. With a writ listed and its goods not, the writ reads waits
+     for its goods.
+183. Make a list with a few searches, one with a max price. Search All: the button reads Stop and the note counts the
+     searches as they go, then one table lists each item found once with its price and how many are listed, none
+     over its search's max price. A click on a row searches Blizzard's Buy tab for it by name. Back shows the list's
+     searches. Click Blizzard's Search during a Search All: it stops, keeping what it found. No Lua error.
+184. On Farm, pick a zone with more than 25 veins and tick Loop every spot: the loop line runs through every
+     vein and the map's line counts them; the zone's row in the list does not change. Click a vein pin, then a
+     pin of another ore: the loop runs through both ores and the rest fade. Click one again: it leaves the loop.
+     Start Loop follows it. No Lua error.
+185. On Farm, drag across part of a zone's map: a blue box stays, pins outside it fade and the loop runs only
+     inside it, with its stop count in the line above. Start a drag on a pin too: no click toggles it. Reload:
+     the box is still there. Right-click empty map: the box goes and the loop covers the zone again. No Lua error.
+186. With Journeys on, pick Mount Hyjal on Farm with Veins and Loop every spot: a moment after the map shows,
+     the loop line bends round the mountains instead of crossing them, and the line above shows a longer
+     time than before. Start Loop: the arrow follows the drawn walk. Walk the leg from about 77,68 to 71,52
+     and the one from 60,67 to 54,57: say whether their long way round is real. Turn Journeys off: straight
+     lines again. No Lua error.
+187. On Farm, with the Loot Feed and Glimmer's Minimap Icons on, tick Farm mode and Start Loop in the zone you
+     are in: the button reads Stop Loop, the minimap shows a dot for every spot of what you loop, the next
+     stop larger and ringed in gold, Glimmer's herbs and veins go while its chests stay, and the Loot Session
+     runs. Gather a node: its dot fades, and is back ten minutes later (until step 190 has taught it better). Look at another zone: Start Loop shows
+     there and the minimap does not change. With Journeys on, reload, then die and release: the dots come back
+     with the loop. Stop Loop: the dots go, Glimmer's icons return and the session pauses. Start the session
+     yourself first and it keeps running at the end. Check the whole of it with Journeys off too: there a
+     reload ends the loop. No Lua error.
+188. In farm mode, zoom the minimap in: up to four arrows on its edge point to the nearest dots out of view, in
+     their colors, and a larger gold one to the next stop. Ride toward one: it turns as you go and becomes a
+     dot when the spot comes into view. Gather a node and ride off: no arrow points back to it unless it is the
+     next stop. Hover an arrow: it names the spot. Turn on Rotate Minimap and turn around: arrows and dots turn
+     with it. With a square minimap they sit along its sides. Stop Loop: the arrows go. No Lua error.
+189. In The Market's settings, turn on Fishing Pools on the Map and on the Minimap; the same rows are on Quality
+     of Life's Map & Pins tab. Fish from a pool: a faded fishing icon shows on the minimap where you stand and
+     on the world map, full again ten minutes later. Hover it: Fishing pool and when you last fished there.
+     Click the one on the map for a waypoint, again to remove it. Move Pool Pin Size: the map's pins follow.
+     With farm mode, Start Loop on the zone's fishing row: farm mode's dots replace the icons on the minimap,
+     and Stop Loop brings them back. Turn both off: no pins. No Lua error.
+190. In farm mode, gather a node, ride 50 yards off and come back to it three times within five minutes while it
+     is empty, going 50 yards off again each time. Hover its dot within those five minutes: "Up 0 of 3 times 0
+     to 5 minutes after gathering". Mine a vein in several goes: it counts nothing. After an evening of loops,
+     hover dots you gathered earlier: the counts look like what you saw, and dots come back sooner or later than
+     ten minutes. Reload: the counts are kept. No Lua error.
+191. After step 190's evening of loops, tick Skip likely empty stops on Farm with farm mode on and Start Loop
+     where you just gathered: the waypoint goes past stops whose dots are faded to the first that is not, never
+     past more than half the loop in a lap. Stops not faded, and nodes you have rarely gathered, are still
+     visited. Untick it: every stop comes in turn. Check it with Journeys on and off. No Lua error.
+192. In a party of two, before anything else: one gathers a herb, then a vein, while the other stands by it. Each
+     must be gone for the other as well, or Share gathers must not ship. Then both tick Share gathers with my party
+     and start a loop in farm mode in the same zone. One gathers a node: its dot fades for the other, and
+     hovering it says who gathered it. Gather one in a fight: it fades for the other when the fight ends. Untick
+     it on one: neither sees the other's new gathers. No Lua error.
+193. In the same party, both with farm mode and Share gathers with my party on, stand together and Start Loop in the
+     same zone within a second or two: the two waypoints are different stops. Ride both loops: neither is sent to
+     the stop the other rides to, and each still gets at least half the stops of a lap. One presses Stop Loop: the
+     other can be sent anywhere again. One leaves the party: the same. Check it with Journeys on and off. No Lua error.
+194. Bags after the auction house. At an auctioneer: click a few Up Next rows, right-click a bag item and post it from
+     the panel, post part of a stack the same way, click a Watch List row and a saved search, and click a result
+     under Advanced Filters. Close it, open and close the bank, then right-click a quest item, food and a potion in
+     your bags, in Naowh Forever's bags and in Blizzard's: each is used and nothing asks to disable The Market.
+     `/run print(issecurevariable(BankPanel, "bankType"))` prints true. Do it again with Full Window on.
+195. With Blizzard's Sell tab up, right-click a piece of gear, post it from the panel and let the next item's listings
+     load. Then post 5 of a stack of 20 the same way. After each post Blizzard's form is covered with "Posted from The
+     Market."; hover it, switch to Blizzard's Buy tab and back, and it is still covered. The next right-click on a bag
+     item takes the cover off and shows that item with its listings and price. No Lua error.
+196. Pick WoW Token in Blizzard's category list, then click a saved search: the chat line asks for another category,
+     and picking one shows the results. Click a saved search and press Save Search: it saves that search, not what
+     Blizzard's box has. Type something else in Blizzard's box and press it again: it saves what you typed.

@@ -25,7 +25,9 @@ local SETTINGS = Read("Shared/Settings/Settings.lua")
 -- itemID -> use spell, for the food scan.
 local ITEM_SPELLS = { [13931] = 1249513, [2679] = 433, [21023] = 25660 }
 local SPELL_NAMES = { [1248406] = "Well Fed", [1249520] = "Well Fed", [1319310] = "Well Fed", [1249927] = "Well Fed",
-    [1243969] = "Well Fed XP Boost", [19028] = "Soul Link", [25228] = "Soul Link" }
+    [1243969] = "Well Fed XP Boost", [19028] = "Soul Link", [25228] = "Soul Link",
+    [688] = "Summon Imp", [697] = "Summon Voidwalker", [712] = "Summon Succubus", [713] = "Summon Incubus",
+    [691] = "Summon Felhunter" }
 
 -- Methods (capitalised) are no-ops; an unset field reads nil, as on a real frame.
 local function Recorder(props)
@@ -37,7 +39,8 @@ end
 local function Fixture(opts)
     local settings = opts.settings or {}
     local state = {
-        now = 1000, secret = false, combat = false, resting = false,
+        readable = opts.readable or {},             -- spellID -> true when never secret
+        now = 1000, secret = opts.secret or false, combat = false, resting = false, drivers = {},
         instance = opts.instance or "none",
         bags = opts.bags or {},                     -- flat list of item IDs
         -- unit -> list of { spellID, seconds left at the start, duration, caster (default player) }
@@ -45,8 +48,11 @@ local function Fixture(opts)
         group = opts.group,                         -- nil solo, "party" or "raid"
         units = opts.units or {},                   -- unit -> class; player included
         known = opts.known or {},
+        unusable = opts.unusable or {},             -- spellID -> true when it cannot be cast (no reagent)
         roles = opts.roles or {},                   -- unit -> its assigned group role
         mainTanks = opts.mainTanks or {},           -- unit -> true when flagged main tank
+        subgroups = opts.subgroups or {},           -- raid unit -> its raid group, 1 when unset
+        me = opts.me,                               -- the raid unit that is the player
         shields = opts.shields or {},               -- slot -> true for a shield in that slot
         weapons = opts.weapons or {},               -- slot -> poison or imbue seconds left, false for none
         stones = opts.stones or {},                 -- slot -> stone or oil seconds left
@@ -55,6 +61,9 @@ local function Fixture(opts)
         classes = opts.classes or {},               -- itemID -> its class, when not a weapon
         instanceID = opts.instanceID,               -- GetInstanceInfo's instance ID
         target = opts.target,                       -- nil, or the target's classification
+        pet = opts.pet,                             -- nil for none, or { happiness = 1 to 3, dead = bool, family = its creature family }
+        mounted = opts.mounted, taxi = opts.taxi,
+        cursor = nil,                               -- the item ID held on the cursor
         itemSpells = opts.itemSpells or {},         -- itemID -> use spell, once the item is cached
         levels = opts.levels or {},                 -- itemID -> required level
         icons = opts.icons or {},                   -- itemID -> its icon, once the item is cached
@@ -64,15 +73,27 @@ local function Fixture(opts)
         glows = {},
         presses = {},
         reads = 0,
+        rosterReads = 0,
         ranges = opts.ranges or {}, rangeReads = 0, tickers = {}, rangePaints = 0,
         cooldowns = {},                             -- itemID -> { start, duration }, or SECRET
         spellCooldowns = {},                        -- spellID -> { start, duration }
+        ranks = opts.ranks or {},
         professions = opts.professions or {},       -- skill line IDs of the professions you have
         -- the open profession window: { profession = skill line, learned = { [recipe] = true },
         -- cooldowns = { [recipe] = seconds left } }, or nil while closed
         tradeSkill = nil,
         epoch = 100000,                             -- time()'s clock
     }
+    function state.AuraByID(unit, id)
+        if state.secret and not state.readable[id] then error("asked for a secret aura") end
+        if state.auras[unit] == SECRET then return SECRET end
+        for _, a in ipairs(state.auras[unit] or {}) do
+            if a[1] == id then
+                return { spellId = id, name = SPELL_NAMES[id], duration = a[3] or 0,
+                    expirationTime = a[2] and 1000 + a[2] or 0, sourceUnit = a[4] or "player" }
+            end
+        end
+    end
     local timers, frames = {}, {}
 
     local function NewFrame(template)
@@ -89,6 +110,7 @@ local function Fixture(opts)
         function f:SetScript(key, fn) f.scripts[key] = fn; if key == "OnEvent" then f.handler = fn end end
         function f:RegisterEvent(e) f.events[e] = true end
         function f:RegisterUnitEvent(e) f.events[e] = true end
+        function f:UnregisterEvent(e) f.events[e] = nil end
         function f:UnregisterAllEvents() f.events = {} end
         function f:SetPoint(point, relativeTo, relativePoint, x, y)
             f.anchor, f.point, f.relativePoint, f.x, f.y = relativeTo, point, relativePoint, x, y
@@ -97,6 +119,7 @@ local function Fixture(opts)
         function f:SetSize(w, h) f.width, f.height = w, h end
         function f:GetBottom() return rawget(f, "bottom") or 500 end
         function f:GetEffectiveScale() return 1 end
+        function f:GetFrameLevel() return 1 end
         function f:CreateTexture()
             local t = Recorder()
             function t:SetTexture(tex) t.texture = tex end
@@ -106,23 +129,29 @@ local function Fixture(opts)
         if template == "CooldownFrameTemplate" then
             function f:SetCooldown(start, duration) f.cooldown = { start, duration } end
         end
+        if template == "CustomAuraContainerTemplate" then
+            function f:SetAuraSlotCandidateFilters(_, filters) f.ids = filters.includeSpellIDs end
+            function f:SetEnabled(on) f.enabled = on end
+        end
         frames[#frames + 1] = f
         return f
     end
 
     local defaults = {
         enabled = true,
-        consumablesWorld = false, consumablesDungeon = true, consumablesRaid = true, consumablesMinutes = 2,
-        onlyIfCarried = true, carriedPicks = {}, consumablePicks = { food = true, flask = true, scroll = true, battle = true }, hideResting = true,
-        raidBuffsWorld = true, raidBuffsDungeon = true, raidBuffsRaid = true,
-        personalBuffsWorld = true, personalBuffsDungeon = true, personalBuffsRaid = true, personalBuffsSeconds = false,
+        consumablesWorld = false, consumablesDungeon = true, consumablesRaid = true, consumablesPvP = false,
+        consumablesMinutes = 2,
+        onlyIfCarried = true, carriedPicks = {}, consumablePicks = { food = true, flask = true, scroll = true, battle = true }, groupPicks = {}, hideResting = true,
+        raidBuffsWorld = true, raidBuffsDungeon = true, raidBuffsRaid = true, raidBuffsPvP = true,
+        personalBuffsWorld = true, personalBuffsDungeon = true, personalBuffsRaid = true, personalBuffsPvP = true,
+        personalBuffsSeconds = false,
         consumablesMaxHide = false, raidBuffsMaxHide = false, personalBuffsMaxHide = false,
         raidBuffs = false, raidBuffsOwn = true, raidBuffRange = false, iconSize = 36, buffIconMode = "default",
         buffsFont = "", buffsFontSize = 14, buffsOutline = "OUTLINE",
         raidBuffPicks = { intellect = true, stamina = true, spirit = true, wild = true, blessing = false },
         personalBuffs = true, personalBuffPicks = {}, personalBuffExtra = "", weaponEnhancements = false, sleepingBag = false,
         elementalAttractor = true,
-        otherBuffs = false,
+        otherBuffs = false, consumableTimers = false,
         professionCooldowns = false, professionCooldownHours = 0, professionCooldownAlts = true,
         leftClickMainHand = false,
         buffGlow = false, buffGlowType = "standard", buffGlowColor = { r = 1, g = 0.82, b = 0.2 },
@@ -139,7 +168,7 @@ local function Fixture(opts)
     function S.Default(k) return defaults[k] end
 
     local account = {}
-    local ns = { AccountSettings = function() return account end, CharKey = function() return "Tester-Realm" end, L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower, MEDIA = dofile("Tools/regression/core_media.lua"),
+    local ns = { Print = function(text) state.notice = text end, AccountSettings = function() return account end, CharKey = function() return "Tester-Realm" end, L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower, MEDIA = dofile("Tools/regression/core_media.lua"),
         AuraBuffSettings = S,
         OnePixel = function() return opts.pixel or 1 end,
         Apply = function() end,
@@ -147,9 +176,11 @@ local function Fixture(opts)
         HideUnlockMode = function() end,
         Border = function(frame, color)
             rawset(frame, "edge", color)
-            return { SetColor = function(_, r, g, b) rawset(frame, "edge", { r = r, g = g, b = b }) end }
+            return { _frame = Recorder(),
+                SetColor = function(_, r, g, b) rawset(frame, "edge", { r = r, g = g, b = b }) end }
         end, THEME = { bg = {}, fg = {} },
         ThemeTint = function(key, literal) return key == "line" and opts.themeLine or literal end,
+        DialogSurface = function() end,
         Solid = function() return Recorder() end,
         Font = function()
             local fs = Recorder()
@@ -172,6 +203,11 @@ local function Fixture(opts)
                 button:SetAttribute("type1", "macro")
                 button:SetAttribute("item1", nil)
                 button:SetAttribute("macrotext1", "/use item:" .. itemID .. "\n/use " .. slot)
+            end, SetPetFood = function(button, itemID)
+                button.itemID, button.weaponSlot = itemID, nil
+                button:SetAttribute("type1", "macro")
+                button:SetAttribute("item1", nil)
+                button:SetAttribute("macrotext1", "/cast Feed Pet\n/use item:" .. itemID)
             end },
             Parts = { HUD_OUTLINES = { { NONE = "None", [""] = "Shadow", OUTLINE = "Outline" }, { "NONE", "", "OUTLINE" } },
             Press = function(button) rawset(button, "pressLook", true) end,
@@ -210,29 +246,56 @@ local function Fixture(opts)
             return color
         end }),
         LOCALIZED_CLASS_NAMES_MALE = setmetatable({}, { __index = function(_, class) return class:lower() end }),
-        Enum = { ItemClass = { Weapon = 2 }, ItemWeaponSubclass = { Axe1H = 0, Axe2H = 1, Mace1H = 4, Mace2H = 5,
+        Enum = { ItemClass = { Consumable = 0, Weapon = 2 }, ItemWeaponSubclass = { Axe1H = 0, Axe2H = 1, Mace1H = 4, Mace2H = 5,
                 Polearm = 6, Sword1H = 7, Sword2H = 8, Staff = 10, Unarmed = 13, Dagger = 15, Fishingpole = 20 },
             ItemEnchantType = { Temporary = 2, Imbue = 3 } },
         GetTime = function() return state.now end,
         time = function() return state.epoch + math.floor(state.now - 1000) end,
         GetProfessions = function() return state.professions[1] and 1, state.professions[2] and 2 end,
-        GetProfessionInfo = function(index) return "x", nil, 1, 300, 0, 0, state.professions[index] end,
+        GetProfessionInfo = function(index)
+            local line = state.professions[index]
+            return "x", nil, state.ranks[line] or 300, 300, 0, 0, line
+        end,
         InCombatLockdown = function() return state.combat end,
+        RegisterStateDriver = function(f, kind, rule) state.drivers[f] = kind .. " " .. rule end,
+        UnregisterStateDriver = function(f) state.drivers[f] = nil end,
         IsResting = function() return state.resting end,
         IsInInstance = function() return state.instance ~= "none", state.instance end,
         IsInRaid = function() return state.group == "raid" end,
         GetNumGroupMembers = function() return state.group and #Roster() or 0 end,
         UnitClass = function(unit) return "x", state.units[unit] end,
         UnitLevel = function() return state.level end,
-        UnitIsConnected = function() return true end,
-        UnitIsDeadOrGhost = function(unit) return unit == "player" and state.dead == true end,
+        UnitIsConnected = function(unit) return not (state.offline and state.offline[unit]) end,
+        UnitIsDeadOrGhost = function(unit)
+            if unit == "pet" then return state.pet ~= nil and state.pet.dead == true end
+            return unit == "player" and state.dead == true
+        end,
+        C_PetInfo = { GetPetHappiness = function() return state.pet and state.pet.happiness end },
+        UnitCreatureFamily = function() return "x", state.pet and state.pet.family end,
+        IsMounted = function() return state.mounted == true end,
+        UnitOnTaxi = function() return state.taxi == true end,
+        GetCursorInfo = function() if state.cursor then return "item", state.cursor end end,
+        ClearCursor = function() state.cursor = nil end,
         UnitGroupRolesAssigned = function(unit) return state.roles[unit] or "NONE" end,
         GetPartyAssignment = function(_, unit) return state.mainTanks[unit] end,
         UnitIsVisible = function() return true end,
-        UnitIsUnit = function(a, b) return a == b end,
+        UnitIsUnit = function(a, b)
+            if state.unitsSecret then return SECRET end
+            return a == b or state.me ~= nil and (a == state.me and b == "player" or a == "player" and b == state.me)
+        end,
+        UnitInRaid = function(unit)
+            if unit == "player" and state.me then return tonumber(state.me:match("%d+")) end
+        end,
+        GetRaidRosterInfo = function(i)
+            state.rosterReads = state.rosterReads + 1
+            return "raid" .. i, 0, state.subgroups["raid" .. i] or 1
+        end,
         UnitName = function(unit) return unit == "player" and "Tester" or unit end,
         UnitFullName = function(unit) return unit == "player" and "Tester" or unit, unit == "player" and "Surname" or nil end,
-        UnitExists = function(unit) return unit ~= "target" or state.target ~= nil end,
+        UnitExists = function(unit)
+            if unit == "pet" then return state.pet ~= nil end
+            return unit ~= "target" or state.target ~= nil
+        end,
         UnitCanAttack = function() return true end,
         UnitClassification = function() return state.target end,
         GetInventoryItemID = function(_, slot)
@@ -240,7 +303,8 @@ local function Fixture(opts)
             return state.weapons[slot] ~= nil and 1000 + slot or nil
         end,
         GetInstanceInfo = function() return "x", state.instance, nil, nil, nil, nil, nil, state.instanceID end,
-        C_Secrets = { ShouldAurasBeSecret = function() return state.secret end },
+        C_Secrets = { ShouldAurasBeSecret = function() return state.secret end,
+            ShouldSpellAuraBeSecret = function(id) return state.secret and not state.readable[id] end },
         issecretvalue = function(v) return v == SECRET end,
         C_UnitAuras = {
             GetAuraDataByIndex = function(unit, i)
@@ -250,6 +314,11 @@ local function Fixture(opts)
                 if not a then return nil end
                 return { spellId = a[1], name = SPELL_NAMES[a[1]], duration = a[3] or 0,
                     expirationTime = a[2] and 1000 + a[2] or 0, sourceUnit = a[4] or "player" }
+            end,
+            GetPlayerAuraBySpellID = function(id) return state.AuraByID("player", id) end,
+            GetUnitAuraBySpellID = function(unit, id)
+                state.lookups = (state.lookups or 0) + 1
+                return state.AuraByID(unit, id)
             end,
         },
         C_Container = {
@@ -289,7 +358,8 @@ local function Fixture(opts)
             end,
         },
         C_Spell = {
-            GetSpellTexture = function(id) return "spell:" .. id end,
+            GetSpellTexture = function(id) return "spell:" .. id, id end,
+            IsSpellUsable = function(id) return not state.unusable[id], false end,
             GetSpellName = function(id) return SPELL_NAMES[id] end,
             GetSpellCooldown = function(id)
                 local cd = state.spellCooldowns[id] or { 0, 0 }
@@ -306,12 +376,15 @@ local function Fixture(opts)
             IsTradeSkillReady = function() return state.tradeSkill ~= nil end,
             IsTradeSkillLinked = function() return false end,
             IsTradeSkillGuild = function() return false end,
+            IsTradeSkillGuildMember = function() return state.tradeSkill.guildMember end,
             IsNPCCrafting = function() return false end,
             GetBaseProfessionInfo = function()
                 return state.tradeSkill and { professionID = state.tradeSkill.profession }
             end,
             GetRecipeInfo = function(id)
-                return state.tradeSkill and { learned = state.tradeSkill.learned[id] == true }
+                if state.tradeSkill and state.tradeSkill.learned then
+                    return { learned = state.tradeSkill.learned[id] == true }
+                end
             end,
             GetRecipeCooldown = function(id) return state.tradeSkill and state.tradeSkill.cooldowns[id] end,
         },
@@ -333,7 +406,15 @@ local function Fixture(opts)
         },
         wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
         MAX_PARTY_MEMBERS = 4, MAX_RAID_MEMBERS = 40,
-        CreateFrame = function(_, _, _, template) return NewFrame(template) end,
+        CreateFrame = function(_, _, parent, template)
+            local f = NewFrame(template)
+            f.parent = parent
+            return f
+        end,
+        C_AddOns = { DoesAddOnExist = C_AddOns.DoesAddOnExist, GetAddOnEnableState = C_AddOns.GetAddOnEnableState,
+            LoadAddOn = function()
+            if opts.noAuraContainer then error("no AuraContainer") end
+        end },
         hooksecurefunc = function(tbl, key, fn)
             local orig = tbl[key]
             tbl[key] = function(...) orig(...); fn(...) end
@@ -442,6 +523,18 @@ do
     Check("all up", t.Shown(), "")
 end
 
+-- Show Count in Bags: each consumable icon shows how many of its group are in the bags, kept as the bags change.
+do
+    local t = Fixture({ instance = "party", bags = { 13931, 13931, 13931, 13510, 13510, 13454 } })
+    t.Login()
+    Check("off: no counts", t.Shown(), "item:13931 item:13510 item:13454")
+    t.Set("consumableBagCount", true)
+    Check("on: the count in the bags", t.Shown(), "item:13931x3 item:13510x2 item:13454x1")
+    table.insert(t.state.bags, 13510)
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("one more flask looted", t.Shown(), "item:13931x3 item:13510x3 item:13454x1")
+end
+
 -- A Forever tea is buff food: carried, it reminds; its Well Fed up, it does not.
 do
     local t = Fixture({ instance = "party", bags = { 249865 }, itemSpells = { [249865] = 1249920 } })
@@ -489,6 +582,30 @@ do
     Check("Glow off stops them", Glowing(), "")
 end
 
+-- Used in combat: a consumable reminder whose item leaves the bags fades until combat ends; one gained does not.
+do
+    local t = Fixture({ instance = "raid", bags = { 13931, 13510, 13510 } })
+    t.Login()
+    Check("food and flask shown", t.Shown(), "item:13931 item:13510")
+    t.state.combat = true
+    t.Fire("PLAYER_REGEN_DISABLED")
+    t.state.bags = { 13931, 13510, 13510, 13931 }
+    t.Fire("BAG_UPDATE_DELAYED")
+    Check("one looted in combat fades nothing", t.Faded(), "")
+    t.state.bags = { 13931, 13510, 13931 }
+    t.Fire("BAG_UPDATE_DELAYED")
+    Check("a flask drunk in combat fades its reminder", t.Faded(), "item:13510")
+    t.state.bags = { 13931, 13510 }
+    t.Fire("BAG_UPDATE_DELAYED")
+    Check("one looted then used fades too", t.Faded(), "item:13931 item:13510")
+    t.state.auras.player = { { 17628, 3600, 3600 } }
+    t.state.combat = false
+    t.Fire("PLAYER_REGEN_ENABLED")
+    t.Advance(0.5)
+    Check("after combat the flask is up and its reminder gone", t.Shown(), "item:13931")
+    Check("and nothing stays faded", t.Faded(), "")
+end
+
 -- Where to show: consumables stay out of the world by default; each place is its own switch.
 do
     local t = Fixture({ bags = { 13931, 13510 } })
@@ -499,7 +616,9 @@ do
     t.state.instance = "pvp"
     t.Fire("PLAYER_ENTERING_WORLD")
     t.Advance(0.5)
-    Check("a battleground counts as the world", t.Shown(), "item:13931 item:13510")
+    Check("battlegrounds off by default, in a battleground", t.Shown(), "")
+    t.Set("consumablesPvP", true)
+    Check("battlegrounds on, in a battleground", t.Shown(), "item:13931 item:13510")
     t.Set("consumablesDungeon", false)
     t.state.instance = "party"
     t.Fire("PLAYER_ENTERING_WORLD")
@@ -528,6 +647,7 @@ do
         Check(case[1] .. " moved", tostring(t.Get("consumablesWorld")) .. tostring(t.Get("consumablesDungeon"))
             .. tostring(t.Get("consumablesRaid")), tostring(case[2]) .. tostring(case[3]) .. tostring(case[4]))
         Check(case[1] .. " old key gone", t.Get("consumablesWhere"), nil)
+        Check(case[1] .. " battlegrounds follow the world, as before", t.Get("consumablesPvP"), case[2])
         t.Set("consumablesWorld", not case[2])
         t.ns.Apply()
         Check(case[1] .. " a later change kept", t.Get("consumablesWorld"), not case[2])
@@ -551,6 +671,14 @@ do
     t.Fire("PLAYER_ENTERING_WORLD")
     t.Advance(0.5)
     Check("in a dungeon, raid buffs only", t.Shown(), "spell:10157x2")
+    t.state.instance = "pvp"
+    t.Fire("PLAYER_ENTERING_WORLD")
+    t.Advance(0.5)
+    Check("in a battleground, both on by default", t.Shown(), "spell:7302 spell:10157x2")
+    t.Set("raidBuffsPvP", false)
+    Check("raid buffs off in battlegrounds", t.Shown(), "spell:7302")
+    t.Set("personalBuffsPvP", false)
+    Check("personal buffs off in battlegrounds", t.Shown(), "")
 end
 
 -- Each member's buffs are read again only after a UNIT_AURA for them: an aura change in combat
@@ -597,7 +725,7 @@ end
 
 -- Hide in the World at Level 60: each kind can leave the world once you reach 60, and shows while levelling.
 do
-    local t = Fixture({ settings = { raidBuffs = true, consumablesWorld = true }, bags = { 13510 },
+    local t = Fixture({ settings = { raidBuffs = true, consumablesWorld = true, consumablesPvP = true }, bags = { 13510 },
         group = "party", units = { player = "MAGE", party1 = "WARRIOR", party2 = "PRIEST" },
         known = { [1460] = true, [7302] = true },
         auras = { player = {}, party1 = {}, party2 = {} } })
@@ -620,7 +748,7 @@ do
     t.state.instance = "pvp"
     t.Fire("PLAYER_ENTERING_WORLD")
     t.Advance(0.5)
-    Check("at 60 in a battleground: the World switches as before", t.Shown(), "item:13510 spell:7302 spell:10157x2")
+    Check("at 60 in a battleground: Hide in the World does not apply", t.Shown(), "item:13510 spell:7302 spell:10157x2")
     t.state.instance = "raid"
     t.Fire("PLAYER_ENTERING_WORLD")
     t.Advance(0.5)
@@ -734,6 +862,23 @@ do
     Check("after combat", t.Shown(), "")
 end
 
+-- The HUD Editor preview is not frozen: closed while auras are secret, the row empties.
+do
+    local t = Fixture({ instance = "raid", settings = {}, bags = { 13931 } })
+    t.Login()
+    t.state.secret = true
+    t.ns.ShowUnlockMode()
+    t.Advance(0.5)
+    Check("secret, editor open: the preview", t.Shown(), "spell:1248406 item:13510 item:13454 item:10306x2")
+    t.ns.HideUnlockMode()
+    t.Advance(0.5)
+    Check("secret, editor closed: no preview left", t.Shown(), "")
+    t.state.secret = false
+    t.Fire("UNIT_AURA", "player")
+    t.Advance(0.5)
+    Check("readable again: the reminders", t.Shown(), "item:13931")
+end
+
 -- Only If I Carry One: a flask, elixir, scroll or buff food in your bags reminds you.
 do
     local t = Fixture({ settings = { personalBuffs = false }, instance = "raid",
@@ -747,6 +892,80 @@ do
     t.state.auras.player = { { 17626, 7000, 7200 }, { 1249520, 1800, 3600 }, { 17539, 3000, 3600 } }
     t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
     Check("any flask, Well Fed and elixir counts, the scroll still missing", t.Shown(), "item:10306")
+end
+
+-- Consumable Timers: a consumable whose buff is up stays in the row, under the game's own aura display.
+do
+    local function Watching(t, texture)
+        for _, f in ipairs(t.frames) do
+            if f.template == "CustomAuraContainerTemplate" and f.enabled and f.parent.shown
+                and f.parent.icon.texture == texture then
+                local ids = {}
+                for id in pairs(f.ids) do ids[#ids + 1] = id end
+                table.sort(ids)
+                return table.concat(ids, ",")
+            end
+        end
+        return ""
+    end
+    local function Glowing(t, texture)
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "icon") and f.shown and f.icon.texture == texture then return t.state.glows[f] ~= nil end
+        end
+    end
+    local t = Fixture({ settings = { personalBuffs = false, buffGlow = true }, instance = "raid",
+        bags = { 13510, 13931 } })
+    t.state.auras.player = { { 17626, 7000, 7200 }, { 1249520, 1800, 3600 } }
+    t.Login()
+    Check("off: buffs up, nothing shows", t.Shown(), "")
+    local built = 0
+    for _, f in ipairs(t.frames) do
+        if f.template == "CustomAuraContainerTemplate" then built = built + 1 end
+    end
+    Check("off: no aura display is built", built, 0)
+    t.Set("consumableTimers", true)
+    Check("on: food and flask stay, with their timers", t.Shown(), "item:13931(t) item:13510(t)")
+    Check("the flask watches the flask buffs", Watching(t, "item:13510"),
+        "17626,17627,17628,17629,1293740,1293741,1293742,1293743")
+    Check("food watches Well Fed", Watching(t, "item:13931"):find("1249520", 1, true) ~= nil, true)
+    Check("an icon whose buff is up does not glow", Glowing(t, "item:13510"), false)
+    for _, f in ipairs(t.frames) do
+        if rawget(f, "icon") and f.shown and f.icon.texture == "item:13510" then
+            Check("nor uses a second flask on a click", f.attributes.type1, nil)
+        end
+    end
+    t.state.auras.player = { { 1249520, 1800, 3600 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("the flask gone: its reminder", t.Shown(), "item:13931(t) item:13510")
+    Check("which glows", Glowing(t, "item:13510"), true)
+    for _, f in ipairs(t.frames) do
+        if rawget(f, "icon") and f.shown and f.icon.texture == "item:13510" then
+            Check("and uses the flask on a click", f.attributes.type1, "item")
+        end
+    end
+    Check("and still watches, for a flask drunk mid-fight", Watching(t, "item:13510") ~= "", true)
+    t.Set("consumableTimers", false)
+    Check("off again: the reminder alone", t.Shown(), "item:13510")
+    Check("with no display left on", Watching(t, "item:13510"), "")
+end
+
+-- Consumable Timers without the game's aura display: the row still works.
+do
+    local t = Fixture({ settings = { personalBuffs = false, consumableTimers = true }, instance = "raid",
+        bags = { 13510 }, noAuraContainer = true })
+    t.state.auras.player = { { 17626, 7000, 7200 } }
+    t.Login()
+    Check("no display: the flask with its swipe", t.Shown(), "item:13510(t)")
+end
+
+-- Consumable Timers: an elixir whose buff is up shows its timer beside the missing ones.
+do
+    local t = Fixture({ settings = { personalBuffs = false, consumableTimers = true }, instance = "raid",
+        bags = { 13452, 13454, 9264, 21546 } })
+    t.state.auras.player = { { 17538, 3000, 3600 } }
+    t.Login()
+    Check("Mongoose up, the other three still remind", t.Shown(),
+        "item:13452(t) item:13454 item:9264 item:21546")
 end
 
 -- Nothing carried: no reminder.
@@ -772,7 +991,7 @@ do
     Check("Only If I Carry One off: the Forever flask and elixir still count", t.Shown(), "spell:1248406")
 end
 
--- Elixirs of different stats stack: each carried stat has its own icon until that stat is up, three at most.
+-- Elixirs of different groups stack: each carried group has its own icon until that group is up, with no limit.
 do
     local t = Fixture({ settings = { personalBuffs = false }, instance = "raid",
         bags = { 13452, 13454 } })
@@ -785,7 +1004,7 @@ do
     t.state.auras.player = {}
     t.Fire("UNIT_AURA", "player")
     t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
-    Check("four stats carried, three icons", t.Shown(), "item:13452 item:13454 item:9264")
+    Check("four groups carried, four icons", t.Shown(), "item:13452 item:13454 item:9264 item:21546")
     t.state.bags = { 13452, 13454 }
     t.state.auras.player = { { 17538, 3000, 3600 } }
     t.Fire("UNIT_AURA", "player")
@@ -795,7 +1014,7 @@ do
     Check("both up", t.Shown(), "")
     t.state.auras.player = { { 11328, 3000, 3600 } }
     t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
-    Check("a lower Agility elixir counts for Mongoose, the Arcane Elixir reminds", t.Shown(), "item:13454")
+    Check("an Agility elixir covers Mongoose, they do not stack", t.Shown(), "item:13454")
 end
 
 -- An Agility scroll stronger than the carried Agility elixir blocks it in game, so that elixir does not remind.
@@ -834,7 +1053,70 @@ do
     Check("Superior Defense (450 armor) up: Scroll of Protection IV (240) does not remind", t.Shown(), "")
 end
 
--- A carried scroll reminds one stat at a time, the class buff it does not stack with counts as
+-- A stronger Arcane Intellect or Divine Spirit blocks the same stat's elixir in game, so it does not remind.
+do
+    local WISDOM, GREATER_INTELLECT, GREATER_SPIRIT = 3383, 9179, 250347
+    local t = Fixture({ settings = { personalBuffs = false }, instance = "raid",
+        bags = { WISDOM }, auras = { player = { { 1461, 1700, 1800 } } } })
+    t.Login()
+    Check("Arcane Intellect (+15) up: Elixir of Wisdom (+6) does not remind", t.Shown(), "")
+    t.state.bags = { GREATER_INTELLECT }
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("Elixir of Greater Intellect (+25) beats it and still reminds", t.Shown(), "item:" .. GREATER_INTELLECT)
+    t.state.auras.player = { { 23028, 1700, 1800 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Arcane Brilliance (+31) up: Elixir of Greater Intellect does not remind", t.Shown(), "")
+    t.state.bags = { GREATER_SPIRIT }
+    t.state.auras.player = { { 27841, 1700, 1800 } }
+    t.Fire("UNIT_AURA", "player")
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("Divine Spirit (+40) up: Elixir of Greater Spirit (+18) does not remind", t.Shown(), "")
+end
+
+-- Elixir of the Sages gives Intellect and Spirit, and a stronger buff of one leaves the other counting.
+do
+    local SAGES = 13447
+    local INTELLECT, SPIRIT = { 10157, 1700, 1800 }, { 27841, 1700, 1800 }
+    local t = Fixture({ settings = { personalBuffs = false }, instance = "raid",
+        bags = { SAGES }, auras = { player = { INTELLECT } } })
+    t.Login()
+    Check("Arcane Intellect up: Elixir of the Sages reminds for its Spirit", t.Shown(), "item:" .. SAGES)
+    t.state.auras.player = { SPIRIT }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Divine Spirit up: it reminds for its Intellect", t.Shown(), "item:" .. SAGES)
+    t.state.auras.player = { INTELLECT, SPIRIT }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("both up: nothing on it counts", t.Shown(), "")
+    t.state.bags = { SAGES, 9179 }
+    t.state.auras.player = { { 10156, 1700, 1800 } }
+    t.Fire("UNIT_AURA", "player")
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("Arcane Intellect (+22) up: Greater Intellect (+25) counts in full, so it is offered", t.Shown(), "item:9179")
+    t.state.auras.player = { INTELLECT }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Arcane Intellect (+31) up: only the Sages still does anything", t.Shown(), "item:" .. SAGES)
+    for _, aura in ipairs({ 1250979, 1250941, 1250981 }) do
+        t.state.auras.player = { INTELLECT, { aura, 3000, 3600 } }
+        t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+        Check("Arcane Intellect and a Spirit elixir as strong up (" .. aura .. "): no Sages", t.Shown(), "")
+    end
+    t.state.auras.player = { INTELLECT, { 1250978, 3000, 3600 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("a weaker Spirit elixir up: the Sages still reminds", t.Shown(), "item:" .. SAGES)
+    t.state.bags = { SAGES, 3383 }
+    t.state.levels = { [SAGES] = 46, [3383] = 10 }
+    t.state.auras.player = { SPIRIT }
+    t.Fire("UNIT_AURA", "player")
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("Divine Spirit up: the Sages (+18) is offered over Elixir of Wisdom (+3)", t.Shown(), "item:" .. SAGES)
+    t.state.bags = { 1712 }
+    t.state.auras.player = { { 17535, 3000, 3600 } }
+    t.Fire("UNIT_AURA", "player")
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("Elixir of the Sages (+18 Spirit) up: Scroll of Spirit II (+7) does not remind", t.Shown(), "")
+end
+
+-- A carried scroll reminds for its stat, the class buff it does not stack with counts as
 -- its buff, and a scroll you do not carry never reminds, with Only If I Carry One on or off.
 do
     local t = Fixture({ settings = { personalBuffs = false }, instance = "raid",
@@ -881,8 +1163,46 @@ do
     Check("Stamina IV up, Spirit II offered over Spirit I", t.Shown(), "item:1712")
 end
 
--- Other Buffs: off by default. While on, a carried Dire Maul drink, Juju, Zanza or Blasted Lands item reminds one
--- family at a time, a buff a family does not stack with counts as its own, and it follows the consumables' places.
+do
+    local t = Fixture({ settings = { personalBuffs = false, otherBuffs = true }, instance = "raid",
+        bags = { 12455, 12457, 12451, 12460, 12458, 18284, 21519, 21151 } })
+    t.Login()
+    Check("no cache, holiday and rum only", t.Shown(), "item:18284 item:21151")
+    t.state.bags = { 12455, 12457, 12384, 18284 }
+    t.state.auras.player = { { 26004, 800, 900 } }
+    t.Fire("BAG_UPDATE_DELAYED"); t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("mistletoe covers Kreeg, both resistances stack", t.Shown(), "item:12455 item:12457")
+end
+
+do
+    local t = Fixture({ settings = { personalBuffs = false, otherBuffs = true }, instance = "raid",
+        bags = { 227286 } })
+    t.Login()
+    Check("Warmed Rumsey Rum with Cream reminds", t.Shown(), "item:227286")
+    t.state.bags = { 227286, 21151 }
+    t.state.auras.player = { { 460332, 2700, 2700 } }
+    t.Fire("BAG_UPDATE_DELAYED"); t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("its buff covers every rum", t.Shown(), "")
+end
+
+do
+    local t = Fixture({ instance = "raid", bags = { 12451, 12460 },
+        settings = { personalBuffs = false, carriedPicks = { battle = false } } })
+    t.Login()
+    Check("without the Cache use the default elixir icon", t.Shown(), "item:13452")
+    t.ns.AccountSettings().lastIcons = { battle = "item:12460" }
+    t.Set("buffIconMode", "last")
+    Check("last used cannot bypass the Cache", t.Shown(), "item:13452")
+    t.state.bags = { 12451, 12460, 12384 }
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("carrying the Cache restores the last Juju", t.Shown(), "item:12460")
+    t.state.bags = { 12451, 12460, 12820 }
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("a usable elixir wins after removing the Cache", t.Shown(), "item:12820")
+end
+
+-- Other Buffs: off by default. While on, a carried Dire Maul drink, Juju, Zanza or Blasted Lands item reminds, a
+-- buff a family does not stack with counts as its own, and it follows the consumables' places.
 do
     local KREEG, GROG, BLACK_LABEL, JUJU_POWER, SPIRIT, SWIFTNESS = 18284, 18269, 21151, 12451, 20079, 20081
     local CHILI = 12217
@@ -894,7 +1214,7 @@ do
     t.state.auras.player = { { 22790, 800, 900 } }
     t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
     Check("its buff up: nothing", t.Shown(), "")
-    t.state.bags = { KREEG, JUJU_POWER }
+    t.state.bags = { KREEG, JUJU_POWER, 12384 }
     t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
     Check("Kreeg's up, Juju Power still reminds", t.Shown(), "item:" .. JUJU_POWER)
     t.state.auras.player = { { 22790, 800, 900 }, { 11405, 3000, 3600 } }
@@ -930,18 +1250,117 @@ do
     Check("follows the consumables' place switches", t.Shown(), "")
 end
 
+-- Each group that does not stack with the others has its own icon: Juju Guile, the rums, Zanza with the Blasted
+-- Lands buffs, each scroll's stat, and the Critical Strike elixirs as one.
+do
+    local KREEG, GROG, JUJU_GUILE, SPIRIT, ROIDS = 18284, 18269, 12458, 20079, 8410
+    local t = Fixture({ settings = { personalBuffs = false, otherBuffs = true }, instance = "raid",
+        bags = { KREEG, GROG, JUJU_GUILE, SPIRIT, ROIDS, 12384 } })
+    t.Login()
+    Check("an icon for Juju Guile, one for the rums, one for Zanza", t.Shown(),
+        "item:" .. KREEG .. " item:" .. GROG .. " item:" .. JUJU_GUILE .. " item:" .. SPIRIT)
+    t.state.auras.player = { { 22789, 800, 900 }, { 10667, 3000, 3600 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Gordok Green Grog covers the rums, R.O.I.D.S. covers Zanza", t.Shown(), "item:" .. KREEG .. " item:" .. JUJU_GUILE)
+    t.state.bags = { 10310, 10309, 10307 }
+    t.state.auras.player = {}
+    t.Fire("UNIT_AURA", "player")
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("a scroll of each stat carried, an icon each", t.Shown(), "item:10310 item:10309 item:10307")
+    t.state.auras.player = { { 12178, 1700, 1800 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Stamina up, Strength and Agility still remind", t.Shown(), "item:10310 item:10309")
+    t.state.bags = { 13452, 250351, 9187 }
+    t.state.auras.player = {}
+    t.Fire("UNIT_AURA", "player")
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("Mongoose and Greater Agility one Agility icon, Grizzly its own", t.Shown(),
+        "item:13452 item:250351")
+    t.state.auras.player = { { 11334, 3000, 3600 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Greater Agility up covers Mongoose", t.Shown(), "item:250351")
+    t.state.auras.player = { { 17538, 3000, 3600 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Mongoose up covers Agility and Critical Strike", t.Shown(), "")
+    t.state.auras.player = { { 1250986, 3000, 3600 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Grizzly up blocks Mongoose, Greater Agility offered instead", t.Shown(), "item:9187")
+end
+
+-- Jujus share a slot with the elixirs they do not stack with: Juju Power with Strength, Juju Might with the
+-- Firewaters.
+do
+    local JUJU_POWER, GIANTS, JUJU_MIGHT, WINTERFALL, DISTILLED = 12451, 9206, 12460, 12820, 246948
+    local t = Fixture({ settings = { personalBuffs = false }, instance = "raid",
+        bags = { JUJU_POWER, GIANTS, JUJU_MIGHT, WINTERFALL, DISTILLED, 12384 },
+        levels = { [GIANTS] = 38, [WINTERFALL] = 45, [DISTILLED] = 45 } })
+    t.Login()
+    Check("one Attack Power icon, one Strength icon", t.Shown(), "item:" .. WINTERFALL .. " item:" .. GIANTS)
+    t.state.auras.player = { { 16323, 1700, 1800 }, { 16329, 500, 600 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Juju Power and Juju Might up cover both", t.Shown(), "")
+    t.state.auras.player = { { 11405, 3000, 3600 }, { 17038, 1100, 1200 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Giants and Firewater up cover the Jujus", t.Shown(), "")
+end
+
+-- A Critical Strike elixir blocked by a stronger buff of its own stat does not hide the others of the group.
+do
+    local t = Fixture({ settings = { personalBuffs = false }, instance = "raid",
+        bags = { 250337, 250351 }, levels = { [250337] = 50, [250351] = 46 } })
+    t.state.auras.player = { { 10157, 3000, 3600 } }
+    t.Login()
+    Check("Arcane Intellect blocks the Owl, Grizzly still reminds", t.Shown(), "item:250351")
+    local cell
+    for _, f in ipairs(t.frames) do if rawget(f, "items") and f.shown then cell = f end end
+    Check("the blocked Owl is not in its menu", table.concat(cell.items, " "), "250351")
+end
+
+-- Its crit still counts, so a blocked one reminds while no better one is carried.
+do
+    local OWL, WHALE, SAGES = 250337, 250348, 250338
+    local t = Fixture({ settings = { personalBuffs = false }, instance = "raid", bags = { OWL },
+        levels = { [OWL] = 50, [WHALE] = 46 }, auras = { player = { { 10157, 3000, 3600 } } } })
+    t.Login()
+    Check("Arcane Intellect up, only the Owl carried", t.Shown(), "item:" .. OWL)
+    t.state.bags = { OWL, WHALE }
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("the Whale counts in full, so it is offered", t.Shown(), "item:" .. WHALE)
+    t.state.auras.player = { { 10157, 3000, 3600 }, { 27841, 3000, 3600 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Divine Spirit up too: back to the higher level one", t.Shown(), "item:" .. OWL)
+    t.state.auras.player = { { 1250981, 3000, 3600 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("one crit elixir up covers the rest", t.Shown(), "")
+    t.state.bags = { SAGES }
+    t.state.auras.player = { { 27841, 3000, 3600 } }
+    t.Fire("UNIT_AURA", "player")
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("Divine Spirit up, only Elixir of Sages carried", t.Shown(), "item:" .. SAGES)
+end
+
+-- With Last Used, a last-used elixir blocked by a stronger buff is not the one offered.
+do
+    local t = Fixture({ settings = { personalBuffs = false }, instance = "raid", bags = { 250348, 250351 } })
+    t.state.auras.player = { { 27841, 3000, 3600 } }
+    t.ns.AccountSettings().lastIcons = { battle = "item:250348" }
+    t.Set("buffIconMode", "last")
+    t.Login()
+    Check("Divine Spirit blocks the Whale, Grizzly offered", t.Shown(), "item:250351")
+end
+
 -- The built-in item offered is the highest level one you can use, with the carried ones of its stat in its menu.
 do
-    local t = Fixture({ instance = "raid", bags = { 9187, 13452, 9264 }, levels = { [9187] = 38, [13452] = 46, [9264] = 40 },
+    local t = Fixture({ instance = "raid", bags = { 8949, 9187, 9264 }, levels = { [8949] = 46, [9187] = 38, [9264] = 40 },
         settings = { personalBuffs = false } })
     t.Login()
-    Check("highest level elixir of each stat", t.Shown(), "item:13452 item:9264")
+    Check("highest level elixir of each stat", t.Shown(), "item:8949 item:9264")
     local menus = {}
     for _, f in ipairs(t.frames) do
         if rawget(f, "items") and f.shown then menus[#menus + 1] = table.concat(f.items, " ") end
     end
     table.sort(menus)
-    Check("each elixir's menu lists only its own stat, best first", table.concat(menus, " | "), "13452 9187 | 9264")
+    Check("each elixir's menu lists only its own stat, best first", table.concat(menus, " | "), "8949 9187 | 9264")
     t.state.level = 40
     t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
     Check("one too high for you is skipped", t.Shown(), "item:9264 item:9187")
@@ -999,6 +1418,170 @@ do
     t.Fire("UNIT_AURA", "party1")
     t.Advance(0.5)
     Check("everyone buffed", t.Shown(), "")
+end
+
+-- Cast Group Versions: with two or more missing, the group version you can cast is the icon and the click.
+do
+    local INTELLECT, BRILLIANCE = 10157, 23028
+    local t = Fixture({ settings = { raidBuffs = true },
+        group = "party", units = { player = "MAGE", party1 = "PRIEST", party2 = "DRUID" },
+        known = { [INTELLECT] = true, [BRILLIANCE] = true },
+        auras = { player = {}, party1 = {}, party2 = {} } })
+    local function Click()
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "count") and f.shown then return f.attributes.spell1 end
+        end
+    end
+    t.Login()
+    Check("off: arcane intellect", t.Shown() .. " " .. tostring(Click()), "spell:10157x3 10157")
+    t.Set("raidBuffGroupVersions", true)
+    Check("on: arcane brilliance", t.Shown() .. " " .. tostring(Click()), "spell:23028x3 23028")
+    t.state.unusable[BRILLIANCE] = true
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("no arcane powder: arcane intellect", t.Shown() .. " " .. tostring(Click()), "spell:10157x3 10157")
+    t.state.unusable[BRILLIANCE] = nil
+    t.state.auras.player = { { INTELLECT, 1700, 1800 } }
+    t.state.auras.party1 = { { INTELLECT, 1700, 1800 } }
+    t.Fire("UNIT_AURA", "player"); t.Fire("UNIT_AURA", "party1"); t.Advance(0.5)
+    Check("one missing: arcane intellect", t.Shown() .. " " .. tostring(Click()), "spell:10157x1 10157")
+end
+
+-- Cast Group Versions in a raid: the group spell reaches one raid group, so two missing must share one.
+do
+    local t = Fixture({ settings = { raidBuffs = true, raidBuffGroupVersions = true }, group = "raid", me = "raid1",
+        units = { player = "MAGE", raid1 = "MAGE", raid2 = "PRIEST", raid3 = "DRUID", raid4 = "PRIEST" },
+        subgroups = { raid1 = 1, raid2 = 2, raid3 = 3, raid4 = 3 },
+        known = { [10157] = true, [23028] = true },
+        auras = { player = { { 10157, 1700, 1800 } }, raid1 = { { 10157, 1700, 1800 } }, raid2 = {}, raid3 = {},
+            raid4 = { { 10157, 1700, 1800 } } } })
+    local function Cast()
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "count") and f.shown then
+                return tostring(f.attributes.spell1) .. " " .. tostring(f.attributes.unit1)
+            end
+        end
+    end
+    t.Login()
+    Check("two missing in different raid groups: arcane intellect", t.Shown() .. " " .. Cast(), "spell:10157x2 10157 raid2")
+    t.state.auras.raid4 = {}
+    t.Fire("UNIT_AURA", "raid4"); t.Advance(0.5)
+    Check("two missing in group 3: arcane brilliance on it", t.Shown() .. " " .. Cast(), "spell:23028x3 23028 raid4")
+end
+
+-- Cast Group Versions never trades down: Prayer of Fortitude I is weaker than a known Fortitude VI.
+do
+    local t = Fixture({ settings = { raidBuffs = true, raidBuffGroupVersions = true },
+        group = "party", units = { player = "PRIEST", party1 = "WARRIOR", party2 = "MAGE" },
+        known = { [10938] = true, [21562] = true },
+        auras = { player = {}, party1 = {}, party2 = {} } })
+    t.Login()
+    Check("fortitude VI stays", t.Shown(), "spell:10938x3")
+    t.state.known[21564] = true
+    t.Fire("SPELLS_CHANGED"); t.Advance(0.5)
+    Check("prayer of fortitude II matches it: the group version", t.Shown(), "spell:21564x3")
+end
+
+-- A scroll stronger than the rank you know blocks your raid buff in game, so its wearer is not missing it.
+do
+    local FORTITUDE_II, FORTITUDE_VI, STAMINA_IV = 1244, 10938, 12178
+    local function Shown(known)
+        local t = Fixture({ settings = { raidBuffs = true },
+            group = "party", units = { player = "PRIEST", party1 = "WARRIOR", party2 = "MAGE" },
+            known = { [known] = true },
+            auras = { player = {}, party1 = { { STAMINA_IV, 1700, 1800 } }, party2 = {} } })
+        t.Login()
+        return t.Shown()
+    end
+    Check("Fortitude rank 2 (+10): the Stamina IV scroll (+16) wearer is left out", Shown(FORTITUDE_II), "spell:10938x2")
+    Check("Fortitude rank 6 (+70) beats the scroll: everyone counts", Shown(FORTITUDE_VI), "spell:10938x3")
+end
+
+-- A camp buff stands in for the class buff of its stat, so its wearer is not missing that buff.
+do
+    local FIRST_AID_KIT, INCENSE_CANDLE, FACTION_BANNER, ENCHANTED_LUTE = 1230124, 1229513, 1229718, 1230653
+    local t = Fixture({ settings = { raidBuffs = true, raidBuffsOwn = false },
+        group = "party", units = { player = "PRIEST", party1 = "MAGE", party2 = "DRUID" },
+        known = { [10938] = true, [27841] = true },
+        auras = { player = {}, party1 = {}, party2 = {} } })
+    t.Login()
+    Check("nobody buffed", t.Shown(), "spell:10157x3 spell:10938x3 spell:27841x3 spell:9885x3")
+    t.state.auras.player = { { FIRST_AID_KIT, 1700, 1800 }, { INCENSE_CANDLE, 1700, 1800 } }
+    t.state.auras.party1 = { { FACTION_BANNER, 1700, 1800 }, { ENCHANTED_LUTE, 1700, 1800 } }
+    t.Fire("UNIT_AURA", "player")
+    t.Fire("UNIT_AURA", "party1")
+    t.Advance(0.5)
+    Check("each camp buff covers its class buff", t.Shown(), "spell:10157x2 spell:10938x2 spell:27841x2 spell:9885x2")
+end
+
+-- Middle-click hides one elixir, scroll or Other Buffs group, and leaves the rest of its kind.
+do
+    local t = Fixture({ settings = { personalBuffs = false, otherBuffs = true }, instance = "raid",
+        bags = { 13452, 13454, 10310, 10307, 12451, 12460, 12384 } })
+    t.Login()
+    local function Middle(texture)
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "icon") and f.shown and f.icon.texture == texture and rawget(f, "scripts").PostClick then
+                f.scripts.PostClick(f, "MiddleButton", false)
+            end
+        end
+        t.Advance(0.5)
+    end
+    Check("two elixirs, two scrolls, two Jujus", t.Shown(),
+        "item:10310 item:10307 item:13452 item:13454 item:12451 item:12460")
+    Middle("item:13452")
+    Middle("item:10307")
+    Middle("item:12460")
+    Check("each hides only its own group", t.Shown(), "item:10310 item:13454 item:12451")
+end
+
+-- Elixirs, Scrolls and Other Buffs to Remind: a group switched off never reminds, even carried, and stays off
+-- after a reload; the rest of its kind keeps going.
+do
+    local t = Fixture({ settings = { personalBuffs = false, otherBuffs = true }, instance = "raid",
+        bags = { 13452, 13454, 10310, 10307, 18284 } })
+    t.Login()
+    Check("two elixirs, two scrolls, a rum", t.Shown(), "item:10310 item:10307 item:13452 item:13454 item:18284")
+    t.Set("groupPicks", { ["battle:Agility"] = false, ["scroll:Stamina"] = false, ["other:Holiday Event"] = false })
+    t.Advance(0.5)
+    Check("Agility, Stamina and Rum off", t.Shown(), "item:10310 item:13454")
+    t.Fire("PLAYER_ENTERING_WORLD"); t.Advance(0.5)
+    Check("still off after a reload", t.Shown(), "item:10310 item:13454")
+    t.Set("groupPicks", { ["battle:Agility"] = true })
+    t.Advance(0.5)
+    Check("switched back on", t.Shown(), "item:10310 item:10307 item:13452 item:13454 item:18284")
+end
+
+-- Hide in Combat: off by default; on, a combat visibility driver hides the row in a fight. Unlock Mode and
+-- turning it off take the driver away and show the row as before.
+do
+    local t = Fixture({ settings = { personalBuffs = false }, instance = "raid", bags = { 13510 } })
+    t.Login()
+    local function Rules()
+        local rules = {}
+        for _, rule in pairs(t.state.drivers) do rules[#rules + 1] = rule end
+        return table.concat(rules, " | ")
+    end
+    Check("off by default: no driver", Rules(), "")
+    t.Set("buffsHideCombat", true); t.Advance(0.5)
+    Check("on: the row hides in combat", Rules(), "visibility [combat] hide; show")
+    Check("the reminder still shows out of combat", t.Shown(), "item:13510")
+    t.ns.ShowUnlockMode(); t.Advance(0.5)
+    Check("Unlock Mode drops the driver", Rules(), "")
+    t.ns.HideUnlockMode(); t.Advance(0.5)
+    Check("locked again: back on", Rules(), "visibility [combat] hide; show")
+    t.Set("buffsHideCombat", false); t.Advance(0.5)
+    Check("off: no driver", Rules(), "")
+    Check("and the row shows", t.Shown(), "item:13510")
+
+    -- Turned off in a fight while the driver has the row hidden: still dropped once combat ends.
+    t.Set("buffsHideCombat", true); t.Advance(0.5)
+    t.state.combat = true
+    t.Fire("PLAYER_REGEN_DISABLED")
+    for _, f in ipairs(t.frames) do if rawget(f, "mover") then f:Hide() end end
+    t.Set("enabled", false)
+    t.state.combat = false
+    t.Fire("PLAYER_REGEN_ENABLED"); t.Advance(0.5)
+    Check("off in combat: driver gone after", Rules(), "")
 end
 
 -- Middle-click hides that reminder until reload, on the click's up only, and holds in combat like the row.
@@ -1164,6 +1747,135 @@ do
     t.state.known = { [1460] = true }
     t.Set("raidBuffsOwn", true)
     Check("own and not picked: nothing", t.Shown(), "")
+end
+
+-- Windfury Totem, off until picked: your own only, unless you are the shaman, who counts the melee in totem range.
+do
+    local PICKS = { intellect = false, stamina = false, spirit = false, wild = false, windfury = true }
+    local t = Fixture({ settings = { raidBuffs = true, raidBuffsOwn = false },
+        group = "party", units = { player = "WARRIOR", party1 = "SHAMAN", party2 = "MAGE", party3 = "ROGUE" },
+        auras = { player = {}, party1 = {}, party2 = {}, party3 = {} } })
+    t.Login()
+    Check("off by default: only the mage's Intellect", t.Shown(), "spell:10157x2")
+    t.Set("raidBuffPicks", PICKS)
+    Check("yours is missing: no count of the others", t.Shown(), "spell:10614")
+    local function Watching()
+        for _, f in ipairs(t.frames) do
+            if f.template == "CustomAuraContainerTemplate" and f.enabled and f.parent.shown then
+                local ids = {}
+                for id in pairs(f.ids) do ids[#ids + 1] = id end
+                table.sort(ids)
+                return table.concat(ids, ",")
+            end
+        end
+        return ""
+    end
+    Check("watches your own Windfury, for a totem dropped mid-fight", Watching(), "8515,10609,10612")
+    t.state.auras.player = { { 10609, 10, 10 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("yours is up: nothing, though others miss it", t.Shown(), "")
+    Check("with yours up, no longer watched", Watching(), "")
+    t.state.auras.player = {}
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("yours ran out: back", t.Shown(), "spell:10614")
+    t.state.dead = true
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("dead: no reminder", t.Shown(), "")
+    t.state.dead = nil
+    t.Set("raidBuffsOwn", true)
+    Check("Only Buffs I Can Cast: no reminder", t.Shown(), "")
+
+    local none = Fixture({ settings = { raidBuffs = true, raidBuffsOwn = false, raidBuffPicks = PICKS },
+        group = "party", units = { player = "WARRIOR", party1 = "ROGUE" }, auras = { player = {}, party1 = {} } })
+    none.Login()
+    Check("no shaman, no reminder", none.Shown(), "")
+
+    local away = Fixture({ settings = { raidBuffs = true, raidBuffsOwn = false, raidBuffPicks = PICKS },
+        group = "party", units = { player = "WARRIOR", party1 = "SHAMAN" }, auras = { player = {}, party1 = {} } })
+    away.state.offline = { party1 = true }
+    away.Login()
+    Check("the only shaman is offline: no reminder", away.Shown(), "")
+    away.state.offline = nil
+    away.Fire("GROUP_ROSTER_UPDATE"); away.Advance(0.5)
+    Check("the shaman is back: reminded", away.Shown(), "spell:10614")
+
+    local young = Fixture({ settings = { raidBuffs = true, raidBuffsOwn = false, raidBuffPicks = PICKS },
+        group = "party", units = { player = "SHAMAN", party1 = "WARRIOR" }, auras = { player = {}, party1 = {} } })
+    young.Login()
+    Check("a shaman without the totem is not their own giver", young.Shown(), "")
+
+    local mage = Fixture({ settings = { raidBuffs = true, raidBuffsOwn = false, raidBuffPicks = PICKS },
+        group = "party", units = { player = "MAGE", party1 = "SHAMAN", party2 = "ROGUE" },
+        auras = { player = {}, party1 = {}, party2 = {} } })
+    mage.Login()
+    Check("a caster is not reminded for the melee", mage.Shown(), "")
+
+    local raid = Fixture({ settings = { raidBuffs = true, raidBuffsOwn = false, raidBuffPicks = PICKS },
+        group = "raid", me = "raid1",
+        units = { player = "DRUID", raid1 = "DRUID", raid2 = "ROGUE", raid3 = "SHAMAN", raid4 = "PALADIN" },
+        subgroups = { raid1 = 1, raid2 = 1, raid3 = 2, raid4 = 2 },
+        auras = { player = {}, raid1 = {}, raid2 = {}, raid3 = {}, raid4 = {} } })
+    raid.Login()
+    Check("a shaman in another raid group: yours only", raid.Shown(), "spell:10614")
+    Check("the raid groups are not read", raid.state.rosterReads, 0)
+
+    local shaman = Fixture({ settings = { raidBuffs = true, raidBuffsOwn = true, raidBuffRange = true, raidBuffPicks = PICKS },
+        group = "raid", me = "raid1", known = { [8512] = true },
+        units = { player = "SHAMAN", raid1 = "SHAMAN", raid2 = "WARRIOR", raid3 = "PALADIN", raid4 = "ROGUE", raid5 = "MAGE" },
+        subgroups = { raid1 = 1, raid2 = 1, raid3 = 2, raid4 = 2, raid5 = 2 },
+        ranges = { raid1 = true, raid2 = true, raid3 = false, raid5 = true },
+        auras = { player = {}, raid1 = {}, raid2 = {}, raid3 = {}, raid4 = {}, raid5 = {} } })
+    shaman.Login()
+    Check("the shaman counts melee in every group, not one out of range; an unknown range counts",
+        shaman.Shown(), "spell:10614x3")
+    Check("range is checked with Water Breathing", shaman.state.rangeSpell, 131)
+    shaman.Set("raidBuffRange", false)
+    Check("the same without Show Buff Range", shaman.Shown(), "spell:10614x3")
+    shaman.state.ranges.raid3 = true
+    shaman.Advance(0.5)
+    Check("one walks into range: counted with no event", shaman.Shown(), "spell:10614x4")
+    shaman.state.ranges.raid3 = false
+    shaman.Advance(0.5)
+    Check("and out again", shaman.Shown(), "spell:10614x3")
+    shaman.state.ranges.raid4 = SECRET
+    shaman.Fire("GROUP_ROSTER_UPDATE"); shaman.Advance(0.5)
+    Check("a secret range counts", shaman.Shown(), "spell:10614x3")
+    shaman.state.auras.player = { { 10612, 10, 10 } }
+    shaman.state.auras.raid1, shaman.state.auras.raid2 = shaman.state.auras.player, shaman.state.auras.player
+    shaman.state.auras.raid4 = shaman.state.auras.player
+    shaman.Fire("UNIT_AURA", "raid1"); shaman.Fire("UNIT_AURA", "raid2"); shaman.Fire("UNIT_AURA", "raid4")
+    shaman.Fire("UNIT_AURA", "player"); shaman.Advance(0.5)
+    Check("everyone in range has it: nothing for the one far off", shaman.Shown(), "")
+    shaman.state.ranges.raid3 = true
+    shaman.Advance(1)
+    Check("the one far off comes near: shown", shaman.Shown(), "spell:10614x1")
+    shaman.state.auras.raid3 = shaman.state.auras.player
+    shaman.Fire("UNIT_AURA", "raid3"); shaman.Advance(0.5)
+    Check("nobody missing it: hidden", shaman.Shown(), "")
+    local pending = shaman.Pending()
+    shaman.Advance(2)
+    Check("and no ticker left running", pending, 0)
+
+    local alone = Fixture({ settings = { raidBuffs = true, raidBuffsOwn = true, raidBuffPicks = PICKS },
+        units = { player = "SHAMAN" }, known = { [8512] = true }, auras = { player = {} } })
+    alone.Login()
+    Check("a shaman alone: no count", alone.Shown(), "spell:10614")
+    Check("and no range ticker", alone.Pending(), 0)
+end
+
+-- Shadow Protection is off until picked, and either the spell or its Prayer covers a member.
+do
+    local t = Fixture({ settings = { raidBuffs = true, raidBuffsOwn = true },
+        group = "party", units = { player = "PRIEST", party1 = "WARRIOR" },
+        known = { [976] = true, [27683] = true }, auras = { player = {}, party1 = {} } })
+    t.Login()
+    Check("off by default", t.Shown(), "")
+    t.Set("raidBuffPicks", { shadow = true })
+    Check("picked: both members missing it", t.Shown(), "spell:10958x2")
+    t.state.auras.player = { { 27683, 3000, 3600 } }
+    t.state.auras.party1 = { { 10958, 3000, 3600 } }
+    t.Fire("UNIT_AURA", "player"); t.Fire("UNIT_AURA", "party1"); t.Advance(0.5)
+    Check("the Prayer or any rank covers a member", t.Shown(), "")
 end
 
 -- Salvation left the game with the 30 October 2026 hotfix, so it is no raid buff to remind of, even for a
@@ -1408,7 +2120,7 @@ end
 -- At a UI scale where a pixel is not a whole unit, the menu's icons are a whole number of pixels,
 -- a whole number of pixels from the hovered icon, so they draw as crisply as the row's do.
 do
-    local t = Fixture({ instance = "raid", bags = { 13452, 9187 }, pixel = 0.75, settings = { iconSize = 37 } })
+    local t = Fixture({ instance = "raid", bags = { 9187, 8949 }, pixel = 0.75, settings = { iconSize = 37 } })
     t.Login()
     local cell
     for _, f in ipairs(t.frames) do if rawget(f, "items") then cell = f end end
@@ -1477,6 +2189,163 @@ do
     t.Fire("UNIT_AURA", "player")
     t.Advance(0.5)
     Check("voidwalker sacrificed", t.Shown(), "")
+end
+
+-- Demons: with none out, Demonic Sacrifice and Summon Demon offer the last one, and hovering lists them all.
+do
+    local SUMMONS = { [688] = true, [697] = true, [712] = true, [691] = true }
+    local function Warlock(opts)
+        local known = { [18788] = true }
+        for id in pairs(SUMMONS) do known[id] = true end
+        for id, on in pairs(opts.known or {}) do known[id] = on or nil end
+        opts.known, opts.units = known, { player = "WARLOCK" }
+        local picks = { demonArmor = false }
+        for key in pairs(opts.picks) do picks[key] = true end
+        opts.settings = opts.settings or {}
+        opts.settings.personalBuffPicks = picks
+        local t = Fixture(opts)
+        t.Login()
+        return t
+    end
+    local SACRIFICE, SUMMON = { demonicSacrifice = true }, { summonDemon = true }
+    local BOTH = { demonicSacrifice = true, summonDemon = true }
+    local function Cell(t)
+        for _, f in ipairs(t.frames) do if rawget(f, "count") and f.shown and rawget(f, "attributes") then return f end end
+    end
+    local function Click(t)
+        local a = Cell(t).attributes
+        if a.type1 == "macro" then return a.macrotext1 end
+        return tostring(a.type1) .. " " .. tostring(a.spell1) .. " " .. tostring(a.unit1)
+    end
+    local function Hover(t)
+        local cell = Cell(t)
+        cell.scripts.OnEnter(cell)
+        local out = {}
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "owner") == cell and f.shown then
+                for _, b in ipairs(f.buttons) do if b.shown then out[#out + 1] = b.attributes.type1 .. b.attributes.spell1 end end
+            end
+        end
+        return table.concat(out, " ")
+    end
+    local function Pet(t, pet)
+        t.state.pet = pet
+        t.Fire("UNIT_PET", "player"); t.Advance(0.5)
+    end
+
+    local t = Warlock({ picks = SACRIFICE })
+    Check("no demon: the first one known is offered", t.Shown(), "spell:688")
+    Check("a click summons it, out of combat only", Click(t), "/cast [nocombat] Summon Imp")
+    Check("hovering lists every demon known", Hover(t), "spell688 spell697 spell712 spell691")
+    Pet(t, { family = 17 })
+    Check("demon out: a click sacrifices it", Click(t), "spell 18788 player")
+    Check("and hovering lists nothing", Hover(t), "")
+    Pet(t, nil)
+    Check("gone again: the last one is offered", t.Shown(), "spell:712")
+    t.state.auras.player = { { 18792, 1700, 1800 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("sacrificed: no reminder", t.Shown(), "")
+    t.Set("personalBuffTimers", true)
+    Check("its timer never summons, which would end the buff", Click(t), "spell 18788 player")
+    Check("nor lists the demons", Hover(t), "")
+    t.Set("personalBuffTimers", false)
+    t.state.auras.player = { { 18792, 90, 1800 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("running out: reminded, but a summon would end it early", Click(t) .. "|" .. Hover(t), "spell 18788 player|")
+    t.state.auras.player = {}
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("run out: the demon sacrificed is offered", t.Shown(), "spell:697")
+
+    t = Warlock({ picks = SACRIFICE, known = { [713] = true }, pet = { family = 302 } })
+    Pet(t, nil)
+    Check("an incubus is remembered", t.Shown(), "spell:713")
+    t.state.auras.player = { { 18791, 1700, 1800 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    t.state.auras.player = {}
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("and stays so after its sacrifice, whose buff the succubus shares", t.Shown(), "spell:713")
+
+    t = Warlock({ picks = SACRIFICE, pet = { family = 17 } })
+    Pet(t, { family = SECRET })
+    Pet(t, nil)
+    Check("an unreadable demon keeps the last one", t.Shown(), "spell:712")
+    Pet(t, { family = 17, dead = true })
+    Check("a dead demon counts as none", Click(t), "/cast [nocombat] Summon Succubus")
+
+    t = Warlock({ picks = SACRIFICE, known = { [425464] = true }, pet = { family = 16 } })
+    t.state.auras.player = { { 18792, 1700, 1800 } }
+    Pet(t, nil)
+    Pet(t, { family = 17 })
+    Pet(t, nil)
+    t.Set("personalBuffTimers", true)
+    Check("Demonic Pact: the buff's timer stays a timer", t.Shown() .. "|" .. Click(t), "spell:18788(t)|spell 18788 player")
+    t.Set("personalBuffTimers", false)
+    t.state.auras.player = { { 18792, 90, 1800 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Demonic Pact: the demon out since, in combat too, before the buff ends", Click(t), "spell 712 player")
+
+    t = Warlock({ picks = SACRIFICE, known = { [688] = false, [697] = false, [712] = false, [691] = false } })
+    Check("no summon known: as before", Click(t), "spell 18788 player")
+    t = Warlock({ picks = SACRIFICE, known = { [697] = false, [712] = false, [691] = false } })
+    Check("one demon known: nothing to pick from", Click(t) .. "|" .. Hover(t), "/cast [nocombat] Summon Imp|")
+
+    t = Warlock({ picks = {} })
+    Check("Summon Demon is off until picked", t.Shown(), "")
+    Check("and nothing listens for it", tostring(t.Listening("UNIT_PET")) .. tostring(t.Listening("PLAYER_MOUNT_DISPLAY_CHANGED"))
+        .. tostring(t.Listening("PLAYER_CONTROL_GAINED")), "falsefalsefalse")
+    t = Warlock({ picks = SUMMON })
+    Check("picked, no demon", Click(t) .. "|" .. Hover(t),
+        "/cast [nocombat] Summon Imp|spell688 spell697 spell712 spell691")
+    Check("a demon needs no happiness or auras", tostring(t.Listening("UNIT_HAPPINESS")), "false")
+    Pet(t, { family = 15 })
+    Check("demon out", t.Shown(), "")
+    t.state.pet.dead = true
+    t.Fire("UNIT_HEALTH", "pet"); t.Advance(0.5)
+    Check("demon died", t.Shown(), "spell:691")
+    t.state.auras.player = { { 18790, 1700, 1800 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("its sacrifice buff keeps it quiet", t.Shown(), "")
+    t.state.known[425464] = true
+    t.Fire("SPELLS_CHANGED"); t.Advance(0.5)
+    Check("unless Demonic Pact lets you have both", t.Shown(), "spell:691")
+    t = Warlock({ picks = BOTH })
+    Check("both picked: one icon", t.Shown(), "spell:688")
+    local cell = Cell(t)
+    cell.scripts.PostClick(cell, "MiddleButton", false); t.Advance(0.5)
+    Check("that one hidden: Summon Demon still asks", Click(t), "/cast [nocombat] Summon Imp")
+    t = Warlock({ picks = BOTH, known = { [19028] = true }, settings = { hideSacrificeWithLink = true } })
+    Check("sacrifice hidden by Soul Link: the demon is still asked for", t.Shown(), "spell:688")
+
+    t = Warlock({ picks = SUMMON, known = { [18788] = false } })
+    Check("no sacrifice buff to lose: a click summons in combat too", Click(t), "spell 688 player")
+    t.state.combat = true
+    Pet(t, { family = 15 })
+    Pet(t, nil)
+    t.state.combat = false
+    t.Fire("PLAYER_REGEN_ENABLED"); t.Advance(0.5)
+    Check("a demon had only in combat is the last one", t.Shown(), "spell:691")
+
+    t = Warlock({ picks = SUMMON, mounted = true })
+    Check("mounted: the demon is only put away", t.Shown(), "")
+    t.state.mounted = false
+    t.Fire("PLAYER_MOUNT_DISPLAY_CHANGED"); t.Advance(1)
+    Check("just dismounted: it may be coming back", t.Shown(), "")
+    t.Advance(5)
+    Check("it did not", t.Shown(), "spell:688")
+    t = Warlock({ picks = SUMMON, taxi = true })
+    Check("on a flight path", t.Shown(), "")
+    t.state.taxi = false
+    t.Fire("PLAYER_CONTROL_GAINED"); t.Advance(6)
+    Check("landed without it", t.Shown(), "spell:688")
+    t = Warlock({ picks = SACRIFICE, mounted = true })
+    Check("mounted: Demonic Sacrifice as before", Click(t), "spell 18788 player")
+
+    t = Warlock({ picks = SUMMON, instance = "pvp", secret = true })
+    Check("a hidden sacrifice buff may be up: left out", t.Shown(), "")
+    t = Warlock({ picks = SUMMON, instance = "pvp", secret = true, known = { [18788] = false } })
+    Check("without the talent it cannot be", t.Shown(), "spell:688")
+    t = Warlock({ picks = SACRIFICE, instance = "pvp", secret = true })
+    Check("a hidden sacrifice buff never offers a summon", tostring(Cell(t).attributes.spell1) .. "|" .. Hover(t), "nil|")
 end
 
 -- Poisons: every equipped weapon needs one; an expiring poison wakes the row.
@@ -1549,6 +2418,248 @@ do
     t.Fire("WEAPON_ENCHANT_CHANGED")
     t.Advance(0.5)
     Check("either stone clears both", t.Shown(), "")
+end
+
+-- Imbue Scroll: a carried scroll that fits the main hand, while no imbue is on it.
+do
+    local function Click(t)
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "count") and f.shown and rawget(f, "attributes") then return f.attributes.macrotext1 end
+        end
+    end
+    local t = Fixture({ units = { player = "MAGE" }, bags = { 277498 }, weapons = { [16] = false } })
+    local staff = t.env.GetInventoryItemID("player", 16)
+    t.state.subclasses[staff] = 10
+    t.Login()
+    Check("a dagger scroll is not offered for a staff", t.Shown(), "")
+    t.state.bags = { 277498, 274947, 277502 }
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Advance(0.5)
+    Check("a staff scroll goes on the main hand", Click(t), "/use item:277502\n/use 16")
+    t.state.weapons[16] = 3600
+    t.Fire("WEAPON_ENCHANT_CHANGED")
+    t.Advance(0.5)
+    Check("an imbued staff is not reminded", t.Shown(), "")
+    t.state.weapons[16] = false
+    t.state.subclasses[staff] = 15
+    t.Fire("UNIT_INVENTORY_CHANGED", "player")
+    t.Advance(0.5)
+    Check("a dagger takes the dagger scroll", Click(t), "/use item:277498\n/use 16")
+    t.state.bags = {}
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Advance(0.5)
+    Check("none carried, none asked for", t.Shown(), "")
+    t = Fixture({ units = { player = "MAGE" }, bags = { 277502, 277485 }, weapons = { [16] = false },
+        levels = { [277502] = 46, [277485] = 16 } })
+    t.state.subclasses[t.env.GetInventoryItemID("player", 16)] = 10
+    t.state.level = 30
+    t.Login()
+    Check("a scroll above your level gives way to one you can use", Click(t), "/use item:277485\n/use 16")
+    t.state.bags = { 277502 }
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Advance(0.5)
+    Check("only one above your level: no reminder", t.Shown(), "")
+end
+
+-- Soulstone: only in a group, counts your stone on anyone in it, and names who has it while timers are on.
+do
+    local function Click(t)
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "count") and f.shown and rawget(f, "attributes") then
+                local a = f.attributes
+                return (a.type1 or "") .. " " .. tostring(a.spell1 or a.item1) .. " " .. tostring(a.unit1)
+            end
+        end
+    end
+    local function Tip(t)
+        for _, f in ipairs(t.frames) do if rawget(f, "tip") and f.shown then return f.tip end end
+    end
+    local known = { [693] = true, [20752] = true }
+    local t = Fixture({ settings = { personalBuffPicks = { soulstone = true } }, units = { player = "WARLOCK" },
+        known = known })
+    t.Login()
+    Check("solo: no Soulstone reminder", t.Shown(), "")
+    t = Fixture({ group = "party", units = { player = "WARLOCK", party1 = "PRIEST" }, known = known,
+        auras = { player = {}, party1 = {} } })
+    t.Login()
+    Check("off until picked", t.Shown(), "")
+    t = Fixture({ settings = { personalBuffPicks = { soulstone = true } }, group = "party",
+        units = { player = "WARLOCK", party1 = "PRIEST" }, known = known, auras = { player = {}, party1 = {} } })
+    t.Login()
+    Check("grouped with none up: the best Create rank", t.Shown(), "spell:20752")
+    Check("none carried: a click creates one", Click(t), "spell 20752 player")
+    Check("listens to the group's auras", t.Listening("UNIT_AURA") and t.Listening("GROUP_ROSTER_UPDATE"), true)
+    t.state.combat = true
+    t.Fire("UNIT_SPELLCAST_SENT", "player", "", "cast1", 20752)
+    t.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast1", 20752)
+    Check("creating a stone does not fade its reminder", t.Faded(), "")
+    t.state.combat = false
+    t.state.bags = { 16892 }
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Advance(0.5)
+    Check("one carried: a click uses it on your target", Click(t), "item item:16892 nil")
+    t.state.auras.party1 = { { 20763, 1800, 1800, "party2" } }
+    t.Fire("UNIT_AURA", "party1")
+    t.Advance(0.5)
+    Check("another warlock's stone does not count", t.Shown(), "spell:20752")
+    t.state.auras.party1 = { { 20763, 1800, 1800 } }
+    t.Fire("UNIT_AURA", "party1")
+    t.Advance(0.5)
+    Check("yours on the priest: no reminder", t.Shown(), "")
+    t.Set("personalBuffTimers", true)
+    Check("timers on: shown with its time", t.Shown(), "spell:20752(t)")
+    Check("and its tooltip names who has it", Tip(t), "Soulstone: party1")
+    t.Set("personalBuffTimers", false)
+    t.state.auras.party1 = {}
+    t.state.cooldowns[16892] = { t.state.now - 600, 1800 }
+    t.state.bags = {}
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Fire("UNIT_AURA", "party1")
+    t.Advance(0.5)
+    Check("used up, none carried, on cooldown: nothing to do yet", t.Shown(), "")
+    t.state.bags = { 16892 }
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Advance(0.5)
+    Check("another one carried on cooldown: nothing to do yet", t.Shown(), "")
+    t.Advance(1200)
+    Check("back once the stone is ready", t.Shown(), "spell:20752")
+end
+
+-- Mana Gem: shows while a gem you can conjure is not in your bags; a click conjures the best one missing.
+do
+    local function Click(t)
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "count") and f.shown and rawget(f, "attributes") then
+                local a = f.attributes
+                return (a.type1 or "") .. " " .. tostring(a.spell1 or a.item1)
+            end
+        end
+    end
+    local known = { [759] = true, [3552] = true, [10053] = true }
+    local t = Fixture({ units = { player = "MAGE" }, known = known })
+    t.Login()
+    Check("off until picked", t.Shown(), "")
+    t = Fixture({ settings = { personalBuffPicks = { manaGem = true } }, units = { player = "MAGE" }, known = known })
+    t.Login()
+    Check("none carried: the best rank known", t.Shown(), "spell:10053")
+    Check("a click conjures it, never uses a gem", Click(t), "spell 10053")
+    t.state.bags = { 8007 }
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Advance(0.5)
+    Check("then the next one missing", t.Shown(), "spell:3552")
+    t.state.bags = { 8007, 5513, 5514 }
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Advance(0.5)
+    Check("every known gem carried: no reminder", t.Shown(), "")
+    t.state.bags = { 8007, 5514 }
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Advance(0.5)
+    Check("a used gem is asked for again", t.Shown(), "spell:3552")
+end
+
+-- Healthstone: shows while a warlock carries none of any rank; a click creates the best rank known.
+do
+    local function Click(t)
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "count") and f.shown and rawget(f, "attributes") then
+                local a = f.attributes
+                return (a.type1 or "") .. " " .. tostring(a.spell1 or a.item1)
+            end
+        end
+    end
+    local known = { [6201] = true, [6202] = true, [5699] = true }
+    local t = Fixture({ units = { player = "WARLOCK" }, known = known })
+    t.Login()
+    Check("off until picked", t.Shown(), "")
+    local picked = { personalBuffPicks = { healthstone = true } }
+    t = Fixture({ settings = picked, units = { player = "WARLOCK" }, known = known })
+    t.Login()
+    Check("none carried: the best rank known", t.Shown(), "spell:5699")
+    Check("a click creates it", Click(t), "spell 5699")
+    t.state.bags = { 19005 }
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Advance(0.5)
+    Check("any rank carried, talented or not: no reminder", t.Shown(), "")
+    t.state.bags = {}
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Advance(0.5)
+    Check("used: asked for again", t.Shown(), "spell:5699")
+    t = Fixture({ settings = picked, units = { player = "WARLOCK" } })
+    t.Login()
+    Check("no rank learned: no reminder", t.Shown(), "")
+end
+
+-- Feed Pet: shows while the pet is out and not happy; a click feeds the first listed food carried, or casts Feed Pet.
+do
+    local function Click(t)
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "count") and f.shown and rawget(f, "attributes") then
+                local a = f.attributes
+                return (a.type1 or "") .. " " .. tostring(a.macrotext1 or a.spell1 or a.item1)
+            end
+        end
+    end
+    local function Drop(t, itemID)
+        t.state.cursor = itemID
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "count") and f.shown and f.scripts.OnReceiveDrag then return f.scripts.OnReceiveDrag(f) end
+        end
+    end
+    local known = { [6991] = true }
+    local t = Fixture({ units = { player = "HUNTER" }, known = known, pet = { happiness = 2 } })
+    t.Login()
+    Check("off until picked", t.Shown(), "")
+    t = Fixture({ settings = { personalBuffPicks = { feedPet = true } }, units = { player = "HUNTER" }, known = known })
+    t.Login()
+    Check("no pet out: nothing", t.Shown(), "")
+    t = Fixture({ settings = { personalBuffPicks = { feedPet = true } }, units = { player = "HUNTER" }, known = known,
+        pet = {} })
+    t.Login()
+    Check("a pet with no happiness (charmed, quest pet): nothing", t.Shown(), "")
+    t = Fixture({ settings = { personalBuffPicks = { feedPet = true } }, units = { player = "HUNTER" }, known = known,
+        pet = { happiness = 3 }, classes = { [4599] = 0, [117] = 0 } })
+    t.Login()
+    Check("happy pet: nothing", t.Shown(), "")
+    Check("listens for happiness", t.Listening("UNIT_HAPPINESS") and t.Listening("UNIT_PET"), true)
+    t.state.pet.happiness = 2
+    t.Fire("UNIT_HAPPINESS", "pet")
+    t.Advance(0.5)
+    Check("content pet: reminder", t.Shown(), "spell:6991")
+    Check("no food listed: a click casts Feed Pet", Click(t), "spell 6991")
+    Drop(t, 1)
+    Check("a dropped weapon is not food", t.Get("petFoods") or "", "")
+    Check("and stays on the cursor", t.state.cursor, 1)
+    Drop(t, 4599)
+    Check("a dropped food joins the list", t.Get("petFoods"), "4599")
+    Check("and leaves the cursor", t.state.cursor, nil)
+    Drop(t, 117)
+    Check("the latest drop goes first", t.Get("petFoods"), "117, 4599")
+    Drop(t, 4599)
+    Check("dropping a listed food moves it first", t.Get("petFoods"), "4599, 117")
+    t.state.bags = { 117 }
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Advance(0.5)
+    Check("feeds the first listed food carried", Click(t), "macro /cast Feed Pet\n/use item:117")
+    t.state.auras.pet = { { 1539, 10, 20 } }
+    t.Fire("BAG_UPDATE_DELAYED")
+    t.Advance(0.5)
+    Check("eating: hidden", t.Shown(), "")
+    t.state.auras.pet = {}
+    t.Fire("UNIT_AURA", "pet")
+    t.Advance(0.5)
+    Check("stopped eating and still not happy: back", t.Shown(), "spell:6991")
+    t.state.pet.happiness = 3
+    t.Fire("UNIT_HAPPINESS", "pet")
+    t.Advance(0.5)
+    Check("happy again: gone", t.Shown(), "")
+    t.state.pet = { happiness = 1 }
+    t.Fire("UNIT_HAPPINESS", "pet")
+    t.Advance(0.5)
+    Check("unhappy: back", t.Shown(), "spell:6991")
+    t.state.pet.dead = true
+    t.Fire("UNIT_HEALTH", "pet")
+    t.Advance(0.5)
+    Check("dead pet: nothing", t.Shown(), "")
 end
 
 -- Every reminder does something on a click: a poison or stone goes on the weapon that lacks one, a buff is cast.
@@ -1652,6 +2763,63 @@ do
     t.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast2", 2842)
     t.Advance(0.5)
     Check("casting something else leaves it alone", t.Shown(), "spell:8017")
+end
+
+-- Mage Armor asks for the armor last seen up, at its best trained rank.
+do
+    local t = Fixture({ units = { player = "MAGE" }, known = { [22783] = true, [10219] = true, [10220] = true } })
+    t.Login()
+    Check("defaults to Mage Armor", t.Shown(), "spell:22783")
+    t.state.auras.player = { { 10219, 1800, 1800 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Ice Armor counts", t.Shown(), "")
+    t.state.auras.player = {}
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("asks for Ice Armor at its best rank", t.Shown(), "spell:10220")
+    t.state.auras.player = { { 22783, 1800, 1800 } }
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    t.state.auras.player = {}
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("back to Mage Armor once it was up", t.Shown(), "spell:22783")
+end
+
+-- Hovering the armor reminder offers the best known spell of each armor, as secure spell buttons.
+do
+    local t = Fixture({ units = { player = "MAGE" }, known = { [22783] = true, [10219] = true, [10220] = true } })
+    t.Login()
+    local cell
+    for _, f in ipairs(t.frames) do if rawget(f, "spells") then cell = f end end
+    Check("the armor reminder offers both armors", table.concat(cell.spells, " "), "22783 10220")
+    cell.scripts.OnEnter(cell)
+    local popup
+    for _, f in ipairs(t.frames) do if rawget(f, "owner") == cell then popup = f end end
+    Check("the menu opens", popup.shown, true)
+    Check("one button for each armor", #popup.buttons, 2)
+    Check("a button casts its armor on you", popup.buttons[2].attributes.type1 .. " "
+        .. popup.buttons[2].attributes.spell1 .. " " .. popup.buttons[2].attributes.unit1, "spell 10220 player")
+    Check("with the armor's icon", popup.buttons[2].icon.texture, "spell:10220")
+    popup.buttons[2].scripts.PostClick(popup.buttons[2], "LeftButton", false)
+    Check("picking one closes the menu", popup.shown, false)
+end
+
+-- A mage who knows one armor gets no menu.
+do
+    local t = Fixture({ units = { player = "MAGE" }, known = { [168] = true } })
+    t.Login()
+    local offered = false
+    for _, f in ipairs(t.frames) do if rawget(f, "spells") then offered = true end end
+    Check("no armor menu with one armor known", offered, false)
+end
+
+-- Frost Armor gives way to Ice Armor once it is trained, and Ice Armor stays ahead of Mage Armor.
+do
+    local t = Fixture({ units = { player = "MAGE" }, known = { [7301] = true },
+        auras = { player = { { 7301, 1800, 1800 } } } })
+    t.Login()
+    t.state.known = { [7301] = true, [7302] = true, [6117] = true }
+    t.state.auras.player = {}
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("Frost Armor last up asks for Ice Armor", t.Shown(), "spell:7302")
 end
 
 -- Warn With Minutes Left covers personal buffs, but not one shorter than the warning.
@@ -1810,6 +2978,52 @@ do
     Check("another class never gets it", m.Shown(), "")
 end
 
+-- Paladin Aura: off until picked; any aura the paladin cast counts, another paladin's does not, and a click
+-- casts the aura last seen up at the best rank known.
+do
+    local t = Fixture({ units = { player = "PALADIN" }, known = { [465] = true, [10290] = true, [7294] = true } })
+    t.Login()
+    Check("off until picked", t.Shown(), "")
+    t.Set("personalBuffPicks", { paladinAura = true })
+    Check("picked: the best Devotion Aura known", t.Shown(), "spell:10290")
+    t.state.auras.player = { { 7294, nil, nil, "party1" } }
+    t.Fire("UNIT_AURA", "player")
+    t.Advance(0.5)
+    Check("another paladin's aura does not count", t.Shown(), "spell:10290")
+    t.state.auras.player = { { 7294 } }
+    t.Fire("UNIT_AURA", "player")
+    t.Advance(0.5)
+    Check("own Retribution Aura counts", t.Shown(), "")
+    t.state.known[10298] = true
+    t.state.auras.player = {}
+    t.Fire("SPELLS_CHANGED")
+    t.Fire("UNIT_AURA", "player")
+    t.Advance(0.5)
+    Check("dropped: Retribution again, at the best rank known", t.Shown(), "spell:10298")
+end
+
+-- Hovering Paladin Aura offers the best known rank of each aura, all seven, as secure spell buttons.
+do
+    local known = {}
+    for _, id in ipairs({ 10293, 10301, 19746, 19896, 19898, 19900, 20218, 465, 7294 }) do known[id] = true end
+    local t = Fixture({ units = { player = "PALADIN" }, known = known,
+        settings = { personalBuffPicks = { paladinAura = true } } })
+    t.Login()
+    local cell
+    for _, f in ipairs(t.frames) do if rawget(f, "spells") then cell = f end end
+    Check("the aura reminder offers each aura's best rank", table.concat(cell.spells, " "),
+        "10293 10301 19746 19896 19898 19900 20218")
+    cell.scripts.OnEnter(cell)
+    local popup
+    for _, f in ipairs(t.frames) do if rawget(f, "owner") == cell then popup = f end end
+    Check("the menu opens", popup.shown, true)
+    local shown = 0
+    for _, button in ipairs(popup.buttons) do if button.shown then shown = shown + 1 end end
+    Check("one button for each aura", shown, 7)
+    Check("a button casts its aura", popup.buttons[7].attributes.type1 .. " "
+        .. popup.buttons[7].attributes.spell1, "spell 20218")
+end
+
 -- The card lists every class's personal buffs, the player's first and the rest in grey.
 do
     local t = Fixture({ page = true, units = { player = "SHAMAN" } })
@@ -1819,7 +3033,7 @@ do
         if row.key == "personalBuffPicks" then fields[#fields + 1] = row.field end
     end
     Check("shaman picks come first, then every other class", table.concat(fields, " "),
-        "imbue shield demonArmor demonicSacrifice firestone spellstone mageArmor poisons battleShout innerFire shadowform aspect trueshot huntersMark thorns righteousFury")
+        "imbue shield soulLink demonArmor demonicSacrifice summonDemon firestone spellstone soulstone healthstone mageArmor manaGem imbueScroll poisons battleShout innerFire shadowform aspect trueshot huntersMark feedPet thorns righteousFury paladinAura")
     local extra
     for _, row in ipairs(card.rows) do
         if row.key == "personalBuffExtra" then extra = row end
@@ -1865,6 +3079,7 @@ do
         return table.concat(out, " ")
     end
     Check("preview in the world", Preview("world"), "personal:spell:16362")
+    Check("the personal buff has no count: the original icon ID is not one", shot.personal.count.text or "", "")
     Check("preview resting", Preview("resting"), "")
     t.Set("personalBuffsWorld", false)
     Check("preview in the world, personal buffs kept out", Preview("world"), "")
@@ -1880,6 +3095,15 @@ do
     Check("every kind is reminded until switched off", picks.scroll.get(), true)
     picks.scroll.set(false)
     Check("Scroll off is stored by its kind", t.Get("consumablePicks").scroll, false)
+    local groups = {}
+    for _, row in ipairs(card.rows) do
+        if row.key == "groupPicks" then groups[#groups + 1] = row end
+    end
+    Check("a row for every elixir, scroll and Other Buffs group", #groups,
+        #t.ns.BuffReminderData.ELIXIRS + #t.ns.BuffReminderData.SCROLLS + #t.ns.BuffReminderData.OTHER)
+    Check("every group is reminded until switched off", groups[1].get(), true)
+    groups[1].set(false)
+    Check("stored by its group", t.Get("groupPicks")["battle:Agility"], false)
     Check("preview in a raid without the scroll", Preview("raid"),
         "spell:1248406 item:13510 item:13454 personal:spell:16362")
 end
@@ -2116,6 +3340,209 @@ local function CellOf(t, texture)
     end
 end
 
+do
+    local t = Fixture({ settings = { personalBuffs = false, consumablesWorld = true, displayItems = "13510" },
+        instance = "none", bags = { 1712, 13510 } })
+    t.Login()
+    local flask = assert(CellOf(t, "item:13510"))
+    t.env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
+    Check("display only flask remains visible", flask.attributes.type1, nil)
+    flask.scripts.OnEnter(flask)
+    for _, f in ipairs(t.frames) do
+        if rawget(f, "displayItem") == 13510 then Check("no flask action on hover", f.attributes.type1, nil) end
+    end
+    t.Set("displayItems", "")
+    Check("removed display rule restores use", flask.attributes.type1, "item")
+    t.state.secret = true
+    t.Set("displayItems", "13510")
+    Check("aura restrictions do not leave use enabled", flask.attributes.type1, nil)
+    Check("no item attribute on a frozen cell", flask.attributes.item1, nil)
+    Check("frozen tooltip retains identity", flask.displayItem, 13510)
+    t.Set("displayItems", "")
+    Check("wait for a readable row before restoring use", flask.attributes.type1, nil)
+    t.state.secret = false
+    t.Fire("ADDON_RESTRICTION_STATE_CHANGED")
+    t.Advance(0.5)
+    Check("readable row restores allowed actions", flask.attributes.type1, "item")
+    Check("no continuing restriction listener", t.Listening("ADDON_RESTRICTION_STATE_CHANGED"), false)
+    t.Set("worldConsumables", { scroll = "hide" })
+    t.state.combat = true
+    t.Set("displayItems", "13510")
+    Check("no secure write in combat", flask.attributes.type1, "item")
+    Check("pending feedback", t.state.notice ~= nil, true)
+    t.state.combat, t.state.secret = false, true
+    t.Fire("PLAYER_REGEN_ENABLED")
+    t.Advance(0.5)
+    Check("cleared after combat even with restricted auras", flask.attributes.type1, nil)
+    t.state.secret = false
+    t.Fire("ADDON_RESTRICTION_STATE_CHANGED")
+    t.Advance(0.5)
+    Check("still cleared after restrictions lift", flask.attributes.type1, nil)
+    Check("hide only world scrolls", t.Shown(), "item:13510")
+    t.state.instance = "raid"
+    t.Fire("PLAYER_ENTERING_WORLD")
+    t.Advance(0.5)
+    Check("restore scrolls in raids", t.Shown(), "item:13510 item:1712")
+end
+
+do
+    local t = Fixture({ settings = { personalBuffPicks = { feedPet = true }, petFoods = "117,4599",
+        displaySpells = "6991" }, units = { player = "HUNTER" }, known = { [6991] = true },
+        pet = { happiness = 2 }, bags = { 117, 4599 } })
+    t.Login()
+    t.env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
+    local cell = assert(CellOf(t, "spell:6991"))
+    local function Choices()
+        cell.scripts.OnEnter(cell)
+        local choices = {}
+        for _, f in ipairs(t.frames) do
+            if f ~= cell and f.shown and (f.displayItem or f.itemID) then
+                choices[f.displayItem or f.itemID] = f.attributes
+            end
+        end
+        return assert(choices[117]), assert(choices[4599])
+    end
+    local first, second = Choices()
+    Check("blocked Feed Pet macro", cell.attributes.type1, nil)
+    Check("no macro on either food", first.macrotext1 or second.macrotext1, nil)
+    t.Set("displayItems", "117")
+    t.Set("displaySpells", "")
+    first, second = Choices()
+    Check("item-only block covers main and hover", cell.attributes.type1 or first.type1, nil)
+    Check("alternate food stays usable", second.type1, "macro")
+    t.Set("displayItems", "")
+    Check("unblocked pet macro restored", cell.attributes.type1, "macro")
+end
+
+do
+    local t = Fixture({ settings = { personalBuffPicks = { soulLink = true, demonicSacrifice = true },
+        displaySpells = "19028", hideSacrificeWithLink = true, personalBuffExtra = "19028,25228" },
+        units = { player = "WARLOCK" }, known = { [19028] = true, [18788] = true }, pet = {} })
+    t.Login()
+    Check("link only, no duplicate custom spell", t.Shown(), "spell:19028")
+    Check("blocked spell", CellOf(t, "spell:19028").attributes.type1, nil)
+    t.state.auras.pet = { { 25228, 1700, 1800 } }
+    t.Fire("UNIT_AURA", "pet")
+    t.Advance(0.5)
+    Check("pet link counts", t.Shown(), "")
+    t.Set("displaySpells", "")
+    t.Set("personalBuffTimers", true)
+    Check("pet link stays hidden with timers", t.Shown(), "")
+    t.state.auras.pet = { { SECRET } }
+    t.Fire("UNIT_AURA", "pet")
+    t.Advance(0.5)
+    Check("unreadable pet cannot trigger a recast", t.Shown(), "")
+    t.state.auras.pet = {}
+    t.state.pet.dead = true
+    t.Fire("UNIT_HEALTH", "pet")
+    t.Advance(0.5)
+    Check("dead demon", t.Shown(), "")
+    t.state.pet.dead = false
+    t.Fire("UNIT_HEALTH", "pet")
+    t.Advance(0.5)
+    Check("living demon again", t.Shown(), "spell:19028")
+    t.state.auras.player = { { 19028, 1700, 1800 } }
+    t.Fire("UNIT_AURA", "player")
+    t.Advance(0.5)
+    Check("player link counts with timers", t.Shown(), "")
+    t.Set("personalBuffTimers", false)
+    t.state.auras.player = {}
+    t.Fire("UNIT_AURA", "player")
+    t.state.pet = nil
+    t.state.auras.pet = {}
+    t.Fire("UNIT_PET", "player")
+    t.Advance(0.5)
+    Check("no link without demon", t.Shown(), "")
+    t.state.known[19028] = nil
+    t.Fire("SPELLS_CHANGED")
+    t.Advance(0.5)
+    Check("respec restores sacrifice", t.Shown(), "spell:18788")
+end
+
+-- Personal Buff Timers: a class buff that is up stays in the row under the game's own aura display, so one that
+-- drops in combat shows again with nothing read; a recast mid-fight does not fade it.
+do
+    local function Watch(t, texture)
+        for _, f in ipairs(t.frames) do
+            if f.template == "CustomAuraContainerTemplate" and f.enabled and f.parent.shown
+                and f.parent.icon.texture == texture then
+                return f
+            end
+        end
+    end
+    local function Ids(watch)
+        local ids = {}
+        for id in pairs(watch.ids) do ids[#ids + 1] = id end
+        table.sort(ids)
+        return table.concat(ids, ",")
+    end
+    local function Built(t)
+        local n = 0
+        for _, f in ipairs(t.frames) do
+            if f.template == "CustomAuraContainerTemplate" then n = n + 1 end
+        end
+        return n
+    end
+    local t = Fixture({ units = { player = "SHAMAN" }, known = { [325] = true }, settings = { buffGlow = true } })
+    t.state.auras.player = { { 325, 500, 600 } }
+    t.Login()
+    Check("off: Lightning Shield up, nothing shows", t.Shown(), "")
+    Check("off: no aura display is built", Built(t), 0)
+    t.Set("personalBuffTimers", true)
+    Check("on: the shield stays, with its time", t.Shown(), "spell:325(t)")
+    local cell = CellOf(t, "spell:325")
+    local watch = Watch(t, "spell:325")
+    Check("it watches every shield rank", Ids(watch), "324,325,905,945,8134,10431,10432,408510")
+    Check("an icon whose buff is up does not glow", t.state.glows[cell] ~= nil, false)
+    Check("its click still casts the shield, for after it drops", cell.attributes.spell1, 325)
+
+    local reads = t.state.reads
+    t.state.combat = true
+    t.state.secret = true
+    t.Fire("PLAYER_REGEN_DISABLED")
+    t.state.auras.player = {}
+    t.Fire("UNIT_AURA", SECRET, SECRET)
+    t.Advance(0.5)
+    Check("secret: no aura read", t.state.reads, reads)
+    Check("secret: the row holds and the display stays on", t.Shown() .. "|" .. tostring(watch.enabled),
+        "spell:325(t)|true")
+    t.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast1", SECRET)
+    t.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast2", 325)
+    Check("a recast mid-fight leaves it to the display", t.Faded(), "")
+    t.state.combat = false
+    t.state.secret = false
+    t.Fire("PLAYER_REGEN_ENABLED")
+    t.Advance(0.5)
+    Check("after combat the shield is missing", t.Shown(), "spell:325")
+    Check("and glows, still watched", t.state.glows[cell] ~= nil and Watch(t, "spell:325") ~= nil, true)
+    t.Set("personalBuffTimers", false)
+    Check("off again: the reminder alone", t.Shown() .. "|" .. tostring(Watch(t, "spell:325") ~= nil),
+        "spell:325|false")
+end
+
+-- Personal Buff Timers leave toggles out (a click while up would turn them off), and weapon reminders.
+do
+    local t = Fixture({ units = { player = "HUNTER" }, known = { [13165] = true, [19506] = true },
+        settings = { personalBuffTimers = true } })
+    t.state.auras.player = { { 13165 }, { 19506 } }
+    t.Login()
+    Check("an aspect and Trueshot Aura up stay hidden", t.Shown(), "")
+    t.state.auras.player = {}
+    t.Fire("UNIT_AURA", "player"); t.Advance(0.5)
+    Check("missing, they remind as before", t.Shown(), "spell:13165 spell:19506")
+
+    t = Fixture({ units = { player = "PRIEST" }, known = { [588] = true, [15473] = true },
+        settings = { personalBuffTimers = true } })
+    t.state.auras.player = { { 588, 500, 600 }, { 15473 } }
+    t.Login()
+    Check("Shadowform up stays hidden, Inner Fire keeps its icon", t.Shown(), "spell:588(t)")
+
+    t = Fixture({ units = { player = "SHAMAN" }, known = { [8017] = true }, settings = { personalBuffTimers = true } })
+    t.state.weapons = { [16] = 1800 }
+    t.Login()
+    Check("an imbued weapon still hides its reminder", t.Shown(), "")
+end
+
 -- Only If I Carry One off for food: a carried buff food is offered and eaten, as with it on.
 do
     local t = Fixture({ instance = "raid", bags = { 2679, 13931, 286152 },
@@ -2307,6 +3734,13 @@ do
     t.state.bags = { CENSER }
     t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
     Check("the Arcane Censer reminds too", t.Shown(), "item:" .. CENSER)
+    Check("listens for dying and coming back", t.Listening("PLAYER_DEAD") and t.Listening("PLAYER_UNGHOST"), true)
+    t.state.dead = true
+    t.Fire("PLAYER_DEAD"); t.Advance(0.5)
+    Check("not while dead or a ghost", t.Shown(), "")
+    t.state.dead = false
+    t.Fire("PLAYER_UNGHOST"); t.Advance(0.5)
+    Check("back after coming back", t.Shown(), "item:" .. CENSER)
     t.state.instance = "party"
     t.Fire("PLAYER_ENTERING_WORLD"); t.Advance(0.5)
     Check("in a dungeon", t.Shown(), "item:" .. CENSER)
@@ -2436,6 +3870,15 @@ do
 
     t.Set("sleepingBag", false)
     Check("switched off: gone", t.Shown(), "")
+end
+
+-- A Juju clicked from the row goes on you, never on a friendly target; a scroll still goes on your target.
+do
+    local JUJU_POWER, SCROLL = 12451, 10306
+    local t = Fixture({ settings = { personalBuffs = false }, instance = "raid", bags = { JUJU_POWER, SCROLL, 12384 } })
+    t.Login()
+    Check("the Juju is cast on you", CellOf(t, "item:" .. JUJU_POWER).attributes.unit1, "player")
+    Check("the scroll keeps your target", CellOf(t, "item:" .. SCROLL).attributes.unit1, nil)
 end
 
 -- Thorns Only on Tank: in a group, Thorns reminds you only of the tanks; solo, of you.
@@ -2673,6 +4116,11 @@ do
     t.state.spellCooldowns[ARCANITE] = { t.state.now, 47 * HOUR }
     t.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 17559); t.Advance(0.5)
     Check("another transmute starts the shared cooldown", t.Shown(), "")
+    t.state.tradeSkill = { profession = 171, learned = {}, cooldowns = {} }
+    t.Fire("TRADE_SKILL_LIST_UPDATE"); t.Advance(0.5)
+    Check("unlearned Arcanite keeps a shared transmute timer",
+        t.ns.AccountSettings().professionCooldowns["Tester-Realm"].ready.arcanite > t.env.time(), true)
+    t.state.tradeSkill = nil
 
     t.state.known[STUDY] = true
     t.Fire("SPELLS_CHANGED"); t.Advance(0.5)
@@ -2680,9 +4128,62 @@ do
     local cell
     for _, f in ipairs(t.frames) do if rawget(f, "tip") and f.shown then cell = f end end
     Check("and a click casts it", cell and cell.attributes.spell1, STUDY)
+    t.state.known[STUDY] = nil
+    t.Fire("SPELLS_CHANGED"); t.Advance(0.5)
+    Check("unlearned: gone", t.Shown(), "")
+    Check("and its record", t.ns.AccountSettings().professionCooldowns["Tester-Realm"].ready.dedicatedStudy, nil)
+    t.state.known[STUDY] = true
+    t.Fire("SPELLS_CHANGED"); t.Advance(0.5)
+    Check("relearned: back", t.Shown(), "spell:" .. STUDY)
     t.state.instance = "party"
     t.Fire("PLAYER_ENTERING_WORLD"); t.Advance(0.5)
     Check("not in a dungeon", t.Shown(), "")
+end
+
+-- An under-skilled tailor must not leave a ready Mooncloth on this character or on alts.
+do
+    local MOONCLOTH, TAILORING = 18560, 197
+    local t = Fixture({ settings = { personalBuffs = false, elementalAttractor = false, professionCooldowns = true },
+        professions = { 171, TAILORING }, ranks = { [TAILORING] = 204 }, known = { [MOONCLOTH] = true } })
+    local records = {
+        ["Tester-Realm"] = { name = "Tester", ready = { mooncloth = t.env.time() } },
+        ["Alt-Realm"] = { name = "Alt", ready = { mooncloth = t.env.time() } },
+    }
+    t.ns.AccountSettings().professionCooldowns = records
+    t.Login()
+    Check("204 Tailoring: only the alt's Mooncloth", t.Shown(), "spell:" .. MOONCLOTH)
+    Check("the stale local reminder is forgotten", records["Tester-Realm"], nil)
+    Check("the alt's time survives", records["Alt-Realm"].ready.mooncloth, t.env.time())
+    local listed = 0
+    t.ns.AuraBuffs.Buffs.EachProfessionCooldown(function() listed = listed + 1 end)
+    Check("the Top Bar has no local Mooncloth either", listed, 0)
+    t.Set("professionCooldownAlts", false)
+    t.state.ranks[TAILORING] = 229
+    t.Fire("SKILL_LINES_CHANGED"); t.Advance(0.5)
+    Check("229 Tailoring still cannot make Mooncloth", t.Shown(), "")
+    t.state.ranks[TAILORING] = 230
+    t.Fire("SKILL_LINES_CHANGED"); t.Advance(0.5)
+    Check("230 Tailoring with the recipe", t.Shown(), "spell:" .. MOONCLOTH)
+    t.state.known[MOONCLOTH] = nil
+    t.state.ranks[TAILORING] = 0
+    t.Fire("SKILL_LINES_CHANGED"); t.Advance(0.5)
+    Check("unknown rank preserves the timer", records["Tester-Realm"].ready.mooncloth ~= nil, true)
+    t.state.ranks[TAILORING] = 230
+    t.state.tradeSkill = { profession = TAILORING }
+    t.Fire("TRADE_SKILL_LIST_UPDATE"); t.Advance(0.5)
+    Check("a missing recipe result preserves the timer", t.Shown(), "spell:" .. MOONCLOTH)
+    t.state.tradeSkill = { profession = TAILORING, learned = {}, cooldowns = {}, guildMember = true }
+    t.Fire("TRADE_SKILL_LIST_UPDATE"); t.Advance(0.5)
+    Check("a guild member's recipes cannot clear yours", t.Shown(), "spell:" .. MOONCLOTH)
+    t.state.tradeSkill.guildMember = false
+    t.Fire("TRADE_SKILL_LIST_UPDATE"); t.Advance(0.5)
+    Check("unlearned in your own Tailoring list overrides a saved time", t.Shown(), "")
+    t.state.tradeSkill = nil
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("closing Tailoring cannot resurrect the old time", t.Shown(), "")
+    t.state.tradeSkill = { profession = TAILORING, learned = { [MOONCLOTH] = true }, cooldowns = {} }
+    t.Fire("TRADE_SKILL_LIST_UPDATE"); t.Advance(0.5)
+    Check("learning Mooncloth restores the reminder", t.Shown(), "spell:" .. MOONCLOTH)
 end
 
 -- A recipe's cooldown can read 0 from the spell API: the cast saves when it is ready, and the open profession
@@ -2717,6 +4218,267 @@ do
     t.ns.AccountSettings().professionCooldowns["Tester-Realm"].ready.mooncloth = t.env.time() + HOUR
     t.Fire("TRADE_SKILL_LIST_UPDATE"); t.Advance(0.5)
     Check("another profession's window leaves the saved time alone", t.Shown(), "")
+    local listed = {}
+    t.ns.AuraBuffs.Buffs.EachProfessionCooldown(function(_, left) listed[#listed + 1] = left end)
+    Check("the Top Bar's list reads the saved time", #listed == 1 and listed[1] > 0 and listed[1] <= HOUR, true)
+end
+
+-- Consumables on Their Own Row: off, one row; on, consumables on a second row below or, growing up, above.
+do
+    local t = Fixture({ settings = { raidBuffs = true }, instance = "raid", bags = { 13931, 13510 },
+        group = "party", units = { player = "MAGE", party1 = "WARRIOR", party2 = "PRIEST" },
+        known = { [1460] = true, [7302] = true }, auras = { player = {}, party1 = {}, party2 = {} } })
+    local function Layout()
+        local root
+        for _, f in ipairs(t.frames) do if rawget(f, "mover") then root = f end end
+        local out = {}
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "icon") and rawget(f, "count") and f.shown and f.parent == root then
+                out[#out + 1] = ("%s@%d,%d"):format(f.icon.texture, f.x, f.y)
+            end
+        end
+        return table.concat(out, " ") .. (" = %dx%d"):format(root.width, root.height)
+    end
+    t.Login()
+    Check("off: one row", Layout(), "item:13931@0,0 item:13510@40,0 spell:7302@80,0 spell:10157@120,0 = 156x36")
+    t.Set("consumablesRow", true)
+    Check("on: consumables on a second row below",
+        Layout(), "item:13931@0,-40 item:13510@40,-40 spell:7302@0,0 spell:10157@40,0 = 76x76")
+    t.Set("consumablesRowUp", true)
+    Check("growing up: consumables above",
+        Layout(), "item:13931@0,0 item:13510@40,0 spell:7302@0,-40 spell:10157@40,-40 = 76x76")
+    t.state.auras.player = { { 1249520, 1800, 3600 }, { 17628, 3600, 3600 } }
+    t.Fire("UNIT_AURA", "player")
+    t.Advance(0.5)
+    Check("no consumables missing: the buffs stay on their line", Layout(), "spell:7302@0,-40 spell:10157@40,-40 = 76x76")
+    t.Set("consumablesRow", false)
+    Check("off again: one row", Layout(), "spell:7302@0,0 spell:10157@40,0 = 76x36")
+    t.Set("consumablesRow", true)
+    t.Set("consumablesRowUp", false)
+    t.ns.ShowUnlockMode()
+    Check("the HUD Editor preview splits too", Layout(), "spell:1248406@0,-40 item:13510@40,-40 item:13454@80,-40 "
+        .. "item:10306@120,-40 spell:10157@60,0 = 156x76")
+    t.ns.HideUnlockMode()
+    local p = Fixture({ page = true, settings = { consumablesRow = true }, units = { player = "MAGE" },
+        known = { [1460] = true } })
+    local card = p.ns.Shared.Settings.pages["AuraBuffs/Settings"].cards.buffs
+    local shot = card.studio.new(p.ns.Shared.Settings)
+    card.studio.paint(shot, "raid")
+    Check("the card's preview puts a consumable on the second row", shot.cells[1].y, -40)
+    Check("and its personal buff on the first", shot.personal.y, 0)
+    Check("two rows tall", shot.row.height, 76)
+end
+
+-- Battlegrounds: auras are secret for the whole match. A buff the client never hides is read by its spell ID; for the
+-- rest the icon stays in the row under Blizzard's aura display, which covers it while the buff is up.
+do
+    local function IconCell(t, texture)
+        for _, f in ipairs(t.frames) do
+            if rawget(f, "icon") and rawget(f, "count") and f.shown and f.icon.texture == texture then return f end
+        end
+    end
+    local function Watched(t, texture)
+        local cell = IconCell(t, texture)
+        return cell ~= nil and rawget(cell, "watch") ~= nil and cell.watch.enabled == true
+    end
+    local function Readable(...)
+        local ids = {}
+        for _, id in ipairs({ ... }) do ids[id] = true end
+        return ids
+    end
+    local SHIELDS = Readable(324, 325, 905, 945, 8134, 10431, 10432, 408510)
+    local INTELLECT = Readable(10157, 10156, 1461, 1460, 1459, 23028)
+
+    local t = Fixture({ instance = "pvp", secret = true, units = { player = "SHAMAN" }, known = { [325] = true },
+        settings = { buffGlow = true } })
+    t.Login()
+    Check("hidden buff: its icon shows", t.Shown(), "spell:325")
+    Check("under the aura display", Watched(t, "spell:325"), true)
+    Check("with no glow, since nobody can tell it is missing", t.state.glows[IconCell(t, "spell:325")], nil)
+    Check("a click casts it", IconCell(t, "spell:325").attributes.spell1, 325)
+    Check("no aura was listed", t.state.reads, 0)
+    t.state.combat = true
+    t.Fire("PLAYER_REGEN_DISABLED")
+    t.Fire("UNIT_AURA", SECRET, SECRET)
+    Check("in combat nothing is queued", t.Pending(), 0)
+
+    t = Fixture({ instance = "pvp", secret = true, units = { player = "SHAMAN" }, known = { [325] = true },
+        readable = SHIELDS, settings = { buffGlow = true } })
+    t.Login()
+    Check("readable and missing: a normal reminder", t.Shown() .. "|" .. tostring(Watched(t, "spell:325")),
+        "spell:325|false")
+    Check("which glows", t.state.glows[IconCell(t, "spell:325")] ~= nil, true)
+    t.state.auras.player = { { 325, 500, 600 } }
+    t.Fire("UNIT_AURA", SECRET, SECRET)
+    t.Advance(0.5)
+    Check("readable and up: gone, though the event was secret", t.Shown(), "")
+    t.Advance(400)
+    Check("and back as it runs out", t.Shown(), "spell:325(t)")
+
+    t = Fixture({ instance = "pvp", units = { player = "SHAMAN" }, known = { [325] = true } })
+    t.state.auras.player = { { 325, 500, 600 } }
+    t.Login()
+    Check("before the auras are hidden: up, nothing shows", t.Shown(), "")
+    t.state.secret = true
+    t.Fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 2)
+    t.Advance(0.5)
+    Check("once they are: the icon joins the row", Watched(t, "spell:325"), true)
+    t.state.secret = false
+    t.Fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 0)
+    t.Advance(0.5)
+    Check("and leaves it after the match", t.Shown(), "")
+
+    t = Fixture({ instance = "party", secret = true, units = { player = "SHAMAN" }, known = { [325] = true } })
+    t.Login()
+    t.Fire("ADDON_RESTRICTION_STATE_CHANGED", 1, 2)
+    t.Advance(0.5)
+    Check("a boss pull still freezes the row", t.Shown(), "")
+
+    t = Fixture({ instance = "pvp", secret = true, bags = { 13510, 13931 }, settings = { consumablesPvP = true } })
+    t.Login()
+    Check("carried consumables show", t.Shown(), "item:13931 item:13510")
+    Check("under the display", Watched(t, "item:13931") and Watched(t, "item:13510"), true)
+    Check("a click drinks nothing, as the flask may be up", IconCell(t, "item:13510").attributes.item1, nil)
+    Check("the hover menu can", IconCell(t, "item:13510").items ~= nil, true)
+    t.state.bags = {}
+    t.Fire("BAG_UPDATE_DELAYED"); t.Advance(0.5)
+    Check("none carried: nothing", t.Shown(), "")
+
+    t = Fixture({ instance = "pvp", secret = true, units = { player = "ROGUE" }, known = { [2842] = true },
+        weapons = { [16] = false, [17] = 1800 } })
+    t.Login()
+    Check("poisons are not auras: read as anywhere", t.Shown() .. "|" .. tostring(Watched(t, "spell:2842")),
+        "spell:2842|false")
+    t.state.weapons[16] = 1800
+    t.Fire("WEAPON_ENCHANT_CHANGED"); t.Advance(0.5)
+    Check("both poisoned: gone", t.Shown(), "")
+
+    t = Fixture({ instance = "pvp", secret = true, units = { player = "HUNTER" }, target = "elite",
+        known = { [13165] = true, [1130] = true }, settings = { personalBuffExtra = "20906" } })
+    t.Login()
+    Check("Hunter's Mark and typed spells cannot be told: left out", t.Shown(), "spell:13165")
+    Check("an aspect's click would turn it off, so it has none", IconCell(t, "spell:13165").attributes.spell1, nil)
+
+    t = Fixture({ instance = "pvp", secret = true, group = "raid", me = "raid1", known = { [9910] = true },
+        units = { raid1 = "DRUID", raid2 = "WARRIOR", player = "DRUID" }, roles = { raid2 = "TANK" },
+        settings = { thornsTankOnly = true } })
+    t.Login()
+    Check("Thorns on tanks: left out", t.Shown(), "")
+
+    local function Raid(readable, auras)
+        return Fixture({ instance = "pvp", secret = true, group = "raid", me = "raid1", known = { [10157] = true },
+            units = { raid1 = "MAGE", raid2 = "PRIEST", raid3 = "DRUID" }, readable = readable, auras = auras,
+            settings = { raidBuffs = true, personalBuffs = false } })
+    end
+    t = Raid({}, { player = {} })
+    t.state.units.player = "MAGE"
+    t.Login()
+    Check("a hidden raid buff you cast: your own copy only", t.Shown() .. "|" .. tostring(Watched(t, "spell:10157")),
+        "spell:10157|true")
+    Check("cast on you", IconCell(t, "spell:10157").attributes.unit1, "player")
+    t = Raid(INTELLECT, { player = {}, raid1 = {}, raid2 = {}, raid3 = SECRET })
+    t.state.unitsSecret = true
+    t.Login()
+    Check("a readable one counts who is missing it, not who cannot be told", t.Shown(), "spell:10157x2")
+
+    t = Fixture({ instance = "pvp", secret = true, noAuraContainer = true, units = { player = "SHAMAN" },
+        known = { [325] = true, [8017] = true }, weapons = { [16] = false } })
+    t.Login()
+    Check("no aura display: hidden buffs are left out, the imbue stays", t.Shown(), "spell:8017")
+
+    t = Raid({}, { player = {} })
+    t.state.units.player = "MAGE"
+    t.Login()
+    local ids = IconCell(t, "spell:10157").watchIDs
+    Check("the camp version covers a hidden raid buff too", ids[1229513] == true and ids[10157] == true, true)
+    t.state.dead = true
+    t.Fire("UNIT_AURA", SECRET, SECRET); t.Advance(0.5)
+    Check("dead: no raid buff icon", t.Shown(), "")
+
+    local all = {}
+    for _, id in ipairs({ 10157, 10156, 1461, 1460, 1459, 23028 }) do all[id] = true end
+    t = Raid(all, { player = {}, raid1 = {}, raid2 = {}, raid3 = {} })
+    t.Set("raidBuffRange", true)
+    t.Set("raidBuffGroupVersions", true)
+    t.state.known[23028] = true
+    t.Login()
+    t.state.lookups = 0
+    t.Fire("UNIT_AURA", SECRET, SECRET); t.Advance(0.5)
+    Check("a refresh asks for each spell on each member once", t.state.lookups, 2 * 6)
+    t.state.auras.raid2 = { { 10157, 500, 600 } }
+    t.Fire("UNIT_AURA", SECRET, SECRET); t.Advance(0.5)
+    Check("and the next one asks again", t.Shown(), "spell:23028x1/2")
+
+    t = Fixture({ instance = "pvp", secret = true, units = { player = "WARLOCK" }, known = { [18788] = true },
+        settings = { personalBuffPicks = { demonicSacrifice = true, demonArmor = false } } })
+    t.Login()
+    Check("Demonic Sacrifice stays up", Watched(t, "spell:18788"), true)
+    Check("but a click must not sacrifice another demon", IconCell(t, "spell:18788").attributes.spell1, nil)
+
+    t = Fixture({ instance = "pvp", secret = true, units = { player = "MAGE" }, readable = setmetatable({}, { __index = function() return true end }),
+        settings = { consumablesPvP = true, onlyIfCarried = false, personalBuffs = false, buffGlow = true,
+            consumablePicks = { flask = false, battle = false, scroll = false, guardian = false } } })
+    t.Login()
+    local food
+    for _, f in ipairs(t.frames) do
+        if rawget(f, "icon") and rawget(f, "count") and f.shown and rawget(f, "watch") and f.watch.enabled then food = f end
+    end
+    Check("food cannot be ruled out by name there, so it is under the display", food ~= nil, true)
+    Check("with no glow", food and t.state.glows[food], nil)
+
+    t = Fixture({ instance = "pvp", secret = true, bags = { 13452 }, readable = Readable(17538),
+        settings = { consumablesPvP = true, personalBuffs = false } })
+    t.Login()
+    local elixir = IconCell(t, "item:13452")
+    Check("an elixir a hidden buff may outrank is under the display", Watched(t, "item:13452"), true)
+    Check("which that buff covers too", elixir and elixir.watchIDs and elixir.watchIDs[1250986], true)
+
+    t = Fixture({ instance = "pvp", secret = true, bags = { 13447 }, readable = Readable(1250989, 17535, 11396, 1250988, 3166),
+        settings = { consumablesPvP = true, personalBuffs = false } })
+    t.Login()
+    Check("Elixir of the Sages reminds in a battleground", IconCell(t, "item:13447") ~= nil, true)
+    Check("and a hidden Arcane Intellect does not cover it", Watched(t, "item:13447"), false)
+
+    t = Fixture({ instance = "pvp", secret = true, bags = { 250337 }, readable = Readable(1250986, 1250940, 1250941, 1250981, 17538),
+        settings = { consumablesPvP = true, personalBuffs = false } })
+    t.Login()
+    Check("nor the Owl, whose crit still counts", IconCell(t, "item:250337") ~= nil and not Watched(t, "item:250337"), true)
+
+    local THORNS = Readable(9910, 9756, 8914, 1075, 782, 467)
+    t = Fixture({ instance = "pvp", secret = true, group = "raid", me = "raid1", known = { [9910] = true }, readable = THORNS,
+        units = { raid1 = "DRUID", raid2 = "WARRIOR", raid3 = "WARRIOR", player = "DRUID" },
+        roles = { raid2 = "TANK", raid3 = "TANK" }, auras = { player = {}, raid1 = {}, raid2 = {}, raid3 = {} },
+        settings = { thornsTankOnly = true, raidBuffs = false } })
+    t.Login()
+    Check("two tanks lack Thorns", t.Shown(), "spell:9910x2")
+    t.state.auras.raid2 = { { 9910, 500, 600 } }
+    t.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", SECRET, SECRET); t.Advance(0.5)
+    Check("your cast on one moves the click to the other", IconCell(t, "spell:9910").attributes.unit1, "raid3")
+
+    t = Fixture({ instance = "pvp", secret = true, units = { player = "SHAMAN" }, known = { [325] = true } })
+    t.state.auras.player = { { 325, 500, 600 } }
+    t.Login()
+    t.state.instance = "none"
+    t.Fire("PLAYER_ENTERING_WORLD"); t.Advance(0.5)
+    Check("left while auras are still secret: the row is kept", t.Shown(), "spell:325")
+    t.state.secret = false
+    t.Fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 0); t.Advance(0.5)
+    Check("and cleared once they are not", t.Shown(), "")
+    Check("outside, nothing listens for restrictions", t.Listening("ADDON_RESTRICTION_STATE_CHANGED"), false)
+
+    local function Linked(readable)
+        local link = Fixture({ instance = "pvp", secret = true, units = { player = "WARLOCK" }, known = { [19028] = true },
+            readable = readable, pet = {}, settings = { personalBuffPicks = { soulLink = true, demonArmor = false } } })
+        link.state.auras.pet = {}
+        link.Login()
+        return link
+    end
+    Check("a hidden Soul Link may be on the demon: left out", Linked({}).Shown(), "")
+    t = Linked(Readable(19028, 25228))
+    Check("a readable one reminds", t.Shown(), "spell:19028")
+    t.state.auras.pet = { { 25228, 1700, 1800 } }
+    t.Fire("UNIT_AURA", "pet"); t.Advance(0.5)
+    Check("and the demon's copy counts", t.Shown(), "")
 end
 
 if failures > 0 then

@@ -9,7 +9,7 @@ local function Read(path)
 end
 
 local function Fixture(badges)
-    local s = { printed = {}, opened = {}, barArgs = {}, abArgs = {}, toggled = 0, unlock = false }
+    local s = { printed = {}, opened = {}, barArgs = {}, abArgs = {}, toggled = 0, unlock = false, frames = {} }
     local ns = {
         UI = {},
         FEATURE_BADGES = badges, BADGES_LIVE = 1,
@@ -28,6 +28,15 @@ local function Fixture(badges)
     local env = setmetatable({
         NaowhForever = ns,
         SlashCmdList = {},
+        hash_SlashCmdList = {},
+        CreateFrame = function()
+            local f = { events = {} }
+            function f:RegisterEvent(e) self.events[e] = true end
+            function f:UnregisterAllEvents() self.events = {} end
+            function f:SetScript(_, fn) self.onEvent = fn end
+            s.frames[#s.frames + 1] = f
+            return f
+        end,
         print = function(msg) s.printed[#s.printed + 1] = msg end,
         strtrim = function(t) return (t:gsub("^%s+", ""):gsub("%s+$", "")) end,
     }, { __index = _G })
@@ -41,6 +50,11 @@ local function Fixture(badges)
     ns.Options.OpenModule = function(mod) s.opened[#s.opened + 1] = mod.command or mod.name end
     Load("Core/Commands.lua")
     s.ns, s.env = ns, env
+    function s.fire(event)
+        for _, f in ipairs(s.frames) do
+            if f.events[event] then f.onEvent(f, event) end
+        end
+    end
     return s
 end
 
@@ -110,6 +124,207 @@ do
 end
 
 do
+    local s = Fixture(0)
+    local placed = {}
+    s.ns.PlaceWaypoint = function(title, map, x, y) placed[#placed + 1] = { title, map, x, y } end
+    local map = 1429
+    s.env.C_Map = { GetBestMapForUnit = function() return map end }
+    local nf = s.env.SlashCmdList.NAOWHFOREVER
+    nf("help")
+    check("/nf help names /nf way", Printed(s, "/nf way"))
+    nf("way 45.2 67.8")
+    check("/nf way x y places a Waypoint on your map", placed[1][1] == "Waypoint" and placed[1][2] == 1429
+        and placed[1][3] == 45.2 and placed[1][4] == 67.8)
+    nf("WAY 45.2, 67.8 Big Tree")
+    check("a comma between them and a name, kept as typed", placed[2][1] == "Big Tree" and placed[2][3] == 45.2
+        and placed[2][4] == 67.8)
+    nf("way 45,2 67,8")
+    check("decimal commas are decimals", placed[3][3] == 45.2 and placed[3][4] == 67.8 and placed[3][1] == "Waypoint")
+    local before = #s.printed
+    for _, bad in ipairs({ "way", "way 45", "way abc", "way 101 5", "way 5 101" }) do nf(bad) end
+    check("missing or out-of-range numbers print the usage and place nothing", #placed == 3
+        and #s.printed == before + 5 and s.printed[#s.printed]:find("/nf way", 1, true))
+    map = nil
+    nf("way 10 10")
+    check("no map here says so", #placed == 3 and s.printed[#s.printed]:find("not on a map", 1, true))
+end
+
+-- Zone names (any case) and #mapIDs, here, x,y with no space, and several /way lines in one go.
+do
+    local s = Fixture(0)
+    local placed, routes = {}, {}
+    s.ns.PlaceWaypoint = function(title, map, x, y) placed[#placed + 1] = { title, map, x, y } end
+    s.ns.PlaceWaypointRoute = function(title, stops) routes[#routes + 1] = { title = title, stops = stops } end
+    local shared = {}
+    local placesEnv = setmetatable({ _G = { NaowhForever = { Shared = shared } }, Enum = { UIMapType = { Zone = 3 } },
+        C_Map = {
+            GetBestMapForUnit = function() return 1429 end,
+            GetMapInfo = function(map)
+                return ({ [1429] = { mapID = 1429, parentMapID = 1415 }, [1415] = { mapID = 1415, parentMapID = 947 },
+                    [947] = { mapID = 947, parentMapID = 0 } })[map]
+            end,
+            GetMapChildrenInfo = function()
+                return { { mapID = 1429, name = "Elwynn Forest" }, { mapID = 1453, name = "Stormwind City" } }
+            end,
+        } }, { __index = _G })
+    for _, path in ipairs({ "Shared/Data/SameMaps.lua", "Shared/Game/Places.lua" }) do
+        local chunk = assert(loadfile(path))
+        setfenv(chunk, placesEnv)
+        chunk()
+    end
+    s.ns.Shared = shared
+    s.env.C_Map = {
+        GetBestMapForUnit = function() return 1426 end,
+        GetPlayerMapPosition = function() return { x = 0.4125, y = 0.655 } end,
+        GetMapInfo = function(map) if map == 1453 then return { mapID = map } end end,
+    }
+    local nf = s.env.SlashCmdList.NAOWHFOREVER
+    nf("way Elwynn Forest 45.2 67.8 Goldshire")
+    check("a zone's name before the numbers puts it on that zone", placed[1][1] == "Goldshire" and placed[1][2] == 1429
+        and placed[1][3] == 45.2 and placed[1][4] == 67.8)
+    nf("way stormwind city 50 50")
+    check("in any case", placed[2][2] == 1453 and placed[2][1] == "Waypoint")
+    nf("way #1453 40 60 Bank")
+    check("a #mapID works too", placed[3][2] == 1453 and placed[3][1] == "Bank" and placed[3][3] == 40)
+    nf("way 45.2,67.8")
+    check("x,y with no space is two numbers", placed[4][2] == 1426 and placed[4][3] == 45.2 and placed[4][4] == 67.8)
+    nf("way here")
+    check("here is where you stand", placed[5][2] == 1426 and math.abs(placed[5][3] - 41.25) < 0.001
+        and math.abs(placed[5][4] - 65.5) < 0.001 and placed[5][1] == "Waypoint")
+    nf("way HERE My Camp")
+    check("with its name", placed[6][1] == "My Camp")
+    local before = #s.printed
+    nf("way #99999 40 60")
+    nf("way Nowhere Land 40 60")
+    check("an unknown map or zone says so and places nothing", #placed == 6 and #s.printed == before + 2
+        and s.printed[before + 1] == "No zone called #99999." and s.printed[before + 2] == "No zone called Nowhere Land.")
+    nf("way 10 20 Camp /way Elwynn Forest 30 40 Mine\n/way 50 60")
+    local route = routes[1]
+    check("several /way lines at once are one route", #placed == 6 and route and #route.stops == 3
+        and route.stops[1][1] == "Camp" and route.stops[2][2] == 1429 and route.stops[2][1] == "Mine"
+        and route.stops[3][3] == 50 and route.stops[3][2] == 1426)
+    nf("way 10 20 /way 999 1")
+    check("one bad line places none of them", #routes == 1 and #placed == 6
+        and s.printed[#s.printed]:find("/nf way", 1, true))
+end
+
+do
+    local s = Fixture(0)
+    local env, ns, db, char, target = s.env, s.ns, {}, "A"
+    ns.AccountSettings = function() return db end
+    ns.CharKey = function() return char end
+    ns.PlaceWaypoint = function(title) target = title; return true end
+    ns.Shared = { Places = { Zone = function() end } }
+    env.InCombatLockdown = function() return false end
+    env.issecretvalue = env.InCombatLockdown
+    env.CreateVector2D = function(x, y) return { x = x, y = y } end
+    env.UnitPosition = function() return 0, 0, 0, 1 end
+    env.C_Map = {
+        GetMapInfo = function(id) if id == 1453 then return { name = "City" } end end,
+        CanSetUserWaypointOnMap = function() return true end,
+        GetWorldPosFromMapPos = function(_, pos) return 1, pos end,
+    }
+    ns.CanPlaceWaypoint = env.C_Map.CanSetUserWaypointOnMap
+    setfenv(assert(loadfile("Core/Navigation.lua")), env)()
+    local n = ns.Navigation
+    local nf = env.SlashCmdList.NAOWHFOREVER
+    nf("way #1453 50 50 Far")
+    nf("way #1453 10 10 Near")
+    check("slash commands retain separate stops", #n.Visible() == 2 and target == "Near")
+    local list, _, duplicates = n.Parse("/way #1453 10 10 One\r\n/tway #1453 10 10 Same /nf way #1453 20 20 Two")
+    check("import deduplicates by location", list and #list == 2 and duplicates == 1)
+    check("export round trip", n.Parse(n.Export(list))[2][1] == "Two")
+    check("reject invalid or unsafe drafts", not n.Parse("/way #1453 10 10 Test\n/way #1453 150 0 Bad")
+        and not n.Parse("/way #1453 0 0 |Hbad") and not n.Parse("/way #999999 10 10 Unknown"))
+    check("import leaves current list intact", n.Visible()[1][1] == "Far")
+    check("normalized bridge validates", not ns.WaypointAPI.AddWaypoint(1453, 10, 20))
+    check("queue distinct, reject duplicate", ns.WaypointAPI.AddWaypoint(1453, 0.7, 0.7, { queue = true })
+        and not n.Add(list[1]))
+    n.Current().stops[3].hidden = true
+    target = nil
+    n.Search("closest")
+    check("nearest works with Journeys disabled", target == "Near")
+    ns.Journeys = { On = function() return true end, Walk = { Ready = function() end, StartBudget = function() end },
+        Guide = { Estimator = function() return function(to) return to.x == 0.5 and 1 or 10 end end } }
+    n.Search("fastest")
+    check("fastest uses travel estimates", target == "Far")
+    n.Set({ list[1], n.Visible()[1], n.Current().stops[3] })
+    n.Search("optimize")
+    check("order visible stops only", n.Visible()[1][1] == "Far" and n.Current().stops[3].hidden)
+    n.account, n.Current().account = true, true
+    check("save trip and favorite", n.Save("Run") and n.Add(list[1], true))
+    char = "B"
+    check("character stops private, shared library visible", #n.Visible() == 0 and #n.Library().routes == 1
+        and #n.Library().stops == 1)
+    char = "A"
+    env.IsInRaid = env.InCombatLockdown
+    env.LE_PARTY_CATEGORY_INSTANCE = 2
+    env.IsInGroup = function(category) return not category end
+    env.C_ChatInfo = { RegisterAddonMessagePrefix = function() return true end }
+    env.UnitGUID = function() return "Player-1-AAA" end
+    env.GetTime = function() return 15 end
+    ns.SenderIs = function(sender) return sender == "Friend" end
+    n.Refresh = function() end
+    setfenv(assert(loadfile("Core/PartyRoutes.lua")), env)()
+    local frame = s.frames[#s.frames]
+    local function Receive(sender, i)
+        frame.onEvent(frame, "CHAT_MSG_ADDON", "NFRoute1", "Player-1-BBB 42 " .. i .. " 2 " .. n.Line(list[i]), "PARTY", sender)
+    end
+    Receive("Friend", 1)
+    n.Listen(true)
+    Receive("Other", 1)
+    Receive("Friend", 2)
+    check("party route requires opt-in and verified first packet", not n.offer)
+    Receive("Friend", 1)
+    Receive("Friend", 2)
+    check("party route awaits review", n.offer and #n.offer.stops == 2 and n.Visible()[1][1] == "Far")
+    local links = {}
+    local function Ignore() end
+    local view = { Note = Ignore, Fit = Ignore, Add = Ignore, Clear = function() links = {} end }
+    function view:SectionLink(_, label, action) links[label] = action end
+    ns.Shared.View = { Report = function(_, _, _, _, draw)
+        local function Present() draw(view) end
+        return { Present = Present, Update = Present, Hide = Ignore }
+    end }
+    setfenv(assert(loadfile("Core/WaypointManager.lua")), env)()
+    target = nil
+    n.Open()
+    links.Review()
+    check("review never starts or replaces a route", not target and n.Visible()[1][1] == "Far")
+    links["Replace current list"]()
+    check("replacement requires a separate start", not target and n.Visible()[1][1] == "One" and links["Start route"])
+    n.offer = { sender = "Friend", stops = list }
+    env.wipe = function(t) for k in pairs(t) do t[k] = nil end end
+    s.fire("GROUP_ROSTER_UPDATE")
+    check("roster change inside the party keeps the offered route", n.offer)
+    env.IsInGroup = function() return false end
+    s.fire("GROUP_ROSTER_UPDATE")
+    check("leaving the party clears the offered route", not n.offer)
+end
+
+-- /way is ours only when no other addon has it by login.
+do
+    local s = Fixture(0)
+    check("nothing is taken before login", s.env.SLASH_NAOWHFOREVERWAY1 == nil)
+    s.fire("PLAYER_LOGIN")
+    check("then /way is ours", s.env.SLASH_NAOWHFOREVERWAY1 == "/way" and s.env.SlashCmdList.NAOWHFOREVERWAY ~= nil)
+    local placed
+    s.ns.PlaceWaypoint = function(title, map, x, y) placed = { title, map, x, y } end
+    s.env.C_Map = { GetBestMapForUnit = function() return 1429 end }
+    s.env.SlashCmdList.NAOWHFOREVERWAY("45 67")
+    check("and places the waypoint as /nf way does", placed and placed[2] == 1429 and placed[3] == 45 and placed[4] == 67)
+    local t = Fixture(0)
+    t.env.SLASH_OTHERWAY1, t.env.SLASH_OTHERWAY2 = "/tt", "/WAY"
+    t.env.SlashCmdList.OTHERWAY = function() end
+    t.fire("PLAYER_LOGIN")
+    check("another addon's /way is left alone", t.env.SlashCmdList.NAOWHFOREVERWAY == nil and t.env.SLASH_NAOWHFOREVERWAY1 == nil)
+    local u = Fixture(0)
+    u.env.hash_SlashCmdList["/WAY"] = function() end
+    u.fire("PLAYER_LOGIN")
+    check("even once the chat box has filed it away", u.env.SlashCmdList.NAOWHFOREVERWAY == nil)
+end
+
+do
     local s = Fixture(1)
     s.env.SlashCmdList.NAOWHFOREVER("help")
     check("with badges live, /nf help names /nf badges id", Printed(s, "/nf badges id"))
@@ -131,6 +346,14 @@ do
     check("/nf ab on its own passes no name", s.abArgs[2] == "")
     list.NAOWHFOREVERJOURNAL("")
     check("a module command opens its module", s.opened[3] == "journal")
+    list.NAOWHFOREVERJOURNAL("brd")
+    check("/nfdj brd without the Dungeon Journal loaded opens the module", s.opened[4] == "journal")
+    local asked
+    s.ns.JournalCommand = function(text) asked = text end
+    list.NAOWHFOREVERJOURNAL(" sm cath ")
+    check("/nfdj sm cath hands the Journal its words", asked == "sm cath" and #s.opened == 4)
+    nf("help")
+    check("/nf help names /nfdj with a dungeon", Printed(s, "/nfdj <name>"))
 end
 
 local bindings = Read("Bindings.xml")
@@ -138,6 +361,24 @@ check("a key binding for the HUD Editor",
     bindings:find('<Binding name="NAOWHFOREVER_HUD" category="BINDING_HEADER_NAOWHFOREVER">'
         .. "NaowhForever_ToggleHudEditor()</Binding>", 1, true))
 check("with its name", Fixture(0).env.BINDING_NAME_NAOWHFOREVER_HUD ~= nil)
+check("a key binding for the Run Panel",
+    bindings:find('<Binding name="NAOWHFOREVER_RUNPANEL" category="BINDING_HEADER_NAOWHFOREVER">'
+        .. "NaowhForever_ToggleRunPanel()</Binding>", 1, true))
+do
+    local t = Fixture(0)
+    check("with its name", t.env.BINDING_NAME_NAOWHFOREVER_RUNPANEL ~= nil)
+    t.env.NaowhForever_ToggleRunPanel()
+    check("which says so while the Dungeon Journal is not loaded", t.printed[#t.printed]:find("Dungeon Journal", 1, true))
+end
+check("a key binding for Gold per Hour",
+    bindings:find('<Binding name="NAOWHFOREVER_GOLDPERHOUR" category="BINDING_HEADER_NAOWHFOREVER">'
+        .. "NaowhForever_ToggleGoldPerHour()</Binding>", 1, true))
+do
+    local t = Fixture(0)
+    check("with its name", t.env.BINDING_NAME_NAOWHFOREVER_GOLDPERHOUR ~= nil)
+    t.env.NaowhForever_ToggleGoldPerHour()
+    check("which says so while Quality of Life is not loaded", t.printed[#t.printed]:find("Quality of Life", 1, true))
+end
 check("a key binding for the Training Planner",
     bindings:find('<Binding name="NAOWHFOREVER_TRAINING" category="BINDING_HEADER_NAOWHFOREVER">'
         .. "NaowhForever_ToggleTraining()</Binding>", 1, true))
@@ -253,6 +494,39 @@ do
             .. ':LeftButton" category="BINDING_HEADER_NAOWHFOREVER"/>', 1, true) ~= nil)
         check("named Trinket " .. i, t.env["BINDING_NAME_CLICK " .. button .. ":LeftButton"] == "Trinket " .. i)
     end
+end
+
+do
+    local t = Fixture(0)
+    local env, shop = t.env
+    local run = env.SlashCmdList.NAOWHFOREVER
+    t.ns.OpenRaidReady = function(open) shop = open end
+    t.ns.OpenAltDashboard = function() shop = "alts" end
+    t.ns.OpenUpgradePlanner = function() shop = "upgrades" end
+    run("alts")
+    check("opens the dashboard", shop == "alts")
+    run("upgrades")
+    check("opens the planner", shop == "upgrades")
+    run("ready")
+    check("ready opens the checks", shop == false)
+    run("raidshop")
+    check("raidshop opens shopping", shop == true)
+    env.InCombatLockdown = function() return false end
+    env.Enum = { AddOnProfilerMetric = { RecentAverageTime = 1, PeakTime = 2, CountTimeOver5Ms = 3 } }
+    run("perf")
+    check("missing profiler", Printed(t, "unavailable"))
+    env.C_AddOnProfiler = {
+        GetApplicationMetric = function() return 10 end,
+        GetAddOnMetric = function(_, metric) return metric == 1 and 0.25 or 2 end,
+    }
+    env.C_AddOns = {
+        GetNumAddOns = function() return 3 end, IsAddOnLoaded = function() return true end,
+        GetAddOnInfo = function(i) return ({ "NaowhForever", "Other", "NaowhForever_RaidTools" })[i] end,
+    }
+    env.GetAddOnMemoryUsage = function() return 1024 end
+    env.UpdateAddOnMemoryUsage = function() end
+    run("perf")
+    check("only this suite as a fraction of frame time", Printed(t, "0.500 ms (5.00% of frame), 2.0 MB"))
 end
 
 local toc = Read("NaowhForever.toc")

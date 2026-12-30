@@ -385,7 +385,7 @@ end
 
 function ns.OpenSpellEfficiencyReport()
     if not window then Build() end
-    window:SetScale(ns.UIScale())
+    window:SetScale(ns.UIScale(window))
     window:Show()
     window.backdrop:Paint(1)
     view:Redraw()
@@ -396,6 +396,7 @@ function ns.ToggleSpellEfficiencyReport()
 end
 
 ns.RegisterMinimapFeature({
-    id = "SpellEfficiency", name = "Mana Efficiency", icon = "Interface\\Icons\\Spell_Holy_LesserHeal",
+    id = "SpellEfficiency", module = "NaowhForever_QoL", switch = "spellEfficiency",
+    name = "Mana Efficiency", icon = "Interface\\Icons\\Spell_Holy_LesserHeal",
     open = ns.ToggleSpellEfficiencyReport, tooltip = "Click to open or close Mana Efficiency.",
 })

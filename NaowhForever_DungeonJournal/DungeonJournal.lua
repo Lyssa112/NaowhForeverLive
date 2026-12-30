@@ -14,6 +14,12 @@ local WING_MAPS = {
     [303] = "ScarletMonasteryLibrary",
     [304] = "ScarletMonasteryArmory",
     [305] = "ScarletMonasteryCathedral",
+    [235] = "DireMaulNorth",
+    [236] = "DireMaulWest",
+    [237] = "DireMaulWest",
+    [238] = "DireMaulWest",
+    [239] = "DireMaulEast",
+    [240] = "DireMaulEast",
 }
 local SUBZONES = {
     ["Chamber of Atonement"] = "ScarletMonasteryGraveyard",
@@ -42,7 +48,24 @@ local SUBZONES = {
     ["The Furnace"] = "UpperBlackrockSpire",
     ["The Molten Span"] = "UpperBlackrockSpire",
     ["The Rookery"] = "UpperBlackrockSpire",
+    ["Warpwood Quarter"] = "DireMaulEast",
+    ["The Shrine of Eldretharr"] = "DireMaulEast",
+    ["The Hidden Reach"] = "DireMaulEast",
+    ["The Conservatory"] = "DireMaulEast",
+    ["Capital Gardens"] = "DireMaulWest",
+    ["Court of the Highborne"] = "DireMaulWest",
+    ["Prison of Immol'thar"] = "DireMaulWest",
+    ["Gordok Commons"] = "DireMaulNorth",
+    ["Halls of Destruction"] = "DireMaulNorth",
+    ["Gordok's Seat"] = "DireMaulNorth",
 }
+local SPLITS = { DireMaul = { english = "Dire Maul", into = { "DireMaulEast", "DireMaulWest", "DireMaulNorth" } } }
+local SPLIT_DONE_KEY = "journalSplitDone"
+local RECORD_STORES = { "journalRuns", "journalLoot" }
+local TRASH_KEY, PINS_KEY, BIS_KEY = "journalTrash", "journalMapPins", "bisLists"
+local ENTRANCE_KEY = "entrance"
+local MOVED_WING = 1
+local TEXT_ADDON = "NaowhForever_DungeonJournalText"
 
 local TEXT_TURNED_ON = ns.L("Dungeon Journal turned on. Turn it off in its settings page.")
 local TEXT_ENTRANCE = ns.L(" (entrance)")
@@ -59,9 +82,27 @@ local S = ns.UI.ModuleSettings("journal", {
     mapQuestPins = F.mapQuestPins,
     lootFinder = F.lootFinder,
     crafting = F.crafting,
+    itemSets = F.itemSets,
     newLayout = F.newLayout,
     runPanel = F.runPanel,
+    runsTab = F.runsTab,
+    undermineReals = F.undermineReals,
+    runSharing = F.runSharing,
+    runSync = F.runSync,
+    speedrunSplits = F.speedrunSplits,
+    splitsAlpha = 1,
+    splitsScale = 1,
+    splitsWidth = 340,
+    splitsEveryRaid = false,
+    splitsHideBest = false, splitsHideDelta = false, splitsHidePending = false,
+    splitsTitleFont = "", splitsTitleFontSize = 16, splitsTitleOutline = "",
+    splitsTimerFont = "", splitsTimerFontSize = 28, splitsTimerOutline = "OUTLINE",
+    splitsBestFont = "", splitsBestFontSize = 13, splitsBestOutline = "",
+    splitsBossFont = "", splitsBossFontSize = 14, splitsBossOutline = "",
+    splitsTimeFont = "", splitsTimeFontSize = 14, splitsTimeOutline = "",
+    splitsDeltaFont = "", splitsDeltaFontSize = 13, splitsDeltaOutline = "",
     runCompact = false,
+    runLocked = false,
     runAlpha = 1,
     runScale = 1,
     mapSize = 1,
@@ -77,10 +118,20 @@ local S = ns.UI.ModuleSettings("journal", {
     dungeonArt = true,
     showKeys = true,
     rareAlertSound = true,
+    rareAlertSoundKey = "file:gruntlinghorn",
     questHelp = true,
+    showBreadcrumbs = F.showBreadcrumbs,
+    pvpGuide = F.pvpGuide,
     questsOpen = true,
+    breadcrumbsOpen = false,
     showDoneQuests = false,
     showLowQuests = false,
+    hideUnconfirmed = false,
+    hideUnavailable = false,
+    showHiddenQuests = false,
+    hiddenQuests = {},
+    foldSharedLoot = false,
+    sharedLootOpen = false,
     bossTipOpen = true,
     bossQuestsOpen = true,
     bossAbilitiesOpen = true,
@@ -89,6 +140,7 @@ local S = ns.UI.ModuleSettings("journal", {
     hideCompleted = false,
     trackerAlpha = 1,
     trackerScale = 1,
+    trackerGrow = "auto",
     listHidden = false,
     closedGroup1 = false,
     closedGroup2 = false,
@@ -98,9 +150,13 @@ local S = ns.UI.ModuleSettings("journal", {
     showHorde = true,
     shareRequests = true,
     acceptShared = false,
+    partyQuests = F.partyQuests,
+    partyOpen = true,
+    pickUpRoute = F.pickUpRoute,
     trackerAuto = true,
     trackerSkipMaxLevel = false,
     trackerLogOnlyMaxLevel = false,
+    trackerByZone = false,
     hideGameTracker = false,
     trackerOutside = false,
 })
@@ -108,6 +164,7 @@ ns.JournalSettings = S
 
 local J = { Settings = S }
 ns.Journal = J
+ns.LoadOnFirstUse(J, "QuestText", TEXT_ADDON, {})
 
 J.OPTION_GROUPS = {
     { title = ns.L("What it lists"), options = {
@@ -126,11 +183,20 @@ J.OPTION_GROUPS = {
         { key = "lootMinLevel", to = "lootMaxLevel", label = "Level Range",
           tooltip = "Only the loot for these required levels; an empty box is no limit." },
         { key = "hideCompleted", label = "Hide Completed Dungeons", hides = true,
-          tooltip = "Leaves the dungeons whose quests you have all handed in off the list." },
+          tooltip = "Leaves off the dungeons whose quests are all handed in, or, with no quests, "
+              .. "that you have cleared." },
         { key = "showDoneQuests", label = "Show Done Quests",
           tooltip = "Dungeon Quests also lists the ones you have handed in, with where they start." },
         { key = "showLowQuests", label = "Show Low-Level Quests",
           tooltip = "Dungeon Quests also lists the ones that have gone grey for your level." },
+        { key = "hideUnconfirmed", label = "Hide Unconfirmed Quests",
+          tooltip = "Leaves off the quests no one has confirmed yet, so they never count as left to do." },
+        { key = "hideUnavailable", label = "Hide Unavailable Quests",
+          tooltip = "Leaves off the quests Forever does not offer yet." },
+        { key = "showHiddenQuests", label = "Show Hidden Quests",
+          tooltip = "Lists the quests you hid by right-clicking them, so you can unhide them." },
+        { key = "foldSharedLoot", label = "Fold Shared Loot",
+          tooltip = "Lists the random drops several bosses share once, under Shared Loot, not under each boss." },
     } },
     { title = ns.L("Dungeons Listed"), newLayout = true, options = {
         { key = "showAlliance", label = "Alliance", hides = false, other = "showHorde",
@@ -147,6 +213,7 @@ J.RANK = { key = "PvPRank", name = ns.L("PvP Rank"), tab = "pvp", rank = true }
 J.TABS = FACTION_TABS
 J.NotYet = {}
 J.CharacterData = ns.Shared.CharacterData
+J.SPLITS = SPLITS
 
 local ordered, byKey, byEnglish = {}, {}, {}
 local newBosses = {}
@@ -156,11 +223,24 @@ local factions = { reputation = {}, pvp = {} }
 local byZone, byBattleground
 local inFront = {}
 local lastWing = {}
+local seenWing = {}
 local EMPTY = {}
+local zoneNamed = {}
+local lowerNames = {}
 
 local function Localize(dungeon)
     local name = ns.L(dungeon.name)
-    if name == dungeon.name and dungeon.instance then name = GetRealZoneText(dungeon.instance) end
+    local instance = dungeon.instance
+    if name == dungeon.name and instance then
+        local first = zoneNamed[instance]
+        if first == nil then
+            name = GetRealZoneText(instance)
+            zoneNamed[instance] = dungeon
+        elseif first then
+            first.name = first.english
+            zoneNamed[instance] = false
+        end
+    end
     dungeon.name = name
     if dungeon.area then dungeon.zone = C_Map.GetAreaInfo(dungeon.area) end
     local names = J.Names
@@ -198,7 +278,7 @@ local function FactionQuests(faction)
     for _, chain in ipairs(faction.chains or EMPTY) do
         for _, id in ipairs(chain) do J.QuestChains[id] = chain end
     end
-    return { quests = quests }
+    return { quests = quests, everyStep = true }
 end
 
 local function LinkDungeons(faction)
@@ -339,6 +419,24 @@ function J.Get(key)
     return byKey[key]
 end
 
+function J.IsAlias(dungeon, query)
+    local aliases = J.Aliases[dungeon.key] or EMPTY
+    for i = 1, #aliases do
+        if aliases[i] == query then return true end
+    end
+    return false
+end
+
+function J.NameMatches(dungeon, query)
+    if J.IsAlias(dungeon, query) then return true end
+    local lower = lowerNames[dungeon]
+    if not lower then
+        lower = dungeon.name:lower()
+        lowerNames[dungeon] = lower
+    end
+    return lower:find(query, 1, true) ~= nil
+end
+
 function J.PlaceName(english)
     local dungeon = byEnglish[english]
     if dungeon then return dungeon.name end
@@ -360,10 +458,114 @@ function J.Boss(npc)
     if boss then return boss, dungeonOf[boss] end
 end
 
+local function WingOfEncounters(kills)
+    if type(kills) ~= "table" then return end
+    for _, dungeon in ipairs(ordered) do
+        for _, wing in ipairs(dungeon.wings) do
+            for _, boss in ipairs(wing.bosses) do
+                if boss.encounters and kills[boss.encounters[1]] then return dungeon.key end
+            end
+        end
+    end
+end
+
+local function WingOfBoss(english)
+    for _, dungeon in ipairs(ordered) do
+        for _, wing in ipairs(dungeon.wings) do
+            for _, boss in ipairs(wing.bosses) do
+                if boss.english == english and not boss.trash then return dungeon.key end
+            end
+        end
+    end
+end
+
+local function Tables(t)
+    return type(t) == "table" and t or EMPTY
+end
+
+local function MoveRecords(account, old, into)
+    local totals = type(account[TRASH_KEY]) == "table" and account[TRASH_KEY] or nil
+    for _, store in ipairs(RECORD_STORES) do
+        for _, list in pairs(Tables(account[store])) do
+            for _, record in pairs(Tables(list)) do
+                if type(record) == "table" and record.dungeon == old then
+                    local wing = type(record.wing) == "number" and into[record.wing]
+                    record.dungeon = wing or WingOfEncounters(record.kills) or WingOfBoss(record.boss) or into[1]
+                    if record.wing then record.wing = MOVED_WING end
+                    local trash = record.done and tonumber(record.trash)
+                    if totals and trash and trash > (totals[record.dungeon] or 0) then totals[record.dungeon] = trash end
+                end
+            end
+        end
+    end
+    if totals then totals[old] = nil end
+end
+
+local function MovePins(account, old, into)
+    local all = account[PINS_KEY]
+    local placed = type(all) == "table" and all[old]
+    if type(placed) ~= "table" then return end
+    for key, spot in pairs(placed) do
+        for _, wingKey in ipairs(into) do
+            local map = J.Maps[wingKey]
+            if map and (map.pins[key] or key == ENTRANCE_KEY and map.entrance) then
+                all[wingKey] = all[wingKey] or {}
+                if all[wingKey][key] == nil then all[wingKey][key] = spot end
+            end
+        end
+    end
+    all[old] = nil
+end
+
+local function Rerouted(route, old, names)
+    if type(route) ~= "table" then return route end
+    local out, seen = {}, {}
+    for _, name in ipairs(route) do
+        if name == old then
+            for _, wingName in ipairs(names) do
+                if not seen[wingName] then out[#out + 1], seen[wingName] = wingName, true end
+            end
+        elseif not seen[name] then
+            out[#out + 1], seen[name] = name, true
+        end
+    end
+    return out
+end
+
+local function MoveRoutes(account, old, names)
+    for _, store in pairs(Tables(account[BIS_KEY])) do
+        for _, list in pairs(Tables(type(store) == "table" and store.lists)) do
+            if type(list) == "table" then
+                list.route = Rerouted(list.route, old, names)
+                for _, parked in pairs(Tables(list.bySpec)) do
+                    if type(parked) == "table" then parked.route = Rerouted(parked.route, old, names) end
+                end
+            end
+        end
+    end
+end
+
+local function MoveSplitKeys()
+    local account = ns.AccountSettings()
+    local done = type(account[SPLIT_DONE_KEY]) == "table" and account[SPLIT_DONE_KEY] or {}
+    account[SPLIT_DONE_KEY] = done
+    for old, split in pairs(SPLITS) do
+        if not done[old] then
+            local names = {}
+            for i, key in ipairs(split.into) do names[i] = byKey[key] and byKey[key].english or key end
+            MoveRecords(account, old, split.into)
+            MovePins(account, old, split.into)
+            MoveRoutes(account, split.english, names)
+            done[old] = true
+        end
+    end
+end
+
 function J.Current()
     local inInstance, kind = IsInInstance()
     if not (inInstance and (kind == "party" or kind == "raid")) then
         wipe(lastWing)
+        wipe(seenWing)
         return
     end
     Joined()
@@ -371,12 +573,20 @@ function J.Current()
     local list = byMap[id] or byName[name]
     if not list or not list[2] then return list end
     local subzone = GetSubZoneText()
-    local key = WING_MAPS[C_Map.GetBestMapForUnit("player")]
+    local key = seenWing[id] or WING_MAPS[C_Map.GetBestMapForUnit("player")]
         or SUBZONES[J.Names and J.Names.subzones[subzone] or subzone]
         or lastWing[id]
     lastWing[id] = key
     if not key or list[1].key == key then return list end
     return InFront(key, list)
+end
+
+function J.SawNpc(npc)
+    local id = select(INSTANCE_ID, GetInstanceInfo())
+    local dungeon = byKey[J.WingNpcs[npc]]
+    if not dungeon or dungeon.instance ~= id then return false end
+    seenWing[id] = dungeon.key
+    return true
 end
 
 function J.FactionsHere(out)
@@ -463,3 +673,4 @@ function J.TurnOn()
 end
 
 ns.OnApply(SplitOpacity)
+ns.OnApply(MoveSplitKeys)

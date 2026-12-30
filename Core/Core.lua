@@ -4,6 +4,7 @@ local ADDON_NAME = ...
 local MODULE_KEY = "NaowhForever"
 local MEDIA = "Interface\\AddOns\\NaowhForever\\Core\\Media\\"
 local NAOWH_FONT = MEDIA .. "Fonts\\Naowh.ttf"
+local PT_SANS_FONT = MEDIA .. "Fonts\\PTSans-Regular.ttf"
 local NAOWH_GRADIENT = MEDIA .. "NaowhGradient.tga"
 local NAOWH_REVERSE_GRADIENT = MEDIA .. "NaowhReverseGradient.tga"
 local PRINT_LOGO_PATH = MEDIA .. "LogoAddon.tga"
@@ -107,6 +108,45 @@ if ns.LOCALE ~= ENGLISH then
     C_AddOns.LoadAddOn(LOCALE_ADDON)
 end
 
+do
+    local waiting = {}
+    local TURNED_OFF = "DISABLED"
+
+    local function LoadFirst(t, key)
+        local entry = waiting[t] and waiting[t][key]
+        if not entry then return nil end
+        local loaded, reason = C_AddOns.LoadAddOn(entry.addon)
+        if reason == TURNED_OFF then
+            C_AddOns.EnableAddOn(entry.addon, UnitGUID("player"))
+            loaded, reason = C_AddOns.LoadAddOn(entry.addon)
+        end
+        for owner, keys in pairs(waiting) do
+            for k, e in pairs(keys) do
+                if e.addon == entry.addon then
+                    keys[k] = nil
+                    if not loaded or rawget(owner, k) == nil then rawset(owner, k, e.fallback) end
+                end
+            end
+            if next(keys) == nil then
+                waiting[owner] = nil
+                setmetatable(owner, nil)
+            end
+        end
+        if not loaded then ns.Print(ADDON_LOAD_FAILED:format(entry.addon, _G["ADDON_" .. reason])) end
+        return rawget(t, key)
+    end
+
+    local LAZY = { __index = LoadFirst }
+
+    function ns.LoadOnFirstUse(t, key, addon, fallback)
+        if not waiting[t] then
+            waiting[t] = {}
+            setmetatable(t, LAZY)
+        end
+        waiting[t][key] = { addon = addon, fallback = fallback }
+    end
+end
+
 local catalog = {}
 for key, text in pairs(_G.NaowhForeverLocale or {}) do
     if text ~= true then catalog[key] = text end
@@ -141,7 +181,7 @@ function ns.Lower(text)
     return (text:lower():gsub(LATIN_CAPITAL, LatinLower))
 end
 
-ns.CODE_BUILD = "1.5.1"
+ns.CODE_BUILD = "3.4.0"
 
 ns.THEME = {
     bg     = { r = 0x19 / 255, g = 0x1b / 255, b = 0x1d / 255 },
@@ -544,6 +584,7 @@ end
 local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
 if LSM then
     LSM:Register("font", "Naowh", NAOWH_FONT, LSM.LOCALE_BIT_ruRU + LSM.LOCALE_BIT_western)
+    LSM:Register("font", "PT Sans", PT_SANS_FONT, LSM.LOCALE_BIT_ruRU + LSM.LOCALE_BIT_western)
     LSM:Register("statusbar", "Naowh Gradient", NAOWH_GRADIENT)
     LSM:Register("statusbar", "Naowh Reverse Gradient", NAOWH_REVERSE_GRADIENT)
 end
@@ -669,6 +710,7 @@ local function Register(region, fit)
     fitters[owner][region] = fit
     fit(OnePixel(region))
 end
+ns.FitPixels = Register
 
 function ns.Hairline(tex, axis)
     Register(tex, function(px)
@@ -744,7 +786,14 @@ local function ClampOffscreen(frame, w, h)
     frame:SetClampRectInsets(w * OFFSCREEN, -w * OFFSCREEN, 0, h * OFFSCREEN)
 end
 
+function ns.WindowsOnScreen()
+    local on = ns.AccountSettings().windowsOnScreen
+    if on == nil then return ns.FEATURES.account.windowsOnScreen end
+    return on
+end
+
 function ns.AllowOffscreen(frame)
+    if ns.WindowsOnScreen() then return end
     ClampOffscreen(frame, frame:GetWidth(), frame:GetHeight())
     frame:HookScript("OnSizeChanged", ClampOffscreen)
 end
@@ -775,7 +824,9 @@ function ns.Button(parent, text, w, h, onClick, template, name)
     end
     btn:SetScript("OnEnter", function()
         local fill = btn._primary and T.accentSoft or T.panel
-        bg:SetColorTexture(fill.r, fill.g, fill.b, 1)
+        local mix = btn._primary and 0 or 0.18
+        bg:SetColorTexture(fill.r + (T.accent.r - fill.r) * mix, fill.g + (T.accent.g - fill.g) * mix,
+            fill.b + (T.accent.b - fill.b) * mix, 1)
         border:SetColor(T.accent.r, T.accent.g, T.accent.b, 1)
     end)
     btn:SetScript("OnLeave", function()
@@ -843,6 +894,25 @@ function ns.Tooltip(frame, title, body)
     frame:HookScript("OnLeave", OnTooltipLeave)
 end
 
+do
+local keylessFrames = {}
+local keyEvents = CreateFrame("Frame")
+keyEvents:SetScript("OnEvent", function(self, event)
+    self:UnregisterEvent(event)
+    for frame in pairs(keylessFrames) do
+        frame:EnableKeyboard(true)
+        frame:SetPropagateKeyboardInput(true)
+    end
+    wipe(keylessFrames)
+end)
+
+function ns.KeysAfterCombat(frame)
+    frame:EnableKeyboard(false)
+    keylessFrames[frame] = true
+    keyEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+end
+end
+
 local nextModalLevel = MODAL_LEVEL_BASE
 
 local shells = {}
@@ -852,7 +922,7 @@ local function ReuseShell(shell, width, height)
     shell.dimmer.onClose = nil
     local panel = shell.panel
     panel:SetSize(width, height)
-    panel:SetScale(ns.UIScale())
+    panel:SetScale(ns.UIScale(panel))
     panel:ClearAllPoints()
     panel:SetPoint("CENTER")
     ns.UI.BeginReusableRows(panel)
@@ -881,6 +951,25 @@ end
 local function StartMoving(self) self:StartMoving() end
 local function StopMoving(self) self:StopMovingOrSizing() end
 
+-- Paint once per shell. The textures follow the panel when a cached dialog resizes.
+function ns.DialogSurface(panel, base, alpha)
+    local fill = ns.Solid(panel, "BACKGROUND", base, alpha)
+    fill:SetAllPoints()
+    if ns.foreverSkin then return end
+    local c = ns.THEME.accent
+    if CreateColor then
+        local mix = 0.17
+        local top = CreateColor(base.r + (c.r - base.r) * mix, base.g + (c.g - base.g) * mix,
+            base.b + (c.b - base.b) * mix, alpha)
+        fill:SetColorTexture(1, 1, 1, 1)
+        fill:SetGradient("VERTICAL", CreateColor(base.r, base.g, base.b, alpha), top)
+    end
+    local rail = ns.Solid(panel, "ARTWORK", c, alpha)
+    rail:SetPoint("TOPLEFT")
+    rail:SetPoint("TOPRIGHT")
+    rail:SetHeight(2)
+end
+
 local function ModalPanel(dimmer, width, height)
     local panel = CreateFrame("Frame", nil, dimmer)
     panel:SetSize(width, height)
@@ -888,8 +977,7 @@ local function ModalPanel(dimmer, width, height)
     panel:SetScale(ns.UIScale())
     panel:SetFrameStrata("FULLSCREEN_DIALOG")
     panel:EnableMouse(true)
-    local bg = ns.Solid(panel, "BACKGROUND", ns.THEME.panel, 1)
-    bg:SetAllPoints()
+    ns.DialogSurface(panel, ns.THEME.panel, 1)
     ns.Border(panel)
 
     panel:SetMovable(true)
@@ -921,6 +1009,9 @@ function ns.MakeModal(width, height, key)
     dimmer:SetFrameStrata("FULLSCREEN_DIALOG")
     dimmer:EnableMouse(false)
     local panel = ModalPanel(dimmer, width, height)
+    if ns.Shared and ns.Shared.Parts and ns.Shared.Parts.ZoomGrip then
+        ns.Shared.Parts.ZoomGrip(panel, "dialog:" .. (key or "default"))
+    end
 
     dimmer:SetScript("OnKeyDown", OnModalKeyDown)
 
@@ -928,6 +1019,8 @@ function ns.MakeModal(width, height, key)
         if not InCombatLockdown() then
             self:EnableKeyboard(true)
             self:SetPropagateKeyboardInput(true)
+        elseif not self:GetPropagateKeyboardInput() then
+            ns.KeysAfterCombat(self)
         end
         if nextModalLevel > MODAL_LEVEL_CAP then nextModalLevel = MODAL_LEVEL_BASE end
         nextModalLevel = nextModalLevel + MODAL_LEVEL_STEP
@@ -1013,7 +1106,7 @@ local function DialogButton(UI, panel, key, text, w, onClick, x)
     return button
 end
 
-function ns.PromptText(title, text, maxLetters, onAccept, acceptText, acceptFirst, onType)
+function ns.PromptText(title, text, maxLetters, onAccept, acceptText, acceptFirst, onType, cancelText)
     local UI = ns.UI
     local dimmer, panel = ns.MakeModal(PROMPT_W, PROMPT_H, "promptText")
     local head = UI.KeepFont(panel, "head", DIALOG_HEAD_SIZE, "OUTLINE")
@@ -1044,7 +1137,7 @@ function ns.PromptText(title, text, maxLetters, onAccept, acceptText, acceptFirs
     end
     local function Cancel() dimmer:Hide() end
     DialogButton(UI, panel, "save", acceptText or "Save", DIALOG_BUTTON_W, Accept, -DIALOG_BUTTON_SHIFT)
-    DialogButton(UI, panel, "cancel", "Cancel", DIALOG_BUTTON_W, Cancel, DIALOG_BUTTON_SHIFT)
+    DialogButton(UI, panel, "cancel", cancelText or "Cancel", DIALOG_BUTTON_W, Cancel, DIALOG_BUTTON_SHIFT)
     box:SetScript("OnEnterPressed", Accept)
     box:SetScript("OnEscapePressed", Cancel)
     dimmer:Show()
@@ -1060,7 +1153,9 @@ local function NewCopyScroll(p)
     local eb = CreateFrame("EditBox", nil, sf)
     eb:SetMultiLine(true)
     eb:SetAutoFocus(false)
-    eb:SetFontObject("GameFontHighlight")
+    -- GameFontHighlight drew nothing here on some clients, though the text was there to copy.
+    eb:SetFont(ns.UIFontPath(), COPY_HINT_SIZE + 1, "")
+    eb:SetTextColor(T.fg.r, T.fg.g, T.fg.b, 1)
     eb:SetWidth(COPY_TEXT_W)
     eb:SetTextInsets(COPY_BOX_INSET, COPY_BOX_INSET, COPY_BOX_INSET, COPY_BOX_INSET)
     sf:SetScrollChild(eb)
@@ -1068,31 +1163,69 @@ local function NewCopyScroll(p)
     return sf
 end
 
-function ns.ShowCopyBox(title, text, onClose)
-    local UI, T = ns.UI, ns.THEME
-    local dimmer, panel = ns.MakeModal(COPY_W, COPY_H, "copyBox")
-    local head = UI.KeepFont(panel, "head", DIALOG_HEAD_SIZE, "OUTLINE", T.accent)
-    head:SetPoint("TOPLEFT", DIALOG_PAD, -COPY_HEAD_Y)
-    head:SetText(ns.L(title))
-    local hint = UI.KeepFont(panel, "hint", COPY_HINT_SIZE, nil, T.muted)
-    hint:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -COPY_HINT_GAP)
-    hint:SetText(ns.L(TEXT_COPY_HINT))
-    UI.KeepButton(panel, "close", "X", COPY_CLOSE_SIZE, COPY_CLOSE_SIZE, function() dimmer:Hide() end)
-        :SetPoint("TOPRIGHT", -COPY_CLOSE_INSET, -COPY_CLOSE_INSET)
+do
+    -- An edit box draws nothing at all once its text is long enough: 44 KB came up empty, 11 KB shows.
+    local COPY_PART_BYTES, COPY_NAV_W, COPY_NAV_GAP = 10000, 70, 6
+    local TEXT_COPY_PART = "Part %d of %d: Ctrl+A, Ctrl+C to copy each part"
 
-    local scroll = UI.Keep(panel, "scroll", NewCopyScroll)
-    scroll:SetPoint("TOPLEFT", DIALOG_PAD, -COPY_BODY_TOP)
-    scroll:SetPoint("BOTTOMRIGHT", -COPY_SCROLLBAR_ROOM, DIALOG_PAD)
-    local box = scroll.box
-    box:SetText(text)
-    box:SetScript("OnEscapePressed", function() dimmer:Hide() end)
-    dimmer.onClose = function()
-        box:ClearFocus()
-        if onClose then onClose() end
+    local function CopyParts(text)
+        local parts, lines, size = {}, {}, 0
+        for line in (text .. "\n"):gmatch("(.-)\n") do
+            if size > 0 and size + #line > COPY_PART_BYTES then
+                parts[#parts + 1] = table.concat(lines, "\n")
+                lines, size = {}, 0
+            end
+            lines[#lines + 1] = line
+            size = size + #line + 1
+        end
+        parts[#parts + 1] = table.concat(lines, "\n")
+        return parts
     end
-    dimmer:Show()
-    box:SetFocus()
-    box:HighlightText()
+
+    function ns.ShowCopyBox(title, text, onClose)
+        local UI, T = ns.UI, ns.THEME
+        local dimmer, panel = ns.MakeModal(COPY_W, COPY_H, "copyBox")
+        local head = UI.KeepFont(panel, "head", DIALOG_HEAD_SIZE, "OUTLINE", T.accent)
+        head:SetPoint("TOPLEFT", DIALOG_PAD, -COPY_HEAD_Y)
+        head:SetText(ns.L(title))
+        local hint = UI.KeepFont(panel, "hint", COPY_HINT_SIZE, nil, T.muted)
+        hint:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -COPY_HINT_GAP)
+        local close = UI.KeepButton(panel, "close", "X", COPY_CLOSE_SIZE, COPY_CLOSE_SIZE, function() dimmer:Hide() end)
+        close:SetPoint("TOPRIGHT", -COPY_CLOSE_INSET, -COPY_CLOSE_INSET)
+
+        local scroll = UI.Keep(panel, "scroll", NewCopyScroll)
+        scroll:SetPoint("TOPLEFT", DIALOG_PAD, -COPY_BODY_TOP)
+        scroll:SetPoint("BOTTOMRIGHT", -COPY_SCROLLBAR_ROOM, DIALOG_PAD)
+        local box = scroll.box
+        local parts, part = CopyParts(text), 1
+        local prev, nextPart
+        local function ShowPart()
+            box:SetText(parts[part])
+            scroll:SetVerticalScroll(0)
+            hint:SetText(#parts > 1 and ns.L(TEXT_COPY_PART, part, #parts) or ns.L(TEXT_COPY_HINT))
+            prev:SetShown(part > 1)
+            nextPart:SetShown(part < #parts)
+            box:SetFocus()
+            box:HighlightText()
+        end
+        nextPart = UI.KeepButton(panel, "next", "Next", COPY_NAV_W, COPY_CLOSE_SIZE, function()
+            part = part + 1
+            ShowPart()
+        end)
+        nextPart:SetPoint("RIGHT", close, "LEFT", -COPY_NAV_GAP, 0)
+        prev = UI.KeepButton(panel, "prev", "Previous", COPY_NAV_W, COPY_CLOSE_SIZE, function()
+            part = part - 1
+            ShowPart()
+        end)
+        prev:SetPoint("RIGHT", nextPart, "LEFT", -COPY_NAV_GAP, 0)
+        box:SetScript("OnEscapePressed", function() dimmer:Hide() end)
+        dimmer.onClose = function()
+            box:ClearFocus()
+            if onClose then onClose() end
+        end
+        dimmer:Show()
+        ShowPart()
+    end
 end
 
 local function ConfirmHead(UI, panel, text)
@@ -1107,7 +1240,8 @@ function ns.ConfirmReload(text)
     ns.MarkReloadRequired(text)
     local UI = ns.UI
     local dimmer, panel = ns.MakeModal(CONFIRM_PANEL_W, CONFIRM_H, "confirmReload")
-    ConfirmHead(UI, panel, text)
+    local head = ConfirmHead(UI, panel, text)
+    panel:SetHeight(math.max(CONFIRM_H, head:GetStringHeight() + CONFIRM_ROOM))
     ns.MakeReloadButton(DialogButton(UI, panel, "yes", "Reload UI", CONFIRM_W, nil, -DIALOG_BUTTON_SHIFT))
     DialogButton(UI, panel, "no", "Later", CONFIRM_W, function() dimmer:Hide() end, DIALOG_BUTTON_SHIFT)
     dimmer:Show()
@@ -1136,17 +1270,40 @@ local activeRoot, provisional
 
 local function CharKey()
     local name, surname = UnitFullName("player")
-    if surname and surname ~= "" then name = name .. " " .. surname end
-    return name .. "-" .. ns.RealmName()
+    local realm = ns.RealmName()
+    if surname and surname ~= "" then return name .. " " .. surname .. "-" .. realm end
+
+    local sv = _G.NaowhForeverDB
+    local key, number = name .. "-" .. realm, 1
+    while sv do
+        local owner = (type(sv.charGuid) == "table" and sv.charGuid[key])
+            or (type(sv.legacyOwners) == "table" and sv.legacyOwners[key])
+        if not owner then break end
+        local guid = UnitGUID("player")
+        if (issecretvalue and issecretvalue(guid)) or not guid then return name .. " (?)-" .. realm, true end
+        if guid == owner then break end
+        number = number + 1
+        key = name .. " (" .. number .. ")-" .. realm
+    end
+    return key
 end
 
 function ns.CharKey(store)
-    local key = CharKey()
+    local key, pending = CharKey()
+    if pending then return key end
     if store and store[key] == nil then
         local first = UnitName("player") .. "-"
         local old = first .. ns.RealmName()
         if store[old] == nil then old = first end
-        if old ~= key then store[key], store[old] = store[old], nil end
+        if old ~= key and store[old] ~= nil then
+            local sv = _G.NaowhForeverDB
+            local owner = sv and ((type(sv.charGuid) == "table" and sv.charGuid[old])
+                or (type(sv.legacyOwners) == "table" and sv.legacyOwners[old]))
+            local guid = owner and UnitGUID("player")
+            if not owner or (not (issecretvalue and issecretvalue(guid)) and owner == guid) then
+                store[key], store[old] = store[old], nil
+            end
+        end
     end
     return key
 end
@@ -1190,6 +1347,7 @@ do
             return realm
         end
         local guid = UnitGUID("player")
+        if issecretvalue and issecretvalue(guid) then return "" end
         local server = type(guid) == "string" and guid:match(GUID_PATTERN)
         if not server then return "" end
         realm = SavedRealm(server) or server
@@ -1205,15 +1363,22 @@ local function ProvisionalRoot(sv)
 end
 
 local function AssignedProfile(sv)
-    local key, first = CharKey(), UnitName("player") .. "-"
+    local key, pending = CharKey()
+    if pending or ns.RealmName() == "" then return nil end
+    local first = UnitName("player") .. "-"
     for _, old in ipairs({ first .. ns.RealmName(), first }) do
-        local mine = type(sv.charGuid) == "table" and sv.charGuid[old] == UnitGUID("player")
-        if key ~= old and sv.charActive[old] ~= nil and (mine or old ~= first) then
+        local owner = type(sv.charGuid) == "table" and sv.charGuid[old]
+        local guid = owner and UnitGUID("player")
+        if owner and ((issecretvalue and issecretvalue(guid)) or not guid) then return nil end
+        local mine = owner and owner == guid
+        if key ~= old and sv.charActive[old] ~= nil and (mine or (not owner and old ~= first)) then
             if sv.charActive[key] == nil then
                 sv.charActive[key] = sv.charActive[old]
                 if type(sv.charAsk) == "table" then sv.charAsk[key] = sv.charAsk[old] end
             end
             if mine then
+                if type(sv.legacyOwners) ~= "table" then sv.legacyOwners = {} end
+                sv.legacyOwners[old] = owner
                 sv.charActive[old], sv.charGuid[old] = nil, nil
                 if type(sv.charSeen) == "table" then sv.charSeen[old] = nil end
                 if type(sv.charAsk) == "table" then sv.charAsk[old] = nil end
@@ -1239,6 +1404,7 @@ function ns.SettingsRoot()
     local sv = DB()
     if UnitName("player") == UNKNOWNOBJECT then return ProvisionalRoot(sv) end
     local name = AssignedProfile(sv)
+    if not name then return ProvisionalRoot(sv) end
     if type(sv.profiles[name]) ~= "table" then sv.profiles[name] = {} end
     activeRoot = sv.profiles[name]
     return activeRoot
@@ -1256,10 +1422,10 @@ function ns.AccountSettings()
     return sv.account
 end
 
-function ns.UIScale()
+function ns.UIScale(window)
     local pct = tonumber(ns.AccountSettings().windowScale) or SCALE_DEFAULT
     if pct < SCALE_MIN then pct = SCALE_MIN elseif pct > SCALE_MAX then pct = SCALE_MAX end
-    return pct / PERCENT
+    return pct / PERCENT * (window and window.nfZoom or 1)
 end
 
 function ns.GamepadOwnsPanels()
@@ -1286,9 +1452,15 @@ end
 
 local function OnNameKnown(self)
     if UnitName("player") == UNKNOWNOBJECT then return end
+    local previous = provisional
+    local root = ns.SettingsRoot()
+    if not activeRoot then return end
     self:UnregisterAllEvents()
-    if provisional and ns.SettingsRoot() ~= provisional then ns.QueueReapply() end
     provisional = nil
+    if previous then
+        ns.MarkSeen()
+        if root ~= previous then ns.QueueReapply() end
+    end
 end
 
 local nameWatch = CreateFrame("Frame")
@@ -1326,7 +1498,7 @@ end
 local reapplyEvents = CreateFrame("Frame")
 reapplyEvents:RegisterEvent("PLAYER_LOGIN")
 reapplyEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
-reapplyEvents:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+reapplyEvents:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
 reapplyEvents:SetScript("OnEvent", OnReapplyEvent)
 
 do
@@ -1398,22 +1570,66 @@ local function ByName(a, b) return a:lower() < b:lower() end
 function ns.KnownCharacters()
     local sv = DB()
     local out = {}
+    local guids = type(sv.charGuid) == "table" and sv.charGuid or {}
     for char, profile in pairs(sv.charActive) do
-        out[#out + 1] = { char = char, profile = profile }
+        out[#out + 1] = { char = char, profile = profile, guid = guids[char] }
     end
     table.sort(out, ByCharacter)
     return out
 end
 
+-- Account stores key a character by "Name-Realm" or GUID; the Alts roster by realm-faction, then name.
+-- A rename or faction change leaves the old name's record with the live character's GUID, so that GUID's data stays.
+function ns.ForgetCharacter(char)
+    local sv = DB()
+    local guid = type(sv.charGuid) == "table" and sv.charGuid[char]
+    local shared = guid == UnitGUID("player")
+    if guid and not shared then
+        for other, otherGuid in pairs(sv.charGuid) do
+            if other ~= char and otherGuid == guid then shared = true end
+        end
+    end
+    for _, key in ipairs({ "charActive", "charSeen", "charGuid", "charAsk" }) do
+        if type(sv[key]) == "table" then sv[key][char] = nil end
+    end
+    local account = ns.AccountSettings()
+    for _, store in pairs(account) do
+        if type(store) == "table" then
+            store[char] = nil
+            if guid and not shared then store[guid] = nil end
+        end
+    end
+    local inventory = account.inventory
+    local records = type(inventory) == "table" and inventory.chars
+    if type(records) == "table" and guid and not shared then records[guid] = nil end
+    local name, realm = char:match("^([^-]+)%-(.+)$")
+    if name then
+        for _, faction in ipairs({ "Horde", "Alliance" }) do
+            local realmKey = realm .. "-" .. faction
+            if type(records) == "table" then records["legacy:" .. realmKey .. ":" .. name] = nil end
+            local chars = type(account.alts) == "table" and account.alts[realmKey]
+            if type(chars) == "table" then
+                chars[name] = nil
+                if not next(chars) then account.alts[realmKey] = nil end
+            end
+        end
+    end
+    if ns.Characters and ns.Characters.onChange then ns.Characters.onChange() end
+    local ledger = ns.Market and ns.Market.Ledger
+    if ledger then ledger.version = ledger.version + 1 end
+end
+
 function ns.MarkSeen()
     if UnitName("player") == UNKNOWNOBJECT then return end
     local sv = DB()
+    local key, pending = CharKey()
+    if pending or ns.RealmName() == "" then return end
     if type(sv.charSeen) ~= "table" then sv.charSeen = {} end
-    sv.charSeen[CharKey()] = time()
+    sv.charSeen[key] = time()
     local guid = UnitGUID("player")
-    if type(guid) ~= "string" then return end
+    if (issecretvalue and issecretvalue(guid)) or type(guid) ~= "string" then return end
     if type(sv.charGuid) ~= "table" then sv.charGuid = {} end
-    sv.charGuid[CharKey()] = guid
+    sv.charGuid[key] = guid
 end
 
 function ns.MarkAsked()
@@ -1594,11 +1810,11 @@ end
 function ns.ResetProfileNamed(name)
     local sv = DB()
     if type(sv.profiles[name]) ~= "table" then return false, ns.L(ERR_NO_PROFILE) end
+    ns.EmptyProfile(sv.profiles[name])
     if name == sv.charActive[CharKey()] then
-        ns.SettingsRoot().tankReminder = nil
-        return true
+        ns.QueueReapply()
+        if ns.ReconcileModules then ns.ReconcileModules(true) end
     end
-    sv.profiles[name].tankReminder = nil
     return true
 end
 
@@ -1627,9 +1843,15 @@ function ns.DeleteProfile(name)
     for char, active in pairs(sv.charActive) do
         if active == name then sv.charActive[char] = fallback end
     end
+    if type(sv.specProfile) == "table" then
+        for spec, profile in pairs(sv.specProfile) do
+            if profile == name then sv.specProfile[spec] = nil end
+        end
+    end
     if wasMine then
         activeRoot = nil
         ns.QueueReapply()
+        if ns.ReconcileModules then ns.ReconcileModules() end
     end
     return true
 end

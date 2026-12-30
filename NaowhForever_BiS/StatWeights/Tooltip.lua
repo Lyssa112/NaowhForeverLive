@@ -7,15 +7,18 @@ local Items = ns.Shared.Items
 local UpgradeLine = ns.Shared.Parts.UpgradeLine
 
 local TEXT_MANA = ns.L("% mana|r")
+local TEXT_FOR = ns.L("%s for %s")
+local TEXT_AGAINST = ns.L("%s against %s")
 
 local installed = false
+local setGear = {}
 
 local function ManaLine(tooltip, id, link, spec)
-    if not (spec.healer and S.Get("manaUpgrades")) then return end
+    if not (spec.healer and S.Get("manaUpgrades")) or SW.Planned() then return end
     local mana = SW.ManaWeights()
     if not mana then return end
-    local gain, partner = SW.BestGain(id, link, mana, SW.Power(mana))
-    if gain then tooltip:AddLine(UpgradeLine(gain, spec.name, TEXT_MANA, partner)) end
+    local gain, partner, inBank = SW.BestGain(id, link, mana, SW.Power(mana))
+    if gain then tooltip:AddLine(UpgradeLine(gain, spec.name, TEXT_MANA, partner, inBank)) end
 end
 
 local function TooltipLink(tooltip)
@@ -25,10 +28,25 @@ local function TooltipLink(tooltip)
     return link
 end
 
-local function SpecLine(tooltip, id, link, spec)
+local function SpecName(spec, setName)
+    local planned = SW.Planned()
+    if planned then return TEXT_FOR:format(spec.name, planned.name) end
+    return setName and TEXT_AGAINST:format(spec.name, setName) or spec.name
+end
+
+local function SetGear(key)
+    local G = ns.GearSets
+    if not (G and G.On()) or SW.Planned() then return nil end
+    return G.SpecGear(key, setGear)
+end
+
+local function SpecLine(tooltip, id, link, spec, gear, setName)
     local weights = SW.For(spec.key)
-    local best, partner = SW.BestGain(id, link, weights, SW.Power(weights))
-    if best then tooltip:AddLine(UpgradeLine(best, spec.name, nil, partner)) end
+    local power = SW.Power(weights)
+    if gear then SW.WeighAgainst(gear) end
+    local best, partner, inBank = SW.BestGain(id, link, weights, power)
+    if gear then SW.WeighAgainst(nil) end
+    if best then tooltip:AddLine(UpgradeLine(best, SpecName(spec, setName), nil, partner, inBank)) end
 end
 
 local function OnItem(tooltip, data)
@@ -39,11 +57,14 @@ local function OnItem(tooltip, data)
     local spec = key and SW.Spec(key)
     if not spec then return end
     local link = TooltipLink(tooltip)
-    SpecLine(tooltip, id, link, spec)
+    SpecLine(tooltip, id, link, spec, SetGear(key))
     ManaLine(tooltip, id, link, spec)
-    if not S.Get("allSpecs") then return end
+    local all = S.Get("allSpecs")
     for _, other in ipairs(SW.ClassSpecs()) do
-        if other.key ~= key then SpecLine(tooltip, id, link, other) end
+        if other.key ~= key then
+            local gear, setName = SetGear(other.key)
+            if all or gear then SpecLine(tooltip, id, link, other, gear, setName) end
+        end
     end
 end
 

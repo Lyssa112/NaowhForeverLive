@@ -324,7 +324,7 @@ local function Build()
     panel:SetFrameStrata("DIALOG")
     panel:EnableMouse(true)
     panel:SetClampedToScreen(true)
-    ns.Solid(panel, "BACKGROUND", T.bg, Style.WINDOW_ALPHA):SetAllPoints()
+    ns.DialogSurface(panel, T.bg, Style.WINDOW_ALPHA)
     ns.Border(panel, Style.BORDER_RGB)
     panel.title = ns.Font(panel, Style.FONT_LARGE, nil, T.accent)
     panel.title:SetPoint("TOPLEFT", EDGE, -TITLE_DROP)
@@ -361,7 +361,7 @@ function ns.ShoppingListPlace()
     elseif market and market:IsVisible() then
         panel:SetPoint("TOPLEFT", market, "BOTTOMLEFT", 0, -PANEL_GAP)
     elseif ah then
-        panel:SetPoint("TOPLEFT", P.AH.Edge(), "TOPLEFT", AH_GAP, 0)
+        panel:SetPoint("TOPLEFT", P.AH.Edge(panel), "TOPLEFT", AH_GAP, 0)
     end
 end
 

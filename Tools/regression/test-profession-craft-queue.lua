@@ -6,7 +6,7 @@ local account = {}
 local shoppingList, shoppingHave = {}, {}
 local shoppingAdds = {}
 local selected, quantity
-local craftHook, applyHook
+local craftHook, enchantHook, applyHook
 local openProfession = 1
 local protectedOpenCalls = 0
 local settings = { enabled = true, shoppingList = true, craftQueue = false }
@@ -36,8 +36,8 @@ local bagRoom = 999
 local function Wipe(t) for key in pairs(t) do t[key] = nil end return t end
 local function Noop() end
 local frameMethods = {}
-for _, name in ipairs({ "RegisterUnitEvent", "RegisterEvent", "UnregisterAllEvents", "SetHeight", "SetWidth",
-    "SetSize", "SetPoint", "ClearAllPoints", "EnableMouse", "RegisterForDrag", "SetText", "SetTexture",
+for _, name in ipairs({ "RegisterUnitEvent", "RegisterEvent", "UnregisterEvent", "UnregisterAllEvents", "SetHeight",
+    "SetSize", "EnableMouse", "RegisterForDrag", "SetText", "SetTexture",
     "SetJustifyH", "SetWordWrap", "SetScrollChild", "SetScale" }) do
     frameMethods[name] = Noop
 end
@@ -53,7 +53,12 @@ function frameMethods:SetScript(name, fn)
 end
 function frameMethods:HookScript(name, fn) self.hooks[name] = fn end
 function frameMethods:GetParent() return self.parent end
-function frameMethods:GetWidth() return 0 end
+function frameMethods:GetWidth() return self.width or 0 end
+function frameMethods:SetWidth(width) self.width = width end
+function frameMethods:SetResizeBounds(width) self.minWidth = width end
+function frameMethods:GetUnboundedStringWidth() return self.unbounded or 0 end
+function frameMethods:SetPoint(point) self.points = self.points or {} self.points[point] = true end
+function frameMethods:ClearAllPoints() self.points = {} end
 function frameMethods:IsShown() return self.shown end
 function frameMethods:Hide() self.shown = false end
 function frameMethods:SetShown(shown) self.shown = shown and true or false end
@@ -63,7 +68,10 @@ function frameMethods:Show()
     if self.hooks.OnShow then self.hooks.OnShow(self) end
 end
 
-local timer = { After = function(_, fn) fn() end }
+local timeout
+local timer = { After = function(delay, fn)
+    if delay > 0 then timeout = fn else fn() end
+end }
 local professionsFrame = { shown = true, IsShown = function(self) return self.shown end }
 local spell = {
     GetSpellName = function(id) return "Recipe " .. id end,
@@ -79,6 +87,10 @@ local tradeSkill = {
     CraftRecipe = function(id, count)
         crafts[#crafts + 1] = { id = id, count = count }
         if craftHook then craftHook(id, count) end
+    end,
+    CraftEnchant = function(id, count)
+        crafts[#crafts + 1] = { id = id, count = count, enchant = true }
+        if enchantHook then enchantHook(id, count) end
     end,
     OpenRecipe = function() protectedOpenCalls = protectedOpenCalls + 1 end,
 }
@@ -168,7 +180,9 @@ local env = setmetatable({
     UnitName = function() return playerName end,
     UnitGUID = function() return playerGUID end,
     hooksecurefunc = function(_, name, fn)
-        if name == "CraftRecipe" then craftHook = fn elseif name == "Apply" then applyHook = fn end
+        if name == "CraftRecipe" then craftHook = fn
+        elseif name == "CraftEnchant" then enchantHook = fn
+        elseif name == "Apply" then applyHook = fn end
     end,
     InCombatLockdown = function() return false end,
     UNKNOWNOBJECT = "Unknown",
@@ -252,6 +266,21 @@ assert(#crafts == craftedBefore + 1 and queue.Active().started,
     "Craft Next did not craft after the player opened the profession")
 professionsFrame.shown = false
 event(frames[1], "TRADE_SKILL_CLOSE")
+assert(queue.Active().started and timeout)
+professionsFrame.shown = true
+queue.Click()
+assert(#crafts == craftedBefore + 1, "no duplicate request while waiting for the previous result")
+local lateRecipe = queue.Active().recipeID
+event(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "late", lateRecipe)
+assert(queue.Count(lateRecipe) == 0, "a matching success after close completes the craft")
+timeout()
+queue.Clear()
+queue.Add(tradeSkill.GetRecipeInfo(100), 1)
+queue.Click()
+queue.Click()
+professionsFrame.shown = false
+event(frames[1], "TRADE_SKILL_CLOSE")
+timeout()
 assert(queue.Running() and not queue.Active().started,
     "closing the profession did not return the active batch to a ready state")
 craftedBefore = #crafts
@@ -376,6 +405,22 @@ assert(crafts[#crafts].id == 101 and crafts[#crafts].count == 1,
 queue.Clear()
 bagRoom = 999
 
+-- An Enchanting recipe with an item in its slot crafts through CraftEnchant, once if the item already has an enchant.
+local recipes = ns.Professions.Recipes
+local craftRecipe = recipes.Craft
+recipes.Craft = function() tradeSkill.CraftEnchant(ns.Professions.State.selectedID, 1) end
+inventory[2000] = 3
+queue.Add(tradeSkill.GetRecipeInfo(101), 3)
+queue.Click()
+queue.Click()
+assert(crafts[#crafts].enchant and queue.Active().started and queue.Active().requested == 1,
+    "the queue did not follow a craft sent through CraftEnchant")
+event(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", nil, 101)
+assert(queue.List().crafts[101].count == 2 and not queue.Active().started and queue.Active().requested == 2,
+    "the queue did not move on after an enchant cast")
+recipes.Craft = craftRecipe
+queue.Clear()
+
 queue.Add(tradeSkill.GetRecipeInfo(100), 1)
 Wipe(shoppingAdds)
 assert(applyHook, "the profile hook was not installed with the runtime")
@@ -437,17 +482,39 @@ ns.Shared = {
             window.backdrop = { Card = Noop, Paint = Noop }
             window.subtitle = CreateFrame(nil, nil, window)
             window.shown = false
+            window.width = 380
             return window
         end,
+        KeysLayer = Noop,
         TitleBar = function(window) return CreateFrame(nil, nil, window) end,
         FooterBrand = Noop,
         Resizable = Noop,
+        Tabs = function(parent, _, _, onPick)
+            local bar = CreateFrame(nil, nil, parent)
+            bar.onPick = onPick
+            return bar
+        end,
+        SetTabs = Noop,
+        PaintTabs = function(bar, shown) bar.picked = shown end,
+        IconButton = function(parent) return CreateFrame(nil, nil, parent) end,
     },
 }
 ns.Font = function(parent) return CreateFrame(nil, nil, parent) end
-ns.Button = function(parent) return CreateFrame(nil, nil, parent) end
+function frameMethods:SetTextColor() end
+function frameMethods:GetStringHeight() return 0 end
+function frameMethods:SetText(text) self.text = text end
+local labelWidths = {}
+local buttons = {}
+ns.Button = function(parent, text, width)
+    local button = CreateFrame(nil, nil, parent)
+    button.width = width
+    button.label = { GetStringWidth = function() return labelWidths[text] or 0 end }
+    buttons[text] = button
+    return button
+end
 ns.Tooltip, ns.AccentBorder, ns.SetButtonText = Noop, Noop, Noop
 ns.UIScale = function() return 1 end
+ns.Professions.Window = { ShowFloating = function(w) w:Show() end }
 ns.Professions.Text = {}
 ns.Professions.Style = setmetatable({}, Zero)
 ns.Professions.Widgets = { Crop = function(texture) return texture end, EnableButton = Noop }
@@ -460,7 +527,8 @@ env.GameTooltip = {
     AddLine = function(_, text) tooltipLines[#tooltipLines + 1] = text end,
     Show = Noop,
 }
-Load({ "NaowhForever_Professions/UI/CraftQueue.lua" }, env)
+Load({ "NaowhForever_Professions/Gather.lua", "NaowhForever_Professions/UI/CraftGather.lua",
+    "NaowhForever_Professions/UI/CraftQueue.lua" }, env)
 ns.OpenCraftQueue()
 
 local function Row(recipeID)
@@ -510,5 +578,98 @@ assert(queue.Active().started and not HintShown(101), "a started craft still off
 Drag(101, 100)
 assert(CraftOrder() == "100,101", "a row was reordered while a craft was running")
 queue.Clear()
+
+local addMissing = buttons["Add Missing to SL"]
+assert(addMissing.points.LEFT and addMissing.points.RIGHT, "Add Missing left the footer row with room to spare")
+labelWidths["Clear"], labelWidths["Start Queue"], labelWidths["Add Missing to SL"] = 60, 110, 170
+ns.Professions.CraftQueueView.Render()
+assert(buttons["Clear"].width == 76 and buttons["Start Queue"].width == 126,
+    "the footer buttons were not widened to their translated labels")
+assert(addMissing.points.BOTTOMLEFT and addMissing.points.BOTTOMRIGHT and not addMissing.points.LEFT,
+    "a translated Add Missing that no longer fits did not move above the footer row")
+
+local queueWindow = addMissing.parent
+queueWindow.subtitle.width, queueWindow.subtitle.unbounded = 200, 260
+ns.Professions.CraftQueueView.Render()
+assert(queueWindow.width == 440 and queueWindow.minWidth == 440,
+    "a subtitle cut off by the window did not widen it and its minimum")
+queueWindow.width, queueWindow.subtitle.width = 600, 420
+ns.Professions.CraftQueueView.Render()
+assert(queueWindow.width == 600 and queueWindow.minWidth == 440, "a wide window was resized to its subtitle")
+
+local function TabBar()
+    for _, frame in ipairs(frames) do
+        if frame.onPick and frame.parent == queueWindow then return frame end
+    end
+end
+assert(not TabBar(), "the Queue and Gather tabs were built with Gathering Plan off")
+settings.craftGather = true
+ns.Professions.Recipes.BankCount = function() return 0 end
+ns.Professions.Vendors.VendorWaypoint = Noop
+env.C_Item.GetItemIconByID = function(id) return id end
+env.C_PlayerInteractionManager = { IsInteractingWithNpcOfType = function() return false end }
+env.Enum = { PlayerInteractionType = { Banker = 1 } }
+ns.Professions.CraftQueueView.Render()
+local tabBar = TabBar()
+assert(tabBar and tabBar.shown and tabBar.picked == "queue", "turning Gathering Plan on did not show the tabs on Queue")
+Wipe(inventory)
+queue.Add(tradeSkill.GetRecipeInfo(101), 1)
+tabBar.onPick("gather")
+local gatherRow
+for _, frame in ipairs(frames) do
+    if frame.step and frame.shown then gatherRow = frame end
+end
+assert(gatherRow and gatherRow.name.text == "Buy 2 x Item 5000 on the auction house",
+    "the Gather tab did not list the material its prerequisite craft needs as a step")
+
+local SHOPPING_BAGS = "The Shopping List counts only your bags: take the items above first or it buys more."
+local function ShoppingNote()
+    for _, frame in ipairs(frames) do
+        if frame.text == SHOPPING_BAGS then return frame end
+    end
+end
+assert(ShoppingNote() and not ShoppingNote().shown,
+    "the auction house heading warned about the Shopping List with nothing in the bank or on alts")
+ns.Professions.Recipes.BankCount = function(id) return id == 5000 and 1 or 0 end
+ns.Professions.CraftQueueView.Render()
+assert(ShoppingNote().shown,
+    "the auction house heading did not say the Shopping List buys what the bank already covers")
+ns.Professions.Recipes.BankCount = function() return 0 end
+
+function frameMethods:RegisterEvent(name) self.events = self.events or {} self.events[name] = true end
+function frameMethods:UnregisterEvent(name) if self.events then self.events[name] = nil end end
+function frameMethods:UnregisterAllEvents() self.events = nil end
+local itemName = ns.Professions.Recipes.ItemName
+ns.Professions.Recipes.ItemName = function(id) if id ~= 5000 then return itemName(id) end end
+ns.Professions.CraftQueueView.Render()
+local windowEvents
+for _, frame in ipairs(frames) do
+    if frame.onEvent and frame.events and frame.events.ITEM_DATA_LOAD_RESULT then windowEvents = frame end
+end
+assert(windowEvents, "the Gather tab did not listen for item names loading")
+ns.Professions.Recipes.ItemName = function(id) return id == 5000 and "Ore" or itemName(id) end
+windowEvents.onEvent(windowEvents, "ITEM_DATA_LOAD_RESULT", 9999, true)
+assert(gatherRow.name.text == "Buy 2 x Item 5000 on the auction house",
+    "an item the Gather tab was not waiting on redrew it")
+windowEvents.onEvent(windowEvents, "ITEM_DATA_LOAD_RESULT", 5000, true)
+assert(gatherRow.name.text == "Buy 2 x Ore on the auction house",
+    "the Gather tab kept a placeholder name after the item loaded")
+ns.Professions.Recipes.ItemName = itemName
+tabBar.onPick("queue")
+assert(not windowEvents.events.ITEM_DATA_LOAD_RESULT, "the Queue tab still listened for item names loading")
+tabBar.onPick("gather")
+queue.Clear()
+settings.craftGather = false
+ns.Professions.CraftQueueView.Render()
+assert(not tabBar.shown, "turning Gathering Plan off left the tabs up")
+
+queue.Clear()
+inventory[2000] = 2
+bagRoom = 5
+queue.Add(tradeSkill.GetRecipeInfo(101), 1)
+ns.Professions.State.frame, ns.Professions.State.selectedID = nil, nil
+ns.Professions.List.Render = function() error("the recipe list was drawn before its window was built") end
+queue.Click()
+assert(ns.Professions.State.selectedID == 101, "a craft could not be prepared before the profession window was built")
 
 print("Crafting queue regression test: PASS")

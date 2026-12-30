@@ -18,6 +18,7 @@ local function Frame()
     function f:RegisterEvent(event) self.events[event] = true end
     function f:UnregisterAllEvents() Wipe(self.events) end
     function f:Hide() self.shown = false end
+    function f:HookScript() end
     function f:IsShown() return self.shown end
     frames[#frames + 1] = f
     return f
@@ -47,12 +48,14 @@ ns.Shared.View.NewKinds = function() return {} end
 ns.Shared.View.New = function(_, _, mixin)
     return setmetatable({ Clear = Nothing, Add = Nothing, Fit = Nothing }, { __index = mixin })
 end
+local keepsJunk = false
 local env = setmetatable({ _G = { NaowhForever = ns, EUI_BankFrame = ellesmereFrame }, wipe = Wipe, CreateFrame = Frame,
     UnitGUID = function() return "Player-1" end, InCombatLockdown = function() return combat end,
     GetCursorInfo = function() return cursor and "item" or nil end, GetTime = function() return now end,
     BankFrame = bankFrame, MerchantFrame = { IsShown = function() return merchantOpen end },
     BACKPACK_CONTAINER = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS = 1,
-    Enum = { BankType = { Character = 0 }, BagIndex = { CharacterBankTab_1 = 6, CharacterBankTab_9 = 14 } },
+    Enum = { BankType = { Character = 0 }, BagIndex = { CharacterBankTab_1 = 6, CharacterBankTab_9 = 14 },
+        BagSlotFlags = { ExcludeJunkSell = 32 } },
     C_Bank = { CanUseBank = function(kind) assert(kind == 0); return usable end },
     C_Container = {
         GetContainerNumSlots = function(bag)
@@ -60,6 +63,7 @@ local env = setmetatable({ _G = { NaowhForever = ns, EUI_BankFrame = ellesmereFr
             return bag == 6 and bankReady and bankSlots or 0
         end,
         GetContainerNumFreeSlots = function() return 0, bankFamily end,
+        GetBackpackSellJunkDisabled = function() return keepsJunk end, GetBagSlotFlag = function() return false end,
         GetContainerItemInfo = function(bag, slot)
             if bags[bag] then return bags[bag][slot] end
             if bag == 6 then
@@ -117,6 +121,7 @@ local function Settle(count)
     Fire("BAG_UPDATE_DELAYED")
 end
 local before = made
+Load("NaowhForever_QoL/Loot/BankMove.lua")
 Load("NaowhForever_QoL/Loot/BankMarker.lua")
 ns.Apply()
 assert(made == before, "disabled feature creates no frames")
@@ -142,6 +147,12 @@ Set("bankMarkerSave", true)
 Set("bankMarkerMode", "move")
 Put(1, 202, 10)
 Bank.Mark(202)
+ns.ItemLocked = function(id) return id == 202 end
+Fire("BANKFRAME_OPENED")
+Advance(1)
+assert(not pending and #requests == 1, "a locked item is never queued for automatic deposit")
+Fire("BANKFRAME_CLOSED")
+ns.ItemLocked = nil
 Fire("BANKFRAME_OPENED")
 Advance(1)
 Settle(4)
@@ -181,9 +192,27 @@ Put(1, 301)
 Put(2, 302)
 Bank.Mark(301)
 Bank.SellGreys()
+Put(3, 303)
 Advance(1)
+assert(bags[0][3].itemID == 303, "a new grey stays until the next sale")
+bags[0][3] = nil
 assert(bags[0][1] and not bags[0][2] and #greySales == 1 and greySales[1] == 302,
     "selective grey selling protects bank marks and sells other greys")
+Set("bankMarker", false)
+ns.ItemLocked = function(id) return id == 301 end
+Put(3, 302)
+Bank.SellGreys()
+Advance(1)
+assert(bags[0][1] and not bags[0][3] and #greySales == 2, "grey selling without bank marks still keeps locked items")
+ns.ItemLocked = nil
+keepsJunk = true
+Put(3, 302)
+Bank.SellGreys()
+Advance(1)
+assert(bags[0][3] and #greySales == 2, "a bag left out of the game's Sell All Junk is left out here too")
+keepsJunk = false
+Put(3)
+Set("bankMarker", true)
 merchantOpen = false
 Fire("MERCHANT_CLOSED")
 Fire("BANKFRAME_CLOSED")

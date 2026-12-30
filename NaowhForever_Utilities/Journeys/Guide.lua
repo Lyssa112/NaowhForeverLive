@@ -12,8 +12,12 @@ local PERCENT = 100
 local SAME_SPOT = 0.05
 local REPLAN_DELAY = 0.5
 local FIRST_CORNER = 2
+local LEAVE_MARGIN = 2
+local SHIP_STOP = "%d:%s to %s"
+local ARRIVAL = "arrival"
+local STOPPED_STORE = "journeyStopped"
 local EVENTS = { "NAVIGATION_DESTINATION_REACHED", "USER_WAYPOINT_UPDATED", "PLAYER_CONTROL_GAINED",
-    "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }
+    "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT" }
 local TEXT_WALK = { flight = ns.L("Flight Master: %s"), dock = ns.L("%s dock"), link = "%s", goal = "%s", jump = "%s" }
 local TEXT_FLY = ns.L("Fly to %s")
 local TEXT_SHIP = ns.L("%s to %s")
@@ -29,22 +33,25 @@ local TEXT_NO_FLIGHTS = ns.L("Journeys knows none of your flight points yet. Ope
 local Guide = {}
 Jy.Guide = Guide
 
-local journey, events, step, working, driver, dismissed, hinted
+local journey, stopped, events, loading, step, working, driver, dismissed, hinted
 local replanQueued = false
 local reachedAt
 local ticker, ticks
 local listeners = {}
+local recovery
 
 local function Changed()
     for i = 1, #listeners do listeners[i]() end
+    if ns.RefreshWaypointPin then ns.RefreshWaypointPin() end
+    ns.WaypointRouteChanged()
 end
 
 function Guide.OnChange(fn)
     listeners[#listeners + 1] = fn
 end
 
-local function Close(a, b)
-    return a.c == b.c and (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 <= C.ARRIVED * C.ARRIVED
+local function Close(a, b, yards)
+    return a.c == b.c and (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 <= yards * yards
 end
 
 function Guide.LegText(leg)
@@ -61,6 +68,15 @@ end
 
 local function Stop()
     return journey.stops[journey.at]
+end
+
+local function Arrived(here)
+    local spot = Stop().spot
+    if Close(here, spot, C.ARRIVED) then return true end
+    if journey.details or journey.quest or not (ns.WaypointPinOn and ns.WaypointPinOn()) then return false end
+    local yards = ns.QoLSettings.Get("waypointArrive")
+    if not Close(here, spot, yards + LEAVE_MARGIN) then journey.far = true end
+    return journey.far == true and Close(here, spot, yards)
 end
 
 local function PlainWaypoint(stop)
@@ -131,7 +147,7 @@ local function ShowStep()
     if not ns.ShowJourneyStep(step.title, step.map, step.x, step.y, step.note, step.icon, step.details)
         and not StopStep() then
         ns.Print(TEXT_NO_PLACE)
-        return Guide.Cancel()
+        return Guide.Cancel(true)
     end
     Changed()
 end
@@ -143,11 +159,41 @@ local function WalkCost(a, b)
     return Walk.Cost(a.c, ea, eb)
 end
 
+function Guide.ShipWait(s, d, arrive)
+    if not ns.TransportTimer then return nil end
+    local ship = ns.JourneyNetwork.ships[s]
+    local dock, onward = ship[d + 2], ship[d % (#ship - 2) + 3]
+    local key = SHIP_STOP:format(dock[4], ship[1], onward[5])
+    local seconds, _, kind = ns.TransportTimer(key, arrive)
+    if not seconds then return nil end
+    if kind == ARRIVAL then seconds = seconds + dock[6] end
+    return seconds
+end
+
 local function Context(from, to)
     local faction = World.Faction()
     local known, version = World.Known()
+    local learned, learnedVersion
+    if ns.FlightLearnedTimes then learned, learnedVersion = ns.FlightLearnedTimes() end
     return { faction = faction, known = known, knownVersion = version, from = from, to = to,
-        speed = Speed(), now = GetServerTime(), jumps = World.Jumps(faction), walk = WalkCost }
+        speed = Speed(), now = GetServerTime(), jumps = World.Jumps(faction), walk = WalkCost, shipWait = Guide.ShipWait,
+        flightTime = learned, flightVersion = learnedVersion }
+end
+
+function Guide.Estimator(from, first, elapsed)
+    local start = { c = from.c, x = from.x, y = from.y, z = from.z }
+    local ctx = Context(start, start)
+    ctx.now = ctx.now + elapsed
+    if not first then ctx.jumps = {} end
+    start.reach = Walk.From(start)
+    for _, jump in ipairs(ctx.jumps) do jump.reach = Walk.From(jump) end
+    local scratch = Walk.Scratch()
+    return function(point)
+        ctx.to = { c = point.c, x = point.x, y = point.y, reach = Walk.From(point, scratch) }
+        local plan = Planner.Plan(ctx)
+        Walk.Pause()
+        return plan and plan.seconds
+    end
 end
 
 local function Reach(spot)
@@ -170,6 +216,15 @@ local function Planned(plan)
     if not journey then return end
     if not plan then
         if journey.plan and journey.planAt == journey.at then return end
+        if journey.batch then
+            if not journey.unrouted then
+                journey.unrouted = true
+                ns.Print(TEXT_NO_WAY:format(journey.title))
+                if not StopStep() then return Guide.Cancel(true) end
+                Changed()
+            end
+            return
+        end
         return PlainWaypoint(Stop())
     end
     local before = journey.plan
@@ -177,6 +232,8 @@ local function Planned(plan)
         local finished = journey.planAt == journey.at and math.max(0, #before.legs - #plan.legs) or #before.legs
         journey.done = journey.done + finished
     end
+    journey.unrouted = nil
+    if Jy.History and journey.batch then Jy.History.Route(journey, Stop().spot, plan.seconds) end
     journey.plan, journey.planAt = plan, journey.at
     journey.ride = Boarding(plan)
     journey.corners, journey.corner = plan.corners, FIRST_CORNER
@@ -220,6 +277,11 @@ local function Work(here, to)
     local old = journey.plan
     if old and journey.planAt == journey.at and old.speed == ctx.speed then ctx.keep = old end
     local plan = Planner.Plan(ctx)
+    if not plan and (to.reach ~= nil or here.reach ~= nil) then
+        -- Herbs and ore grow on ridges the walking maps leave apart from the ground below.
+        here.reach, to.reach = nil, nil
+        plan = Planner.Plan(ctx)
+    end
     if plan then plan.speed = ctx.speed end
     local first = plan and plan.legs[1]
     if first and first.mode == "walk" and not first.straight and here.reach then
@@ -249,16 +311,63 @@ local function Drive()
     Planned(plan)
 end
 
+local function Passed(here)
+    local passed = 0
+    if journey.batch and (Arrived(here) or journey.atCamp and journey.batch.group.tasks[1].escort) then
+        if Jy.History then Jy.History.Arrive(journey) end
+        local wasHere = journey.atCamp and not journey.pendingTrack
+        journey.atCamp, journey.plan, journey.corners = true, nil, nil
+        journey.pendingTrack = not wasHere and InCombatLockdown()
+        if not wasHere and not journey.pendingTrack then
+            if ns.Navigation then ns.Navigation.Visit(Stop()) end
+            local task = journey.batch.group.tasks[1]
+            if not task.pickup and not task.waiting then ns.TrackQuest(task.id) end
+        end
+        Changed()
+        return true
+    end
+    journey.atCamp, journey.pendingTrack = nil, nil
+    while Arrived(here) and passed < #journey.stops do
+        passed = passed + 1
+        if ns.Navigation and not journey.details then ns.Navigation.Visit(Stop()) end
+        if journey.at == #journey.stops and journey.again then
+            journey.at, journey.done, journey.plan = 0, 0, nil
+        elseif journey.at == #journey.stops then
+            if journey.details then
+                PlainWaypoint(Stop())
+                return true
+            end
+            local quest = journey.quest
+            journey = nil
+            if events then events:UnregisterAllEvents() end
+            Changed()
+            if quest then ns.TrackQuest(quest) else ns.ClearWaypoint() end
+            return true
+        end
+        journey.at, journey.far = journey.at + 1, nil
+    end
+    return false
+end
+
 local function Replan()
     if not journey then return end
     Abandon()
+    local here = World.Player()
     if InCombatLockdown() then
         journey.waiting = true
-        if not journey.plan then StopStep() end
+        local at = journey.at
+        if here and C.CONTINENTS[here.c] and Passed(here) then return end
+        if journey.at == at then
+            if not journey.plan then StopStep() end
+            return
+        end
+        if journey.plan then journey.done = journey.done + #journey.plan.legs end
+        journey.plan, journey.corners = nil, nil
+        StopStep()
+        Changed()
         return
     end
     journey.waiting = false
-    local here = World.Player()
     if not here then return end
     if not C.CONTINENTS[here.c] then
         journey.waiting = true
@@ -266,18 +375,7 @@ local function Replan()
         return
     end
     if journey.ride and not Walk.Ashore(here) then return end
-    while Close(here, Stop().spot) do
-        if journey.at == #journey.stops then
-            if journey.details then return PlainWaypoint(Stop()) end
-            local quest = journey.quest
-            journey = nil
-            if events then events:UnregisterAllEvents() end
-            Changed()
-            if quest then ns.TrackQuest(quest) else ns.ClearWaypoint() end
-            return
-        end
-        journey.at = journey.at + 1
-    end
+    if Passed(here) then return end
     journey.from = here
     local stop = Stop()
     local to = { c = stop.spot.c, x = stop.spot.x, y = stop.spot.y, name = stop[1] }
@@ -311,14 +409,19 @@ local function Tick()
         ticker = nil
         return
     end
-    if working or replanQueued or InCombatLockdown() or UnitOnTaxi("player") then return end
-    ticks = ticks + 1
+    if working or replanQueued or UnitOnTaxi("player") then return end
     local here = World.Player()
     if not here then return end
+    if journey.atCamp and (journey.batch.group.tasks[1].escort or Arrived(here)) then return end
+    if InCombatLockdown() then
+        if Arrived(here) then Replan() end
+        return
+    end
+    ticks = ticks + 1
     local from = journey.from
     local moved = not from or from.c ~= here.c or (from.x - here.x) ^ 2 + (from.y - here.y) ^ 2 > C.REPLAN_MOVED ^ 2
     local sped = journey.plan and journey.plan.speed ~= Speed()
-    if Close(here, Stop().spot) or sped or ticks >= C.REPLAN_TICKS and moved then
+    if Arrived(here) or sped or ticks >= C.REPLAN_TICKS and moved then
         ticks = 0
         Replan()
     end
@@ -331,12 +434,27 @@ end
 local function Cleared(at)
     if not journey or C_Map.GetUserWaypoint() then return end
     local here = World.Player()
+    if journey.atCamp then return end
     if reachedAt == at or not here or not C.CONTINENTS[here.c] then return QueueReplan() end
     Guide.Cancel()
 end
 
+local function Save(kept, running)
+    local store = Jy.CharStore(STOPPED_STORE)
+    if not kept then
+        store.journey = nil
+        return
+    end
+    local stops = {}
+    for i, stop in ipairs(kept.stops) do stops[i] = { unpack(stop, 1, 6) } end
+    store.journey = { spec = kept.batch and kept.batch.spec, title = kept.title, stops = stops, quest = kept.quest, again = kept.again,
+        at = kept.at, done = kept.done, step = step and { map = step.map, x = step.x, y = step.y }, running = running }
+end
+
 local function OnEvent(_, event, isWaypoint)
-    if event == "USER_WAYPOINT_UPDATED" then
+    if event == "PLAYER_LOGOUT" then
+        if not journey.details then Save(journey, true) end
+    elseif event == "USER_WAYPOINT_UPDATED" then
         local point = C_Map.GetUserWaypoint()
         if point and not OnStep(point) then return Guide.Cancel() end
         if not point then
@@ -358,20 +476,7 @@ local function OnEvent(_, event, isWaypoint)
     end
 end
 
-function Guide.Start(title, stops, quest, details)
-    if not Jy.On() or not World.Player() then return false end
-    local own = {}
-    for i, stop in ipairs(stops) do
-        local spot = World.FromMap(stop[2], stop[3], stop[4])
-        if not spot then return false end
-        own[i] = { stop[1], stop[2], stop[3], stop[4], stop[5], stop[6], spot = spot }
-    end
-    journey, step = { title = title, stops = own, at = 1, done = 0, quest = quest, details = details, paths = {},
-        reaches = {}, scratch = Walk.Scratch() }, nil
-    if not hinted and not details and next((World.Known())) == nil then
-        hinted = true
-        ns.Print(TEXT_NO_FLIGHTS)
-    end
+local function Follow()
     if not events then
         events = CreateFrame("Frame")
         events:SetScript("OnEvent", OnEvent)
@@ -380,29 +485,111 @@ function Guide.Start(title, stops, quest, details)
     ticks = 0
     ticker = ticker or C_Timer.NewTicker(C.TICK, Tick)
     Replan()
+end
+
+local function NewJourney(title, stops, quest, details, again)
+    local own = {}
+    for i, stop in ipairs(stops) do
+        local spot = World.FromMap(stop[2], stop[3], stop[4])
+        if not spot then return nil end
+        own[i] = { stop[1], stop[2], stop[3], stop[4], stop[5], stop[6], spot = spot }
+    end
+    return { title = title, stops = own, at = 1, done = 0, quest = quest, details = details,
+        again = again and #own > 1, paths = {}, reaches = {}, scratch = Walk.Scratch() }
+end
+
+local function Restore(saved)
+    local kept = NewJourney(saved.title, saved.stops, saved.quest, nil, saved.again)
+    if not kept or #kept.stops == 0 then return nil end
+    kept.at, kept.done = math.min(saved.at, #kept.stops), saved.done
+    return kept
+end
+
+function Guide.Start(title, stops, quest, details, again, batch)
+    if not Jy.On() or not World.Player() then return false end
+    local new = NewJourney(title, stops, quest, details, again)
+    if not new then return false end
+    recovery = nil
+    new.batch = batch
+    local replacingBatch = journey and journey.batch
+    journey, step, stopped = new, nil, nil
+    Save(nil)
+    if not hinted and not details and next((World.Known())) == nil then
+        hinted = true
+        ns.Print(TEXT_NO_FLIGHTS)
+    end
+    Follow()
+    if batch or replacingBatch then Changed() end
+    ns.WaypointRouteChanged()
     return true
 end
 
-function Guide.Cancel()
+function Guide.Cancel(forget)
     if not journey then return end
-    if not journey.details then dismissed = journey.quest end
+    if not journey.details then
+        dismissed = journey.quest
+        if not forget then
+            stopped = journey
+            Save(stopped)
+        end
+    end
     journey, step = nil, nil
     Abandon()
     events:UnregisterAllEvents()
     Changed()
 end
 
-function Guide.CanSkip()
-    return journey ~= nil and journey.at < #journey.stops
+function Guide.Stopped()
+    if not Jy.On() then return nil end
+    return stopped or Jy.CharStore(STOPPED_STORE).journey
 end
 
-function Guide.Skip()
+function Guide.Resume()
+    local kept = Guide.Stopped()
+    if not kept or not World.Player() then return false end
+    local spec = kept.spec or kept.batch and kept.batch.spec
+    if spec and Jy.QuestPlan then return Jy.QuestPlan.Resume(spec) end
+    if not kept.paths then kept = Restore(kept) end
+    if not kept then
+        Guide.Forget()
+        return false
+    end
+    journey, stopped, step = kept, nil, nil
+    journey.plan, journey.corners, journey.from, journey.far, journey.ride, journey.waiting = nil, nil, nil, nil, false, false
+    if dismissed == journey.quest then dismissed = nil end
+    Save(nil)
+    Follow()
+    Changed()
+    return true
+end
+
+function Guide.Forget()
+    stopped = nil
+    Save(nil)
+    Changed()
+end
+
+function Guide.CanSkip()
+    if journey and journey.batch then return true end
+    return journey ~= nil and (journey.again or journey.at < #journey.stops)
+end
+
+function Guide.Skip(count)
     if not Guide.CanSkip() then return false end
-    journey.at = journey.at + 1
+    if journey.batch then return Jy.QuestPlan.Skip(journey.batch) end
+    local from = journey.at
+    count = type(count) == "number" and count or 1
+    journey.at, journey.far = (from + count - 1) % #journey.stops + 1, nil
+    if journey.at <= from then journey.done = 0 end
     journey.plan = nil
     StopStep()
     Replan()
+    ns.WaypointRouteChanged()
     return true
+end
+
+function Guide.Progress()
+    Changed()
 end
 
 function Guide.Current()
@@ -456,25 +643,119 @@ function Guide.Undismiss()
     dismissed = nil
 end
 
+function Guide.Recovering()
+    return recovery ~= nil
+end
+
 function Guide.Step()
-    if not journey or not journey.plan then return end
+    if not journey then return end
+    if not journey.plan then return journey.title, journey.done + 1, journey.done + 1 end
     local legs = journey.plan.legs
     local _, _, after = Action(journey.plan)
     local nextLeg = legs[after]
     return journey.title, journey.done + 1, journey.done + math.max(#legs, 1), nextLeg and Guide.LegText(nextLeg)
 end
 
+function Guide.StopAt()
+    if journey then return journey, journey.title, journey.at, journey.stops end
+end
+
+-- Only expose display data. A quest stop can have several tasks and several travel legs.
+function ns.JourneyNavigator()
+    if not journey or journey.details then return end
+    local batch, plan = journey.batch, journey.plan
+    local tasks = batch and batch.group.tasks
+    local task = tasks and tasks[1]
+    local action, _, after
+    if plan then action, _, after = Action(plan) end
+    local nextLeg = after and plan.legs[after]
+    local nextStop = journey.stops[journey.at + 1] or journey.again and journey.stops[1]
+    local lines = {}
+    for i = 1, math.min(3, tasks and #tasks or 0) do
+        local entry = tasks[i]
+        lines[i] = entry.hand and entry.title or entry.text
+    end
+    local kind = action and action.mode
+    if task and (not kind or kind == "walk") then
+        kind = task.hand and "turn" or task.pickup and "pickup" or task.escort and "escort" or task.approach and "entrance"
+            or task.spot and task.spot.origin == "entrance" and "entrance" or task.kind or "goal"
+    end
+    local at = batch and (batch.spec.visited or 0) + 1 or journey.at
+    return { title = journey.title, kind = kind, camp = journey.atCamp, quest = task and task.id or journey.quest,
+        objectives = #lines > 0 and table.concat(lines, "\n") or nil, first = lines[1],
+        at = at, count = batch and at + batch.count - 1 or #journey.stops, batch = batch ~= nil,
+        next = nextLeg and Guide.LegText(nextLeg) or batch and batch.next or nextStop and nextStop[1],
+        seconds = plan and plan.seconds, departs = action and action.departs, label = Stop()[1] }
+end
+
+local life = CreateFrame("Frame")
+local function Recover()
+    if not recovery or InCombatLockdown() or UnitIsDeadOrGhost("player") then return end
+    local saved = recovery
+    recovery = nil
+    if not journey and Guide.Stopped() == saved and not ns.WaypointBusy() then Guide.Resume() end
+end
+
+life:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_DEAD" then
+        if not journey or journey.details then return end
+        local owned = step
+        Guide.Cancel()
+        recovery = stopped
+        ns.ReleaseJourneyPin(owned)
+    elseif recovery then
+        C_Timer.After(REPLAN_DELAY, Recover)
+    end
+end)
+life:RegisterEvent("PLAYER_DEAD")
+life:RegisterEvent("PLAYER_ALIVE")
+life:RegisterEvent("PLAYER_UNGHOST")
+life:RegisterEvent("PLAYER_REGEN_ENABLED")
+
 ns.JourneyTo = Guide.Start
 ns.JourneyCancel = Guide.Cancel
 ns.JourneyCanSkip = Guide.CanSkip
 ns.JourneySkip = Guide.Skip
 ns.JourneyStep = Guide.Step
+ns.JourneyStop = Guide.StopAt
 ns.JourneyDestination = Guide.Destination
 ns.JourneyDetails = Guide.Details
+ns.JourneyRecovering = Guide.Recovering
+
+local function ResumeAfterLoad()
+    local kept = Guide.Stopped()
+    if not journey and kept and kept.running then
+        if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then
+            loading:RegisterEvent("PLAYER_ALIVE")
+            loading:RegisterEvent("PLAYER_UNGHOST")
+            return
+        end
+        if kept.spec and not kept.spec.targets and C_QuestLog.GetNumQuestLogEntries() == 0 then
+            loading:RegisterEvent("QUEST_LOG_UPDATE")
+            return
+        end
+        if kept.spec and InCombatLockdown() then
+            loading:RegisterEvent("PLAYER_REGEN_ENABLED")
+            return
+        end
+        Guide.Resume()
+    end
+    loading:UnregisterAllEvents()
+    loading:RegisterEvent("PLAYER_ENTERING_WORLD")
+end
 
 local function Apply()
     World.Apply()
-    if not Jy.On() then Guide.Cancel() end
+    if not Jy.On() then
+        Guide.Cancel()
+        if loading then loading:UnregisterAllEvents() end
+        return
+    end
+    if not loading then
+        loading = CreateFrame("Frame")
+        loading:SetScript("OnEvent", ResumeAfterLoad)
+    end
+    loading:RegisterEvent("PLAYER_ENTERING_WORLD")
 end
 
 World.OnLearned(OnLearned)

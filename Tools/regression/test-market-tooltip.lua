@@ -1,5 +1,5 @@
 -- Run with Lua 5.1 from the repository root: The Market's tooltip lines, their Compact style, stack prices, Shift
--- swapping them and the best way to sell.
+-- swapping them, the best way to sell, and the crates and writs a material fills.
 local World = dofile("Tools/regression/market_world.lua")
 local Load = dofile("Tools/regression/load_files.lua")
 
@@ -10,7 +10,7 @@ local CLOTH, GREEN, BOUND = 2589, 7000, 7001
 local t = World.Setup({ vendor = { [CLOTH] = 10, [GREEN] = 20, [BOUND] = 20 } })
 local ns, env, S = t.ns, t.env, t.ns.MarketSettings
 local post
-local skill, dust = 0, 1000
+local skill, dust = nil, 1000
 local shift = false
 ns.THEME = { accent = { r = 0, g = 0.57, b = 0.93 }, fg = { r = 1, g = 1, b = 1 }, muted = { r = 0.5, g = 0.5, b = 0.5 } }
 ns.Market.Style = { HAVE_RGB = { r = 0.3, g = 0.82, b = 0.48 }, RED_RGB = { r = 0.97, g = 0.44, b = 0.44 } }
@@ -21,7 +21,7 @@ ns.Professions = {
         Expected = function() return dust end,
         AfterCut = function(gross) return math.floor(gross * 0.95) end,
     },
-    DisenchantDeals = { MeetsSkill = function(required) return skill >= required end },
+    DisenchantDeals = { Skill = function() return skill end },
 }
 env.Enum.TooltipDataType = { Item = 0 }
 env.TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end }
@@ -99,7 +99,7 @@ S.Set("tooltipStack", "each")
 Check("and for one item with Each Item", Hover(CLOTH, 1):find("^Best: Auction | %+85c over Vendor\n") ~= nil)
 Check("disenchanting is no way to sell for a character who cannot",
     Hover(GREEN, 2):find("^Best: Auction | %+835c over Vendor\n") ~= nil)
-skill = 25
+skill = 1
 Check("and wins for one who can", Hover(GREEN, 2):find("^Best: Disenchant | %+95c over Auction\n") ~= nil)
 Check("a bound item weighs a vendor against disenchanting",
     Hover(BOUND, 3) == "Best: Disenchant | +930c over Vendor\nVendor | 20c\nDisenchant | about 950c")
@@ -201,6 +201,66 @@ ns.Shared.Ago = ns.Shared.Ago or function() return "1h ago" end
 ns.Market.Sales.Note(901, CLOTH, 20, 2000)
 Check("your last sale reads its price for one, the sale's amount over its quantity",
     Hover(CLOTH, 1):find("You sold 20 | 100c each, ", 1, true) ~= nil)
+
+local PATTERN, CAP, CAP_SPELL, LINEN, LEATHERWORKING = 9001, 9002, 9003, 2589, 165
+local FORMULA, FORMULA_SPELL = 9004, 9005
+local SPELLS = { [2108] = "Leatherworking", [FORMULA_SPELL] = "Enchant Boots" }
+local buy = { [LINEN] = 20 }
+ns.RecipeData = { [LEATHERWORKING] = { skillSpell = 2108, recipes = { { spell = CAP_SPELL, item = CAP, recipe = PATTERN },
+    { spell = FORMULA_SPELL, recipe = FORMULA } } } }
+ns.Professions.RecipeReagents = { [CAP_SPELL] = { LINEN, 3, made = 2 }, [FORMULA_SPELL] = { LINEN, 1 } }
+ns.Professions.Shopping = { Makes = function() return {} end, MakesOf = function() end,
+    BuyPrice = function(item) return buy[item] end, VendorPrice = function() end }
+env.C_TradeSkillUI = { GetProfessionInfoBySkillLineID = function() end }
+env.C_Spell = { GetSpellName = function(id) return SPELLS[id] end }
+t.scan[CAP] = 200
+ns.Market.Crafts.Changed()
+Check("craft costs stay off the tooltip until Craft Costs is on", S.Get("tooltipCrafts") == false
+    and Hover(PATTERN) == "")
+S.Set("tooltipCrafts", true)
+Check("on, a recipe item shows what it makes and sells for, then its materials and the profit",
+    Hover(PATTERN) == "The Market\nItem 9002 x2 | 380c\nMaterials 60c | profit 320c")
+Check("a recipe that makes no item shows its spell and materials",
+    Hover(FORMULA) == "The Market\nEnchant Boots | \nMaterials 20c | ")
+Check("an item nobody on the account makes names its profession, under its own price, with what one craft makes",
+    Hover(CAP) == "The Market\nMade by | Leatherworking\nMaterials 60c, makes 2 | profit 320c")
+buy[LINEN] = nil
+Check("a material with no price says so", Hover(PATTERN) == "The Market\nItem 9002 x2 | 380c\nMaterials not all scanned | ")
+buy[LINEN] = 200
+local _, lossTip = Hover(CAP)
+Check("a loss reads as one", lossTip.lines[3] == "Materials 600c, makes 2 | loss 220c")
+buy[LINEN] = 20
+S.Set("tooltipStyle", "compact")
+Check("Compact adds them under its prices", Hover(CAP) == "Auction | 200c\nMade by | Leatherworking\nMaterials 60c, makes 2 | profit 320c")
+S.Set("tooltipStyle", "detailed")
+t.scan[CAP] = nil
+Check("a recipe item whose output has no price still names it, with its count",
+    Hover(PATTERN) == "The Market\nItem 9002 x2 | \nMaterials 60c | ")
+t.scan[CAP] = 200
+ns.Professions.Shopping.Makes = function()
+    return { [CAP] = { recipe = CAP_SPELL, prof = LEATHERWORKING, need = { [LINEN] = 3 }, made = 2 } }
+end
+ns.Market.Crafts.Changed()
+Check("an item you make says what one craft makes", Hover(CAP) == "The Market\nMade by | You, \nMaterials 60c, makes 2 | profit 320c")
+ns.Professions.Shopping.Makes = function() return {} end
+ns.Market.Crafts.Changed()
+S.Set("tooltipCrafts", false)
+
+local ORE, BAR = 7101, 7102
+ns.WaylaidCrates = { [801] = { { ORE, 20 }, { BAR, 10 } }, [802] = { { ORE, 40 } }, [803] = { { ORE, 5 } } }
+ns.WritRequests = { [811] = ORE, [812] = ORE, [813] = ORE, [814] = BAR }
+ns.Market.WRIT_SIDE = { [812] = "Alliance" }
+Check("the crates and writs a material fills stay off until asked for", S.Get("tooltipOrders") == false
+    and Hover(ORE) == "")
+S.Set("tooltipOrders", true)
+Check("on, a material names what it fills, crates with how many, writs of the other side left out",
+    Hover(BAR) == "The Market\nFills | Item 801 x10\n | Item 814")
+Check("and the first few, then how many more", Hover(ORE)
+    == "The Market\nFills | Item 801 x20\n | Item 802 x40\n | Item 803 x5\n | 2 more")
+S.Set("tooltipStyle", "compact")
+Check("Compact shows them too", Hover(BAR) == "Fills | Item 801 x10\n | Item 814")
+S.Set("tooltipStyle", "detailed")
+S.Set("tooltipOrders", false)
 
 S.Set("tooltipStyle", "compact")
 S.Set("tooltip", false)

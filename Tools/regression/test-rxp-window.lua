@@ -400,7 +400,7 @@ do
         and lines[3] == "40  Step 40 line one" and lines[4] == "41  Step 41 line one"
         and lines[5] == "42  Step 42 line one" and lines[6] == "43  Step 43 line one",
         "six steps after it, one line each, without the one RestedXP hides")
-    Check(progress.text:find(string.char(194, 183), 1, true), "the step and the percent are joined by a dot")
+    Check(progress.text:find(" - ", 1, true), "the step and the percent are joined by a hyphen")
     Check(f.menu == nil, "there is no menu button: the right click is the menu")
     local panel
     for _, o in ipairs(w.solids) do
@@ -1307,10 +1307,17 @@ do
     local function Setup(account)
         local w = Start(account or { rxpWindow = true })
         local env = w.env
-        w.calls, w.slots, w.charMacros, w.shift = {}, {}, 0, true
+        w.calls, w.slots, w.charMacros, w.shift, w.bar = {}, {}, 0, true, {}
         local function Note(...) w.calls[#w.calls + 1] = { ... } end
         env.GetNumMacros = function() return 5, w.charMacros end
-        env.GetMacroInfo = function(index) return w.slots[index] end
+        env.GetActionInfo = function(slot)
+            if w.bar[slot] then return "macro", w.bar[slot] end
+        end
+        env.GetMacroInfo = function(index)
+            local slot = w.slots[index]
+            if type(slot) == "table" then return slot[1], 1, slot[2] end
+            return slot, 1, nil
+        end
         env.CreateMacro = function(...) Note("create", ...) return 121 end
         env.EditMacro = function(...) Note("edit", ...) return (...) end
         env.PickupMacro = function(...) Note("macro", ...) end
@@ -1384,25 +1391,44 @@ do
     Check(#w.calls == 2 and w.calls[1][1] == "create" and w.calls[1][2] == OURS and w.calls[1][3] == 132834
         and w.calls[1][4] == BODY and w.calls[1][5] == true and w.calls[2][1] == "macro" and w.calls[2][2] == 121,
         "a macro is made for the character, with one name, the button's picture and text, and picked up")
-    w.calls, w.charMacros, w.slots[121] = {}, 1, OURS
-    Drag(Macro(w, "Sit", "/sit", 134414))
+    w.calls, w.charMacros, w.slots[121] = {}, 1, { OURS, BODY }
+    Drag(egg)
+    Check(#w.calls == 1 and w.calls[1][1] == "macro" and w.calls[1][2] == 121,
+        "the same text dragged again picks its own macro up: no second one is made")
+    w.calls, w.bar = {}, { [37] = 121 }
+    local sit = Macro(w, "Sit", "/sit", 134414)
+    Drag(sit)
+    Check(#w.calls == 2 and w.calls[1][1] == "create" and w.calls[1][2] == OURS and w.calls[1][3] == 134414
+        and w.calls[1][4] == "/sit" and w.calls[2][1] == "macro",
+        "another button's text gets a macro of its own: the one already on a bar is not written over")
+    w.calls, w.bar = {}, {}
+    Drag(sit)
     Check(#w.calls == 2 and w.calls[1][1] == "edit" and w.calls[1][2] == 121 and w.calls[1][3] == OURS
         and w.calls[1][4] == 134414 and w.calls[1][5] == "/sit" and w.calls[2][1] == "macro" and w.calls[2][2] == 121,
-        "another button's macro is written over the same one, and picked up: no second macro is made")
-    w.calls, w.charMacros, w.slots = {}, 3, { [5] = OURS, [121] = "Mine", [123] = OURS }
+        "one of ours on no bar is written over instead, so the character's macros do not fill up")
+    w.calls, w.charMacros, w.slots, w.bar = {}, 18, {}, {}
+    for index = 121, 138 do w.slots[index] = index == 130 and { OURS, BODY } or "Mine" end
+    Drag(sit)
+    Check(#w.calls == 2 and w.calls[1][1] == "edit" and w.calls[1][2] == 130,
+        "with every macro made, one of ours on no bar still takes the new text")
+    w.calls, w.bar = {}, { [1] = 130 }
+    Drag(sit)
+    Check(#w.calls == 0, "and with ours all on bars, nothing is written over and nothing is picked up")
+    w.calls, w.charMacros, w.slots, w.bar = {}, 1, { [121] = { OURS, BODY } }, {}
+    w.calls, w.charMacros, w.slots = {}, 3, { [5] = { OURS, BODY }, [121] = "Mine", [123] = { OURS, BODY } }
     Drag(egg)
-    Check(#w.calls == 2 and w.calls[1][1] == "edit" and w.calls[1][2] == 123,
+    Check(#w.calls == 1 and w.calls[1][1] == "macro" and w.calls[1][2] == 123,
         "ours is looked for among the character's macros, after the account's, and found where it is")
-    w.calls, w.charMacros, w.slots = {}, 2, { [5] = OURS, [121] = "Mine", [122] = "Other" }
+    w.calls, w.charMacros, w.slots = {}, 2, { [5] = { OURS, BODY }, [121] = "Mine", [122] = "Other" }
     Drag(egg)
     Check(#w.calls == 2 and w.calls[1][1] == "create", "a macro of that name among the account's is not ours and is not written over")
-    w.calls, w.slots, w.charMacros = {}, { [5] = OURS }, 0
+    w.calls, w.slots, w.charMacros = {}, { [5] = { OURS, BODY } }, 0
     Drag(egg)
     Check(#w.calls == 2 and w.calls[1][1] == "create", "also with the character having none")
     w.env.MAX_ACCOUNT_MACROS = 36
-    w.calls, w.slots, w.charMacros = {}, { [37] = OURS, [121] = OURS }, 1
+    w.calls, w.slots, w.charMacros = {}, { [37] = { OURS, BODY }, [121] = { OURS, BODY } }, 1
     Drag(egg)
-    Check(#w.calls == 2 and w.calls[1][1] == "edit" and w.calls[1][2] == 37,
+    Check(#w.calls == 1 and w.calls[1][1] == "macro" and w.calls[1][2] == 37,
         "the number of account macros is the game's own when it says it")
     w.env.MAX_ACCOUNT_MACROS = nil
     w.slots, w.calls, w.charMacros = {}, {}, 0
@@ -1426,9 +1452,12 @@ do
     w.charMacros = 17
     Drag(egg)
     Check(#w.calls == 2 and w.calls[1][1] == "create", "and with 17 there is")
-    w.calls, w.printed, w.charMacros, w.slots[121] = {}, {}, 18, OURS
+    w.calls, w.printed, w.charMacros, w.slots[121], w.bar = {}, {}, 18, { OURS, "/sit" }, { [1] = 121 }
     Drag(egg)
-    Check(#w.calls == 2 and w.calls[1][1] == "edit", "but ours, which is there, needs no room")
+    Check(#w.calls == 0 and #w.printed == 1, "one of ours for another text, still on a bar, does not make room")
+    w.calls, w.printed, w.slots[121], w.bar = {}, {}, { OURS, BODY }, {}
+    Drag(egg)
+    Check(#w.calls == 1 and w.calls[1][1] == "macro", "but the one for this text, which is there, needs no room")
     w.slots, w.calls, w.charMacros = {}, {}, 0
     Drag(Macro(w, "Nothing", "", 1))
     Check(#w.calls == 0, "a macro with no text is not made")
@@ -2172,6 +2201,8 @@ do
 
     local function Satellite(w, title)
         local f = Box(w)
+        f.rxpShadow = Object(w.everything)
+        f.rxpShadow:SetAlpha(0.45)
         f.paints = 0
         f.buttons = { Placeholder(w, 2056011), Placeholder(w, 135274), Placeholder(w, 135999) }
         function f:GetChildren() return unpack(self.buttons) end
@@ -2235,6 +2266,8 @@ do
     local w = Begin(account, Both)
     local ns = w.ns
     target, items = w.rxp.targeting.activeTargetFrame, w.rxp.activeItemFrame
+    Check(items.rxpShadow:GetAlpha() == 0 and target.rxpShadow:GetAlpha() == 0.45,
+        "only Active Items loses the shadow outside its border")
     local function Look(frame, name)
         local r, g, b = ns.RXPWindowColor("box")
         local opacity = ns.RXPWindowOption("rxpWindowBoxOpacity") / 100
@@ -2370,6 +2403,7 @@ do
     Check(target.paints >= 3 and Is(Fill(target), 0.1, 0.2, 0.3, 0.9) and target.rxpBorder.textures[1].texture == RXP_EDGE
         and target.rxpBorder.textures[1].solid == nil and target.title.text.font == RXP_FONT
         and target.rxpBorder.shown == true, "turned off: RestedXP's own look is back, border and all")
+    Check(items.rxpShadow:GetAlpha() == 0.45, "disabling the skin restores the original item shadow")
     local paints = items.paints
     items:UpdateVisuals()
     Check(items.paints == paints + 1 and Is(Fill(items), 0.1, 0.2, 0.3, 0.9) and items.title.text.font == RXP_FONT,
@@ -2501,6 +2535,8 @@ do
     Check(Is(Fill(widgets.items.frame), mr, mg, mb, 0.8) and Is(Fill(widgets.items.title), mr, mg, mb, 0.8),
         "4.11.39: what is set for the window is what they follow")
 
+    Check(widgets.items.frame.rxpShadow:GetAlpha() == 0 and widgets.targets.frame.rxpShadow:GetAlpha() == 0.45,
+        "the widget keeps the item shadow off across theme changes")
     local miniButtons = widgets.targets.frame.buttons
     miniNs.RXPIconTexture = function(glyph) return "Ours\\" .. glyph end
     mini.rxp.targeting:UpdateTargetFrame()
@@ -2508,6 +2544,7 @@ do
         and miniButtons[3].placeholder.id == 135999, "4.11.39: the placeholders of the targets are ours after an update")
     miniNs.SetRXPWindow(false)
     Flush(mini)
+    Check(widgets.items.frame.rxpShadow:GetAlpha() == 0.45, "restoring the widget also restores the shadow")
     Check(Is(Fill(widgets.targets.frame), 0.1, 0.2, 0.3, 0.9) and widgets.targets.title.text.font == RXP_FONT
         and Is(Fill(widgets.items.title), 0.1, 0.2, 0.3, 0.9) and widgets.items.paints >= 2
         and miniButtons[1].placeholder.id == 2056011, "4.11.39, the window turned off: RestedXP's own look is back")

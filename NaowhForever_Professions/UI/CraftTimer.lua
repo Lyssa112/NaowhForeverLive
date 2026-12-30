@@ -21,6 +21,7 @@ local LABEL_LEVEL = 3
 local TIME_SIZE = 18
 local HEIGHT = PIN + 2 * (NAME_SIZE + 8)
 local GAP = 0.3
+local GAP_WEIGHT = 10
 local GUESS_CAST = 3
 local MIN_BATCH = 2
 local STALE = 5
@@ -237,19 +238,24 @@ end
 
 local function OnStart()
     job.stoppedAt = nil
-    if job.lastEnd then job.gap = GetTime() - job.lastEnd end
     local _, _, _, startMS, endMS = UnitCastingInfo("player")
+    if issecretvalue and (issecretvalue(startMS) or issecretvalue(endMS)) then return end
     if not (startMS and endMS) then return end
     job.cast = (endMS - startMS) / MS
     Resync(endMS / MS - GetTime())
     Look.Pips(bar, job.count, job.done, PipAt)
 end
 
+local function CastingRecipe(recipeID)
+    local id = select(CASTING_SPELL, UnitCastingInfo("player"))
+    return not (issecretvalue and issecretvalue(id)) and id == recipeID
+end
+
 local function CastStopped()
     local stopped = job
     stopped.stoppedAt = GetTime()
     C_Timer.After(STOP_GRACE, function()
-        if job == stopped and job.stoppedAt and select(CASTING_SPELL, UnitCastingInfo("player")) ~= job.recipeID then
+        if job == stopped and job.stoppedAt and not CastingRecipe(job.recipeID) then
             Stop()
         end
     end)
@@ -258,8 +264,10 @@ end
 local function OnSucceeded()
     job.done = job.done + 1
     if job.done >= job.count then return Stop() end
-    job.lastEnd = GetTime()
-    job.ends[job.done] = job.lastEnd - job.start
+    job.ends[job.done] = GetTime() - job.start
+    local gaps = job.done - 1
+    if gaps > 0 then job.waited = job.waited + job.ends[job.done] - job.ends[gaps] - job.cast end
+    job.gap = (GAP * GAP_WEIGHT + job.waited) / (GAP_WEIGHT + gaps)
     Resync(job.gap + job.cast)
     Show()
     if job.stoppedAt then CastStopped() end
@@ -269,10 +277,10 @@ local function OnEvent(_, event, _, _, spellID)
     if not job then return end
     -- Closing the profession window can send this while the batch casts on.
     if event == "UPDATE_TRADESKILL_CAST_STOPPED" then return CastStopped() end
-    if spellID ~= job.recipeID then return end
+    if (issecretvalue and issecretvalue(spellID)) or spellID ~= job.recipeID then return end
     if event == "UNIT_SPELLCAST_START" then return OnStart() end
     if event == "UNIT_SPELLCAST_SUCCEEDED" then return OnSucceeded() end
-    if event == "UNIT_SPELLCAST_FAILED" and select(CASTING_SPELL, UnitCastingInfo("player")) == job.recipeID then
+    if event == "UNIT_SPELLCAST_FAILED" and CastingRecipe(job.recipeID) then
         return
     end
     Stop()
@@ -293,7 +301,7 @@ local function OnCraft(recipeID, count)
     Stop()
     job = { recipeID = recipeID, name = recipe and recipe.name or (spell and spell.name),
         icon = recipe and recipe.icon or (spell and spell.iconID), count = count, done = 0, ends = {},
-        cast = cast > 0 and cast or GUESS_CAST, gap = GAP, start = GetTime() }
+        cast = cast > 0 and cast or GUESS_CAST, gap = GAP, waited = 0, start = GetTime() }
     Resync(job.cast)
     for _, event in ipairs(CAST_EVENTS) do events:RegisterUnitEvent(event, "player") end
     events:RegisterEvent("UPDATE_TRADESKILL_CAST_STOPPED")
@@ -314,6 +322,7 @@ local function Apply()
     if hooked then return end
     hooked = true
     hooksecurefunc(C_TradeSkillUI, "CraftRecipe", OnCraft)
+    hooksecurefunc(C_TradeSkillUI, "CraftEnchant", OnCraft)
     if C_TradeSkillUI.StopRecipeRepeat then hooksecurefunc(C_TradeSkillUI, "StopRecipeRepeat", Stop) end
 end
 

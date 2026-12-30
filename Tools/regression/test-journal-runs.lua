@@ -1,15 +1,16 @@
 -- Run with Lua 5.1 from the repository root: the Dungeon Journal's runs (NaowhForever_DungeonJournal/Runs.lua,
--- on the real Kills.lua and Team.lua). A run starts at the door and keeps each boss's split, the gold, XP,
+-- on the real Kills.lua and Team.lua). A run starts at the door, its clock at the first pull, and keeps each boss's split, the gold, loot value, XP,
 -- deaths, trash and Need rolls; it is finished once every numbered boss of a wing is dead; bests and
 -- averages leave out the run asked about and reset runs; leaving and coming back adds the time outside;
 -- a new copy of the instance starts a new run; a boss of another dungeon on the same instance map (a
--- Scarlet Monastery wing) starts that dungeon's run; a run with nothing in it is not kept; and nothing is
--- listened to while the Run Panel is off.
+-- Scarlet Monastery wing) starts that dungeon's run, and the wing told apart before any boss dies moves it; a run with nothing in it is not kept; and nothing is
+-- listened to while the Run Panel is off, nor in a raid.
 local count = 0
 local function Case(name, fn) fn(); count = count + 1; print("PASS " .. name) end
 
 local SECRET = {}
 local DEADMINES_MAP = 36
+local ONYXIA_MAP = 249
 local NEED, GREED = 0, 3
 
 local Frame = {}
@@ -32,13 +33,15 @@ local function Dungeons()
     } } } }, { key = "Library", name = "Library", instance = DEADMINES_MAP, wings = { { bosses = {
         { npc = 30, name = "Houndmaster Loksey", encounters = { 30 } },
         { npc = 31, name = "Arcanist Doan", encounters = { 31 } },
+    } } } }, { key = "OnyxiasLair", name = "Onyxia's Lair", instance = ONYXIA_MAP, raid = 40, wings = { { bosses = {
+        { npc = 10184, name = "Onyxia", encounters = { 1084 } },
     } } } } }
 end
 
 local function Fixture(opts)
     opts = opts or {}
     local seen = { frames = {}, now = 1000, inside = false, account = {}, settings = {}, xp = 100, xpMax = 1000,
-        drops = {} }
+        drops = {}, auction = {}, vendor = {} }
     local values = { enabled = true, runPanel = opts.on ~= false }
     local listeners, applied, lootListeners = {}, {}, {}
     local S = {
@@ -67,14 +70,20 @@ local function Fixture(opts)
             local kind, _, server, _, zone = Split("-", guid)
             if kind ~= "Creature" then return end
             return server .. "-" .. zone, tonumber(zone)
-        end },
+        end, Items = { YourLoot = function(text)
+            if text == SECRET or not text:find("You receive loot: ", 1, true) then return end
+            local link, id = text:match("(|c[^|]*|Hitem:(%d+).-|h|r)")
+            return link, tonumber(id)
+        end } },
+        AuctionPrice = function(id) return seen.auction[id] end,
         Journal = {
             Settings = S,
             C = { SECONDS_PER_MINUTE = 60, ROUND_HALF = 0.5 },
             View = { Parts = { FightLength = function(s) return ("%d:%02d"):format(math.floor(s / 60), s % 60) end } },
             Looted = { OnAdd = function(fn) lootListeners[#lootListeners + 1] = fn end },
             Dungeons = function() return dungeons end,
-            Get = function(key) return key == "Deadmines" and dungeons[1] or key == "Library" and dungeons[2] or nil end,
+            Get = function(key) return key == "Deadmines" and dungeons[1] or key == "Library" and dungeons[2]
+                or key == "OnyxiasLair" and dungeons[3] or nil end,
             Current = function() if seen.inside then return { dungeons[seen.here or 1] } end end,
             Boss = function(npc) return byNpc[npc] end,
             NpcID = function(guid)
@@ -118,8 +127,17 @@ local function Fixture(opts)
         IsInRaid = function() return false end,
         GetNumSubgroupMembers = function() return 0 end,
         GOLD_AMOUNT = "%d Gold", SILVER_AMOUNT = "%d Silver", COPPER_AMOUNT = "%d Copper",
-        Enum = { EncounterLootDropRollState = { NeedMainSpec = 0, NeedOffSpec = 1 } },
+        INSTANCE_RESET_SUCCESS = "%s has been reset.",
+        Enum = { EncounterLootDropRollState = { NeedMainSpec = 0, NeedOffSpec = 1 }, LootMethod = { Masterlooter = 2 } },
+        C_Item = { GetItemInfo = function(link)
+            local id = tonumber(link:match("item:(%d+)"))
+            return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, seen.vendor[id]
+        end },
+        Item = { CreateFromItemLink = function()
+            return { ContinueOnItemLoad = function(_, fn) fn() end }
+        end },
         C_LootHistory = { GetSortedInfoForDrop = function(enc, key) return seen.drops[enc .. ":" .. key] end },
+        C_PartyInfo = { GetLootMethod = function() return 3 end },
         strsplit = Split,
     }, { __index = _G })
     function ns.OnApply(fn) applied[#applied + 1] = fn end
@@ -150,6 +168,7 @@ local function Fixture(opts)
         seen.Fire("PLAYER_ENTERING_WORLD", login == true, false)
     end
     function seen.Kill(encounterID, after)
+        seen.Fire("PLAYER_REGEN_DISABLED")
         seen.now = seen.now + (after or 0)
         seen.Fire("ENCOUNTER_START", encounterID)
         seen.Fire("ENCOUNTER_END", encounterID, "", 1, 5, 1)
@@ -174,6 +193,54 @@ Case("a run starts at the door and keeps each boss's split from it", function()
     assert(not run.done, "not finished with VanCleef alive")
 end)
 
+Case("waiting inside before the first pull does not count; the clock starts at the pull", function()
+    local w = Fixture()
+    w.Enter()
+    local run = w.Runs.Open()
+    w.now = w.now + 300
+    assert(run.waiting and w.Runs.Elapsed(run) == 0, "the clock waits at the door")
+    w.Leave()
+    w.now = w.now + 60
+    w.Enter()
+    assert(w.Runs.Open() == run and w.Runs.Elapsed(run) == 0 and run.out == 0, "stepping out and back in still waits")
+    w.Fire("PLAYER_REGEN_DISABLED")
+    w.now = w.now + 90
+    assert(not run.waiting and run.start == 1000 and w.Runs.Elapsed(run) == 90, "from the pull, the run kept")
+    w.Fire("PLAYER_REGEN_DISABLED")
+    w.Kill(1, 30)
+    assert(w.Runs.Split(run, w.boss(1)) == 120, "a later pull does not move it, splits from the first")
+    w.Kill(2, 60)
+    w.Kill(3, 60)
+    assert(run.done == 240, "finished from the first pull")
+end)
+
+Case("a boss killed before any pull was seen starts the clock at the kill", function()
+    local w = Fixture()
+    w.Enter()
+    w.now = w.now + 200
+    w.Fire("ENCOUNTER_START", 1)
+    w.Fire("ENCOUNTER_END", 1, "", 1, 5, 1)
+    local run = w.Runs.Open()
+    assert(not run.waiting and w.Runs.Split(run, w.boss(1)) == 0 and run.partial, "the kill starts it, no bests")
+end)
+
+Case("a reset instance seen on coming back waits for its own first pull", function()
+    local w = Fixture()
+    w.Enter()
+    w.Fire("PARTY_KILL", "Player-1", "Creature-0-1-36-700-500-AA")
+    w.Kill(1, 60)
+    w.Leave()
+    w.now = w.now + 120
+    w.Enter()
+    w.guids = { nameplate1 = "Creature-0-1-36-701-500-BB" }
+    w.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    local second = w.Runs.Open()
+    w.now = w.now + 300
+    assert(second.waiting and w.Runs.Elapsed(second) == 0, "the new copy waits at the door")
+    w.Kill(1, 90)
+    assert(w.Runs.Split(second, w.boss(1)) == 90, "split from its own pull")
+end)
+
 Case("every numbered boss of a wing dead finishes the run; a rare is not needed", function()
     local w = Fixture()
     local done
@@ -186,6 +253,34 @@ Case("every numbered boss of a wing dead finishes the run; a rare is not needed"
     assert(run.done == 180 and run.wing == 1 and done == 1, "finished at VanCleef, once")
     w.Kill(9, 30)
     assert(run.done == 180 and done == 1, "a rare after it changes nothing")
+end)
+
+Case("a finished run clears its dungeon for good; an unfinished one does not", function()
+    local w = Fixture()
+    w.Enter()
+    w.Kill(1, 60)
+    w.Kill(2, 60)
+    assert(not w.Runs.Cleared("Deadmines"), "not cleared with VanCleef alive")
+    w.Kill(3, 60)
+    assert(w.Runs.Cleared("Deadmines") and not w.Runs.Cleared("Library"), "cleared at VanCleef, that dungeon only")
+    w.Runs.Delete(w.Runs.Open())
+    assert(w.Runs.Cleared("Deadmines"), "still cleared once the run is gone")
+    w.account.journalCleared = nil
+    w.account.journalRuns = { { dungeon = "Library", done = 300, wing = 1, kills = {} } }
+    assert(w.Runs.Cleared("Library"), "a finished run kept from before is found")
+    w.account.journalRuns = nil
+    assert(w.Runs.Cleared("Library"), "and stays cleared once that run is gone")
+end)
+
+Case("a dungeon with wings is cleared once every wing with a numbered boss is finished", function()
+    local w = Fixture()
+    local wings = w.J.Get("Library").wings
+    wings[2] = { bosses = { { npc = 32, name = "Herod", encounters = { 32 } } } }
+    wings[3] = { bosses = { { npc = 33, name = "A rare", rare = true, encounters = { 33 } } } }
+    w.account.journalRuns = { { dungeon = "Library", done = 300, wing = 1, kills = {} } }
+    assert(not w.Runs.Cleared("Library"), "one wing of two is not enough")
+    w.account.journalRuns[2] = { dungeon = "Library", done = 400, wing = 2, kills = {} }
+    assert(w.Runs.Cleared("Library"), "both wings finished; the rares-only wing is not needed")
 end)
 
 Case("gold, XP, deaths and trash are counted; a boss and the same mob twice are not trash", function()
@@ -208,6 +303,52 @@ Case("gold, XP, deaths and trash are counted; a boss and the same mob twice are 
     assert(run.copper == 10203 + 500, "both money lines, the secret one skipped")
     assert(run.xp == 300 + 600 + 50, "XP across a level up")
     assert(run.deaths == 1 and run.trash == 2, "one death, two trash")
+end)
+
+Case("loot value takes the higher of vendor and auction price, times the stack", function()
+    local w = Fixture()
+    w.Enter()
+    local function Link(id) return "|cff9d9d9d|Hitem:" .. id .. "::::::::|h[Item]|h|r" end
+    w.vendor[10], w.auction[10] = 25, 400
+    w.vendor[11], w.auction[11] = 300, 120
+    w.vendor[12] = 7
+    w.Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(10) .. "x3.")
+    w.Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(11) .. ".")
+    w.Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(12) .. "x20.")
+    w.Fire("CHAT_MSG_LOOT", "Glyadin receives loot: " .. Link(10) .. ".")
+    w.Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(13) .. ".")
+    w.Fire("CHAT_MSG_LOOT", SECRET)
+    assert(w.Runs.Open().worth == 1200 + 300 + 140, "own loot only, best price each, stacks counted")
+end)
+
+Case("each looted item is priced at the higher of vendor and auction, and the run's value adds its gold", function()
+    local w = Fixture()
+    w.Enter()
+    local function Link(id) return "|cff1eff00|Hitem:" .. id .. "::::::::|h[Item]|h|r" end
+    w.vendor[20], w.auction[20] = 50, 900
+    w.vendor[21], w.auction[21] = 600, 200
+    w.vendor[22] = 80
+    assert(w.Runs.Price(Link(20), 20) == 900, "auction above vendor")
+    assert(w.Runs.Price(Link(21), 21) == 600, "vendor above auction")
+    assert(w.Runs.Price(Link(22), 22) == 80, "no auction price")
+    assert(w.Runs.Price(Link(23), 23) == 0, "no price at all")
+    w.Fire("CHAT_MSG_MONEY", "You loot 5 Silver")
+    w.Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(20) .. ".")
+    assert(w.Runs.Worth(w.Runs.Open()) == 500 + 900, "gold and items together")
+end)
+
+Case("the Runs tab's average and totals count loot value, gold and items together", function()
+    local w = Fixture()
+    w.Enter()
+    local function Link(id) return "|cff1eff00|Hitem:" .. id .. "::::::::|h[Item]|h|r" end
+    w.auction[30] = 900
+    w.Fire("CHAT_MSG_MONEY", "You loot 5 Silver")
+    w.Fire("CHAT_MSG_LOOT", "You receive loot: " .. Link(30) .. ".")
+    w.Kill(1, 100)
+    local out = w.Runs.Summary("Deadmines", {})
+    assert(out.worth == 500 + 900 and out.copper == 500, "the average")
+    local sums = w.Runs.Totals({})
+    assert(sums.worth == 500 + 900 and sums.copper == 500, "the totals")
 end)
 
 Case("a finished run teaches the dungeon's trash count", function()
@@ -267,6 +408,8 @@ Case("bests and averages leave out the run asked about", function()
     assert(second.done == 200 and w.Runs.IsBest(second) and not w.Runs.IsBest(first), "beaten")
     local out = w.Runs.Summary("Deadmines", {})
     assert(out.runs == 2 and out.finished == 2 and out.best == 200 and out.time == 250, "the summary")
+    local sums = w.Runs.Totals({})
+    assert(sums.runs == 2 and sums.time == 500 and sums.needWon == 0, "the character's totals")
 end)
 
 Case("a boss of the run killed again starts a reset run that sets no bests", function()
@@ -284,6 +427,7 @@ end)
 Case("leaving and coming back adds the time outside to the same run", function()
     local w = Fixture()
     w.Enter()
+    w.Fire("PLAYER_REGEN_DISABLED")
     local run = w.Runs.Open()
     w.now = w.now + 50
     w.Leave()
@@ -326,6 +470,39 @@ Case("a reset instance seen on coming back starts a new run from the door, its b
     assert(w.Runs.Open() == second, "the same copy changes nothing")
 end)
 
+Case("resetting the instance outside starts the next run from the door, with its gold and XP", function()
+    local w = Fixture()
+    w.Enter()
+    w.Kill(1, 60)
+    local first = w.Runs.Open()
+    w.now = w.now + 30
+    w.Leave()
+    w.Fire("CHAT_MSG_SYSTEM", "Someone says: The Deadmines has been reset.x")
+    w.Fire("CHAT_MSG_SYSTEM", SECRET)
+    w.Fire("CHAT_MSG_SYSTEM", "The Deadmines has been reset.")
+    w.now = w.now + 60
+    w.Enter()
+    local second = w.Runs.Open()
+    assert(second ~= first and first.ended, "a new run")
+    assert(second.start == w.now and not second.partial, "from the door, not a reset run")
+    w.Fire("CHAT_MSG_MONEY", "You loot 5 Silver")
+    w.xp = 200
+    w.Fire("PLAYER_XP_UPDATE", "player")
+    w.Kill(1, 90)
+    assert(w.Runs.Open() == second, "the first kill keeps the run")
+    assert(w.Runs.Split(second, w.boss(1)) == 90 and second.copper == 500 and second.xp == 100,
+        "the split, gold and XP from the door")
+end)
+
+Case("a reset line while inside changes nothing", function()
+    local w = Fixture()
+    w.Enter()
+    local run = w.Runs.Open()
+    w.Fire("CHAT_MSG_SYSTEM", "The Deadmines has been reset.")
+    w.Kill(1, 60)
+    assert(w.Runs.Open() == run and w.Runs.Split(run, w.boss(1)) == 60, "the same run")
+end)
+
 Case("a boss of another dungeon on the same instance map starts that dungeon's run", function()
     local w = Fixture()
     w.Enter()
@@ -358,6 +535,19 @@ Case("another dungeon's boss without leaving the instance starts a run that sets
     assert(second.dungeon == "Library" and second.partial, "the time from the door holds the other dungeon")
 end)
 
+Case("the wing told apart later moves the run while no boss is dead, and not after", function()
+    local w = Fixture()
+    w.Enter()
+    local run = w.Runs.Open()
+    w.here = 2
+    w.J.Kills.NoteRun(w.J.Current(), false)
+    assert(w.Runs.Open() == run and run.dungeon == "Library", "the same run, now the Library's")
+    w.Kill(30, 60)
+    w.here = 1
+    w.J.Kills.NoteRun(w.J.Current(), false)
+    assert(run.dungeon == "Library", "a boss dead: the run keeps its wing")
+end)
+
 Case("a run with nothing in it is not kept", function()
     local w = Fixture()
     w.Enter()
@@ -371,6 +561,84 @@ Case("deleting a run removes it", function()
     local run = w.Runs.Open()
     w.Runs.Delete(run)
     assert(#w.Runs.List() == 0 and w.Runs.Open() == nil, "gone")
+end)
+
+Case("deleting all runs removes every one, the open run too", function()
+    local w = Fixture()
+    local changes = 0
+    w.Runs.OnChange(function(kind) if kind == "run" then changes = changes + 1 end end)
+    w.Enter()
+    w.Kill(1, 60)
+    w.Kill(2, 60)
+    w.Kill(3, 60)
+    w.Leave(true)
+    w.Enter()
+    w.Kill(1, 60)
+    assert(#w.Runs.List() == 2 and w.Runs.Open() ~= nil, "two runs, one open")
+    changes = 0
+    w.Runs.DeleteAll()
+    assert(#w.Runs.List() == 0 and w.Runs.Open() == nil and changes == 1, "all gone, one change")
+    assert(w.Runs.Cleared("Deadmines"), "the cleared mark stays")
+end)
+
+Case("End This Run stops the run at its last kill; the next pull starts a new one", function()
+    local w = Fixture()
+    local runs = 0
+    w.Runs.OnChange(function(kind) if kind == "run" then runs = runs + 1 end end)
+    w.Enter()
+    w.Kill(1, 60)
+    w.Kill(2, 60)
+    local first = w.Runs.Open()
+    w.now = w.now + 300
+    runs = 0
+    w.Runs.End()
+    local second = w.Runs.Open()
+    assert(first.ended == first.last and w.Runs.Elapsed(first) == 120 and not first.done, "the first stops at its last kill")
+    assert(second ~= first and second.start == w.now and second.waiting and w.Runs.Elapsed(second) == 0,
+        "a new run waits for its pull")
+    assert(runs == 1 and #w.Runs.List() == 2, "the panel hears of it, and the first is kept")
+    w.now = w.now + 30
+    w.Kill(3, 45)
+    assert(w.Runs.Split(second, w.boss(3)) == 45 and not second.partial, "its clock starts at the next pull")
+    assert(w.Runs.Split(second, w.boss(1)) == nil, "the bosses before it are not in it")
+    w.Runs.End()
+    w.Runs.End()
+    assert(#w.Runs.List() == 3, "ending a run with nothing in it does not keep it")
+end)
+
+Case("End This Run confirmed after leaving the dungeon does nothing", function()
+    local w = Fixture()
+    w.Enter()
+    w.Kill(1, 60)
+    local run = w.Runs.Open()
+    w.Leave()
+    w.now = w.now + 30
+    local before = w.account.journalRun.left
+    w.Runs.End()
+    assert(w.Runs.Open() == run and not run.ended and #w.Runs.List() == 1, "the run is left as it was")
+    assert(w.account.journalRun.left == before and before ~= nil, "and the kill log still says you are outside")
+end)
+
+Case("a raid starts no run, its kills are no splits, and entering one leaves the dungeon run", function()
+    local w = Fixture()
+    w.here = 3
+    w.Enter()
+    assert(not w.Runs.Cleared("OnyxiasLair"), "a raid is not cleared before its bosses die")
+    w.Kill(1084, 300)
+    assert(w.Runs.Cleared("OnyxiasLair"), "but is once each of them has died in this visit")
+    assert(w.Runs.Open() == nil and w.account.journalRuns == nil, "no run in a raid")
+    assert(not w.Listening("PARTY_KILL"), "nothing listened to in a raid")
+    assert(w.account.journalKills[1084].n == 1, "the kill log still counts the raid boss")
+    w.Leave()
+    w.here = 1
+    w.Enter()
+    local run = w.Runs.Open()
+    w.Kill(1, 60)
+    w.here = 3
+    w.Enter()
+    assert(w.Runs.Open() == run and run.leftAt and not w.Runs.Inside(), "the dungeon run counts as left")
+    w.Kill(1084, 60)
+    assert(run.kills[1084] == nil, "the raid boss is not a split of it")
 end)
 
 Case("nothing is kept or listened to while the Run Panel is off", function()

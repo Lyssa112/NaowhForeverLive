@@ -100,7 +100,13 @@ local function FromOnly(finder)
     return #found > 0 and TEXT_FOUND:format(#found) or finder.none or TEXT_NONE
 end
 
-local function RowClicked(row)
+local function RowClicked(row, button)
+    if button == "RightButton" then return row.finder.onRight(row.itemID, row.index) end
+    if IsModifiedClick() then
+        local _, link = C_Item.GetItemInfo(row.link or row.itemID)
+        if link then HandleModifiedItemClick(link) end
+        return
+    end
     local finder = row.finder
     finder.picked, finder.at = row.itemID, row.index
     if finder.onPick then finder.onPick(row.itemID, row.index) end
@@ -111,7 +117,11 @@ local function RowEnter(row)
     row.hover:Show()
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     GameTooltip_SuppressAutomaticCompareItem(GameTooltip)
-    GameTooltip:SetItemByID(row.itemID)
+    if row.link then
+        GameTooltip:SetHyperlink(row.link)
+    else
+        GameTooltip:SetItemByID(row.itemID)
+    end
     GameTooltip:Show()
 end
 
@@ -153,6 +163,7 @@ local function NewRow(finder)
     row.name:SetPoint("RIGHT", row.price, "LEFT", -GAP, 0)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
+    if finder.onRight then row:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     row:SetScript("OnClick", RowClicked)
     row:SetScript("OnEnter", RowEnter)
     row:SetScript("OnLeave", RowLeave)
@@ -167,13 +178,15 @@ local function DrawRows(finder)
     for i, id in ipairs(found) do
         local row = rows[i] or NewRow(finder)
         rows[i] = row
-        row.itemID, row.index = id, i
+        local variant, link
+        if finder.variant then variant, link = finder.variant(id) end
+        row.itemID, row.index, row.link = id, i, link
         row.stripe:SetShown(i % 2 == 0)
         row.picked:SetShown(id == finder.picked and (not one or at == i))
         row.icon.texture:SetTexture(C_Item.GetItemIconByID(id))
         local color = Items.QualityColor(id) or T.fg
         row.name:SetTextColor(color.r, color.g, color.b)
-        row.name:SetText(finder.names[id] or Items.Name(id))
+        row.name:SetText(variant or finder.names[id] or Items.Name(id))
         local scan = Finder.Scan(id)
         local note = side and side(i)
         row.price:SetText(note or scan and Parts.Coins(scan) or "")
@@ -205,13 +218,13 @@ end
 function Finder.Draw(finder)
     local text = finder.search:GetText() or ""
     wipe(finder.names)
-    finder.listed = #text < MIN_LETTERS
+    finder.listed = #text < MIN_LETTERS or finder.own
     if not finder.listed then
         finder.note:SetText(FromScans(finder, text))
     elseif finder.only then
         finder.note:SetText(FromOnly(finder))
     else
-        finder.note:SetText(finder.empty(finder.found))
+        finder.note:SetText(finder.empty(finder.found, text))
     end
     if not finder.picked then finder.picked, finder.at = finder.found[1], 1 end
     DrawRows(finder)

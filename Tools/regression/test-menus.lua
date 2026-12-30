@@ -28,6 +28,7 @@ local function Region(kind)
     function r:GetHeight() return self.h end
     function r:SetWidth(w) self.w = w end
     function r:SetSize(w, h) self.w, self.h = w, h end
+    function r:SetFont(_, size) self.size = size end
     function r:SetPoint(...) self.point = { ... } end
     function r:ClearAllPoints() self.point = nil end
     function r:SetText(t) self.text = t end
@@ -97,6 +98,7 @@ local ns = {
     PadWindow = function(frame, spec) pad.frame, pad.spec = frame, spec end,
     PadFocus = function() return pad.focus end,
     PadPressFocus = function() return pad.pressing and pad.focus end,
+    UIFontPath = function() return "font" end,
     Font = function(parent) return parent:CreateFontString() end,
     Solid = function(parent) return parent:CreateTexture() end,
     Border = function() return {} end,
@@ -166,6 +168,19 @@ check("a title is muted", Row("Title").text.color[1] == T.muted.r)
 check("the chosen radio shows its dot", Row("Pick B").dot:IsShown() and not Row("Pick A").dot:IsShown())
 check("a submenu row shows its arrow", Row("More").arrow:IsShown() and not Row("Run").arrow:IsShown())
 
+local function Nested(_, root)
+    root:CreateCheckbox("Whole", NOTHING, NOTHING)
+    root:CreateCheckbox("Part", NOTHING, NOTHING):SetNested()
+end
+ns.ContextMenu(owner, Nested)
+local whole, part = Row("Whole"), Row("Part")
+check("a nested row starts under the name of the row above it", part.mark.point[2] == whole.text.point[2]
+    and part.text.point[2] > whole.text.point[2])
+check("and is slightly smaller", part.text.size < whole.text.size and part.mark.w < whole.mark.w)
+ns.ContextMenu(owner, Fill)
+check("a row used again for another menu is full size", Row("Run").text.size == whole.text.size
+    and Row("Run").mark.w == whole.mark.w and Row("Run").mark.point[2] == whole.mark.point[2])
+
 Click("Title")
 Click("Off")
 check("a title and a disabled row do nothing", #log == 0 and list:IsShown())
@@ -217,6 +232,23 @@ list.scripts.OnEvent(list, "GLOBAL_MOUSE_DOWN")
 check("a menu owned by UIParent still closes on a click elsewhere", not list:IsShown())
 UIParent.over = false
 
+local other = Region("Button")
+other.parent = window
+function owner:GetBottom() return 400 end
+function other:GetBottom() return 1 end
+local toggle = ns.ContextMenu(owner, Fill, true)
+check("a toggle leaves its button clear", list.point[2] == owner and list.point[3] == "BOTTOMLEFT")
+owner.over = true
+list.scripts.OnEvent(list, "GLOBAL_MOUSE_DOWN")
+ns.ContextMenu(owner, function() error("second click must not rebuild") end, true)
+check("clicking the same button closes its own menu", not toggle:IsShown() and not ns.MenuOpen())
+owner.over = false
+ns.ContextMenu(owner, Fill, true)
+local replacement = ns.ContextMenu(other, Fill, true)
+check("a different button opens its own menu above the bottom edge", replacement:IsShown()
+    and list.point[2] == other and list.point[3] == "TOPLEFT")
+replacement:Close()
+
 local first = ns.DropdownMenu(owner, function(root)
     for i = 1, 30 do root:CreateRadio("Choice " .. i, function() return false end, NOTHING, i) end
 end, 200)
@@ -265,6 +297,58 @@ check("a right-click menu an A press opens opens under the gamepad's focus", lis
     and list.point[2] == pad.focus and list.point[3] == "BOTTOMLEFT")
 pad.focus, pad.pressing = nil, nil
 handle = ns.ContextMenu(owner, Fill)
+handle.Close()
+
+-- A flyout: its submenu opens beside the row while the mouse is on it, and in place for the gamepad.
+local flags, stayed = { a = false }, nil
+local function WithFlyout(_, root)
+    root:CreateButton("Plain", NOTHING)
+    local fly = root:CreateButton("Fly")
+    fly:SetFlyout()
+    fly:CreateCheckbox("Flag", function() return flags.a end, function() flags.a = not flags.a end)
+    fly:CreateButton("Go", function() stayed = true end)
+end
+local right = 200
+function UIParent.GetRight() return 1000 end
+function list.GetRight() return right end
+function list.GetFrameLevel() return 1 end
+ns.ContextMenu(owner, WithFlyout)
+local function Hover(text) local r = Row(text); r.scripts.OnEnter(r) end
+local side
+local function Beside(text)
+    for _, m in ipairs(made) do
+        local f = m.frame
+        local at = rawget(f, "owner")
+        if f.kind == "Button" and at and at ~= list and f:IsShown() and f.element.text == text then
+            side = at
+            return side:IsShown() and f or nil
+        end
+    end
+end
+check("a flyout is shut until the mouse is on its row", not Beside("Flag"))
+Hover("Fly")
+check("pointing at it opens it beside the row, with the list still there", Beside("Flag") and Row("Plain")
+    and side.point[1] == "TOPLEFT" and side.point[2] == Row("Fly") and side.point[3] == "TOPRIGHT")
+Beside("Flag").scripts.OnClick(Beside("Flag"), "LeftButton")
+check("a checkbox in it flips and stays open", flags.a and Beside("Flag").mark:IsShown() and list:IsShown())
+list.over, side.over = false, true
+list.scripts.OnEvent(list, "GLOBAL_MOUSE_DOWN")
+check("a press on it doesn't close the menu", list:IsShown())
+side.over = false
+Click("Fly")
+check("a click on its row keeps it open", Beside("Flag") and Row("Plain"))
+Hover("Plain")
+check("pointing at another row shuts it", not side:IsShown())
+right = 990
+Hover("Fly")
+check("with no room on the right it opens on the left", side.point[1] == "TOPRIGHT" and side.point[3] == "TOPLEFT")
+Beside("Go").scripts.OnClick(Beside("Go"), "LeftButton")
+check("a button in it runs and closes the menu", stayed and not list:IsShown() and not side:IsShown())
+pad.focus, pad.pressing = Region("Button"), true
+handle = ns.ContextMenu(owner, WithFlyout)
+Click("Fly")
+check("the gamepad opens it in place", Row("Back") and Row("Flag") and not side:IsShown())
+pad.focus, pad.pressing = nil, nil
 handle.Close()
 
 -- The rule: only Menus.lua touches the game's menus, and nothing adds to them.

@@ -11,7 +11,7 @@ local EVENTS = { "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_DETAIL", "QUEST_TURNED_
 local STALE = { QUEST_TURNED_IN = true, QUEST_ACCEPTED = true, QUEST_REMOVED = true, PLAYER_LEVEL_UP = true,
     SKILL_LINES_CHANGED = true, LEARNED_SPELL_IN_SKILL_LINE = true, UPDATE_FACTION = true,
     CALENDAR_UPDATE_EVENT_LIST = true }
-local CLOSED = { closed = true, skill = true, rep = true }
+local CLOSED = { closed = true, skill = true, rep = true, unavailable = true }
 local NONE = {}
 
 local offered = {}
@@ -54,7 +54,7 @@ local function OfferByTitle()
     local zone = Q.CurrentZone()
     if not zone then return end
     for _, id in ipairs(Q.GiverQuests(UnitName("npc"), zone.map)) do
-        if titles[Q.Name(id)] then offered[id] = true end
+        if titles[Q.Name(id)] or titles[Q.Title(id)] then offered[id] = true end
     end
 end
 

@@ -3,6 +3,7 @@ local ns = _G.NaowhForever
 
 local P = ns.Professions
 local C = P.C
+local R = P.Recipes
 local Text = P.Text
 
 local MAX_DEPTH = 4
@@ -102,6 +103,21 @@ local function Reach()
     return reach
 end
 
+local function Uncounted(item)
+    local credited = Have()[item] or 0
+    for _, craft in pairs(List()) do credited = credited + (craft.got and craft.got[item] or 0) end
+    return math.max(0, R.ItemCount(item) - credited)
+end
+
+local function Claim(need, crafts)
+    local got = {}
+    for item, per in pairs(need) do
+        local have = math.min(per * crafts, Uncounted(item))
+        if have > 0 then got[item] = have end
+    end
+    return next(got) and got or nil
+end
+
 local function Changed()
     if owner then return end
     for i = 1, #listeners do listeners[i]() end
@@ -168,15 +184,21 @@ end
 function Cheapest(item, plan, depth, ignoreKeep)
     if not ignoreKeep and plan.cost[item] ~= nil then return plan.cost[item] or nil, plan.make[item] end
     local bought, make = BuyPrice(item), false
-    local cost, m = bought, Makes()[item]
+    local cost, m, total = bought, Makes()[item], nil
+    local outer = plan.capped
+    plan.capped = m and not m.cooldown and depth >= MAX_DEPTH or false
     if m and not m.cooldown and depth < MAX_DEPTH and not plan.busy[item] and (ignoreKeep or not Keep()[item]) then
         plan.busy[item] = true
-        local total = PartsCost(m, plan, depth)
+        total = PartsCost(m, plan, depth)
         plan.busy[item] = nil
         if total and Worth(total / m.made, bought) then cost, make = total / m.made, true end
-        if make and not ignoreKeep then plan.craft[item] = total end
     end
-    if not ignoreKeep then plan.cost[item], plan.make[item] = cost or false, make end
+    local capped = plan.capped
+    plan.capped = outer or capped
+    if ignoreKeep then return cost, make end
+    if make then plan.craft[item] = total end
+    if capped then return cost, make end
+    plan.cost[item], plan.make[item] = cost or false, make
     return cost, make
 end
 
@@ -294,8 +316,8 @@ local function Materials()
 end
 
 local function VendorMaterials()
-    local _, _, _, materials = Materials()
-    return materials
+    local auction, _, _, materials = Materials()
+    return materials, auction
 end
 
 local function Drop(item, qty)
@@ -462,6 +484,7 @@ end
 local function Add(info, crafts, got, quiet, fromQueue, defer)
     local need = Needs(info.recipeID, info.need)
     if next(need) == nil then return false end
+    if not got then got = Claim(need, crafts) end
     local list = List()
     local craft = list[info.recipeID]
     if craft then
@@ -480,9 +503,10 @@ local function Add(info, crafts, got, quiet, fromQueue, defer)
     end
     local parts = {}
     for item, per in pairs(need) do
-        parts[#parts + 1] = TEXT_PART:format(per * crafts, ItemName(item) or (TEXT_ITEM .. item))
+        local qty = per * crafts - (got and got[item] or 0)
+        if qty > 0 then parts[#parts + 1] = TEXT_PART:format(qty, ItemName(item) or (TEXT_ITEM .. item)) end
     end
-    if not quiet then
+    if not quiet and #parts > 0 then
         ns.Print(TEXT_ADDED:format(info.name, crafts, crafts == 1 and TEXT_CRAFT or TEXT_CRAFTS,
             table.concat(parts, ", ")))
     end
@@ -497,6 +521,10 @@ local function Step(recipeID, by)
     local own = math.max(queued > 0 and 0 or 1, math.min(C.MAX_CRAFTS, craft.count - queued + by))
     craft.count = queued + own
     if queued > 0 then craft.fromQueue = own == 0 end
+    for item, qty in pairs(craft.got or EMPTY) do
+        local most = (craft.need[item] or 0) * craft.count
+        if qty > most then craft.got[item] = most > 0 and most or nil end
+    end
     Trim()
     Redraw()
 end
@@ -547,6 +575,7 @@ end
 Shopping.ItemName = ItemName
 Shopping.List = List
 Shopping.Have = Have
+Shopping.Uncounted = Uncounted
 Shopping.Makes = Makes
 Shopping.MakesOf = MakesOf
 Shopping.Keep = Keep
@@ -561,6 +590,19 @@ Shopping.VendorPrice = VendorPrice
 Shopping.BuyFromVendor = BuyFromVendor
 Shopping.Cheapest = Cheapest
 Shopping.MakeOwn = MakeOwn
+function Shopping.AddToQuantity(item, target)
+    if BuyFromVendor(item) then return 0 end
+    Materials()
+    local needed = target - (buy[item] or 0)
+    if needed <= 0 then return 0 end
+    local offset = had[item] or 0
+    local room = C.MAX_ITEMS - (Manual()[item] or 0) - offset
+    local count = math.min(needed, room)
+    if count <= 0 then return 0 end
+    AddItem(item, count + offset)
+    return count
+end
+
 Shopping.Materials = Materials
 Shopping.VendorMaterials = VendorMaterials
 Shopping.Drop = Drop

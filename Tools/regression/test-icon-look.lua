@@ -32,7 +32,7 @@ local function Load(path, settings, extra)
         for _, fn in ipairs(hooks) do fn(k) end
     end
     local fonts = {}
-    local ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower, MEDIA = dofile("Tools/regression/core_media.lua"),
+    local ns = { LoadOnFirstUse = function() end, L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower, MEDIA = dofile("Tools/regression/core_media.lua"),
         AuraBuffSettings = S, ProfessionSettings = S, THEME = { accentSoft = {}, muted = {} },
         HEALTHSTONES = { 5509 }, HEALING_POTIONS = { 13446 },
         Apply = NOTHING, ShowUnlockMode = NOTHING, HideUnlockMode = NOTHING,
@@ -171,7 +171,7 @@ end
 do
     local settings = { enabled = true, gatherReminder = true, gatherInInstances = false, gatherIconSize = 40,
         gatherFish = false, gatherFont = "", gatherFontSize = 13, gatherOutline = "OUTLINE" }
-    local S, fonts, frames = Load({ "Core/Features.lua", "NaowhForever_Professions/Professions.lua",
+    local S, fonts, frames = Load({ "Core/Features.lua", "Shared/Game/Tracking.lua", "NaowhForever_Professions/Professions.lua",
         "NaowhForever_Professions/Constants.lua", "NaowhForever_Professions/View/Style.lua",
         "NaowhForever_Professions/UI/GatherTracking.lua" }, settings)
     local learns, old = false, false

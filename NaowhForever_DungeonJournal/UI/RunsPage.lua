@@ -1,22 +1,27 @@
--- RunsPage.lua: the Journal's Runs tab: this character's runs by dungeon, and the picked run's times, splits, loot and the rest (J.RunsPage).
+-- RunsPage.lua: the Journal's Runs tab: this character's runs by dungeon, and the picked run's times, splits, loot value, loot and the rest (J.RunsPage).
 local ns = _G.NaowhForever
 
 local T = ns.THEME
 local J = ns.Journal
 local Runs = J.Runs
+local RunShare = J.RunShare
 local Loot = J.Loot
 local Team = J.Team
 local Parts = ns.Shared.Parts
+local Items = ns.Shared.Items
 local VP = J.View.Parts
 local St = J.Style
 
 local LIST_W = 300
 local TOP_H, PICKER_W, PICKER_LEVEL = 26, 200, 3
+local IMPORT_W = 110
+local DELETE_ALL_W = 120
+local IMPORT_LETTERS = 4000
 local GAP, PAD = 8, 10
 local GROUP_H, RUN_H = 22, 40
 local TITLE_SIZE, META_SIZE, LABEL_SIZE, VALUE_SIZE, TEXT_SIZE, SMALL_SIZE = 18, 12, St.TINY_SIZE, 18, 13, 11
 local PILL_SIZE, PILL_GAP = 10, 4
-local CARDS, CARD_H, CARD_GAP, CARD_PAD = 4, 58, 8, 8
+local CARDS, CARD_H, CARD_GAP, CARD_PAD = 5, 58, 8, 8
 local CARD_ALPHA = 0.035
 local TABLE_ROW, FACE = 26, 22
 local COLUMNS = { 0.55, 0.67, 0.79, 0.91, 1 }
@@ -24,10 +29,15 @@ local LINE_H, LOOT_ICON = 24, 18
 local LINE_GAP, BLOCK_GAP = 2, 16
 local BIS_PICK = 1
 local THOUSAND = 1000
-local ALL = "all"
+local TOTAL_LINES = 6
+local ALL, BEST = "all", "best"
 
 local TEXT_ALL = ns.L("All dungeons")
+local TEXT_BEST_TIMES = ns.L("Best times")
 local TEXT_EMPTY = ns.L("No runs yet. Turn on the Run Panel and go into a dungeon: each run is kept here.")
+local TEXT_NO_BEST = ns.L("No finished runs yet.")
+local TEXT_ALL_RUNS = ns.L("ALL RUNS")
+local TEXT_TOTAL_LABELS = { ns.L("Runs"), ns.L("Time"), ns.L("XP"), ns.L("Loot value"), ns.L("Gold (money)"), ns.L("Need rolls") }
 local TEXT_BEST = ns.L("Best")
 local TEXT_NOT_FINISHED = ns.L("Not finished")
 local TEXT_IN_PROGRESS = ns.L("In progress")
@@ -36,6 +46,7 @@ local TEXT_XP_SHORT = ns.L("%.1fk XP")
 local TEXT_META = ns.L("%s, with %s")
 local TEXT_YOU = ns.L("you")
 local TEXT_TIME = ns.L("TIME")
+local TEXT_WORTH = ns.L("LOOT VALUE")
 local TEXT_GOLD = ns.L("GOLD")
 local TEXT_XP = ns.L("XP")
 local TEXT_RUNS = ns.L("RUNS")
@@ -54,9 +65,21 @@ local TEXT_OF = ns.L("%d of %d")
 local TEXT_OUTSIDE = ns.L("Time outside")
 local TEXT_NEED = ns.L("Need rolls")
 local TEXT_NEED_COUNT = ns.L("%d won, %d lost")
+local TEXT_WORTH_HOUR = ns.L("Loot value per hour")
 local TEXT_GOLD_HOUR = ns.L("Gold per hour")
+local TEXT_XP_HOUR = ns.L("XP per hour")
 local TEXT_DELETE = ns.L("Delete this run")
+local TEXT_COMPARE = ns.L("Compare Against This Run")
+local TEXT_STOP_COMPARING = ns.L("Stop Comparing Against It")
+local TEXT_EXPORT = ns.L("Export This Run")
+local TEXT_EXPORT_TITLE = ns.L("Run of %s")
+local TEXT_IMPORT = ns.L("Import Run")
+local TEXT_IMPORT_TITLE = ns.L("Paste a run someone shared")
+local TEXT_COMPARED = ns.L("Compared")
+local TEXT_FROM = ns.L("From %s")
 local TEXT_DELETE_ASK = ns.L("Delete this run of %s?")
+local TEXT_DELETE_ALL = ns.L("Delete All Runs")
+local TEXT_DELETE_ALL_ASK = ns.L("Delete all %d runs on this character? This can't be undone.")
 local TEXT_BIS = ns.L("BiS")
 local TEXT_NONE = "-"
 local TEXT_LIST = ", "
@@ -64,7 +87,7 @@ local TEXT_DELTA = "%s%s"
 local TEXT_MINUS, TEXT_PLUS = "-", "+"
 local DATE = "%a %d %b, %H:%M"
 
-local frame, list, listBody, detail, body, picker
+local frame, list, listBody, detail, body, picker, totals
 local picked
 local filter = ALL
 local groupPool, runPool, textPool, linePool = {}, {}, {}, {}
@@ -75,8 +98,10 @@ local order = {}
 local values, valueOrder = {}, {}
 local members = {}
 local summary = {}
+local sums = {}
 local latest = {}
 local bosses = {}
+local waiting, asked = {}, {}
 
 local RunsPage = {}
 J.RunsPage = RunsPage
@@ -97,8 +122,14 @@ local function Time(seconds)
     return seconds and VP.FightLength(seconds) or TEXT_NONE
 end
 
+local function IsBest(run)
+    return not run.from and Runs.IsBest(run)
+end
+
 local function Shown(run)
-    return J.Get(run.dungeon) ~= nil and (filter == ALL or run.dungeon == filter)
+    if not J.Get(run.dungeon) then return false end
+    if filter == BEST then return IsBest(run) end
+    return filter == ALL or run.dungeon == filter
 end
 
 local function Newer(a, b)
@@ -116,6 +147,14 @@ local function Ordered()
     local mine = Runs.List()
     for i = 1, mine and #mine or 0 do
         local run = mine[i]
+        if Shown(run) then
+            order[#order + 1] = run
+            if run.start > (latest[run.dungeon] or 0) then latest[run.dungeon] = run.start end
+        end
+    end
+    local imported = RunShare.On() and RunShare.Imported()
+    for i = 1, imported and #imported or 0 do
+        local run = imported[i]
         if Shown(run) then
             order[#order + 1] = run
             if run.start > (latest[run.dungeon] or 0) then latest[run.dungeon] = run.start end
@@ -148,8 +187,17 @@ local function DeleteRun(run)
     local dungeon = J.Get(run.dungeon)
     ns.Confirm(TEXT_DELETE_ASK:format(dungeon and dungeon.name or run.dungeon), function()
         if picked == run then picked = nil end
-        Runs.Delete(run)
+        if not RunShare.Delete(run) then Runs.Delete(run) end
         RunsPage.Refresh()
+    end)
+end
+
+local function DeleteAll()
+    local mine = Runs.List()
+    ns.Confirm(TEXT_DELETE_ALL_ASK:format(#mine), function()
+        if picked and not picked.from then picked = nil end
+        filter = ALL
+        Runs.DeleteAll()
     end)
 end
 
@@ -157,6 +205,15 @@ local function RunClicked(row, button)
     local run = row.run
     if button == "RightButton" then
         ns.ContextMenu(row, function(_, root)
+            if RunShare.On() then
+                local compared = RunShare.Comparison(run.dungeon) == run
+                root:CreateButton(compared and TEXT_STOP_COMPARING or TEXT_COMPARE, function() RunShare.Compare(run) end)
+                if next(run.kills) then
+                    root:CreateButton(TEXT_EXPORT, function()
+                        ns.ShowCopyBox(TEXT_EXPORT_TITLE:format(J.Get(run.dungeon).name), RunShare.Export(run))
+                    end)
+                end
+            end
             root:CreateButton(TEXT_DELETE, function() DeleteRun(run) end)
         end)
         return
@@ -219,7 +276,7 @@ end
 local function FillRun(row, run)
     row.run = run
     row.when:SetText(date(DATE, run.start))
-    row.sub:SetText(TEXT_RUN_SUB:format(run.deaths, Parts.Coins(run.copper, true)))
+    row.sub:SetText(TEXT_RUN_SUB:format(run.deaths, Parts.Coins(Runs.Worth(run), true)))
     row.time:SetText(Time(run.done))
     row.xp:SetText(TEXT_XP_SHORT:format(run.xp / THOUSAND))
     local n = 0
@@ -228,16 +285,64 @@ local function FillRun(row, run)
     elseif not run.done then
         n = SetBadge(row, n, TEXT_NOT_FINISHED, T.muted)
     end
-    if Runs.IsBest(run) then n = SetBadge(row, n, TEXT_BEST, St.HAVE_RGB) end
+    if IsBest(run) then n = SetBadge(row, n, TEXT_BEST, St.HAVE_RGB) end
+    if run.from then n = SetBadge(row, n, TEXT_FROM:format(run.from), T.accentSoft) end
+    if RunShare.On() and RunShare.Comparison(run.dungeon) == run then n = SetBadge(row, n, TEXT_COMPARED, T.accent) end
     for i = n + 1, #row.badges do row.badges[i]:Hide() end
     row.sel:SetShown(run == picked)
     row.edge:SetShown(run == picked)
 end
 
+local function TotalsCard()
+    if totals then return totals end
+    local top = CARD_PAD + LABEL_SIZE + LINE_GAP * 3
+    totals = CreateFrame("Frame", nil, listBody)
+    totals:SetHeight(top + TOTAL_LINES * LINE_H + CARD_PAD)
+    ns.Solid(totals, "BACKGROUND", T.fg, CARD_ALPHA):SetAllPoints()
+    ns.Border(totals, St.BORDER_RGB)
+    local heading = ns.Font(totals, LABEL_SIZE, nil, T.muted)
+    heading:SetPoint("TOPLEFT", CARD_PAD, -CARD_PAD)
+    heading:SetText(TEXT_ALL_RUNS)
+    totals.values = {}
+    for i = 1, TOTAL_LINES do
+        local y = -(top + (i - 1) * LINE_H + LINE_H / 2)
+        local label = ns.Font(totals, TEXT_SIZE, nil, T.fg)
+        label:SetPoint("LEFT", totals, "TOPLEFT", CARD_PAD, y)
+        label:SetText(TEXT_TOTAL_LABELS[i])
+        local value = ns.Font(totals, SMALL_SIZE, nil, T.muted)
+        value:SetJustifyH("RIGHT")
+        value:SetPoint("RIGHT", totals, "TOPRIGHT", -CARD_PAD, y)
+        totals.values[i] = value
+    end
+    return totals
+end
+
+local function DrawTotals()
+    local card = TotalsCard()
+    Runs.Totals(sums)
+    card.values[1]:SetText(tostring(sums.runs))
+    card.values[2]:SetText(SecondsToTime(sums.time))
+    card.values[3]:SetText(BreakUpLargeNumbers(sums.xp))
+    card.values[4]:SetText(Parts.Coins(sums.worth, true))
+    card.values[5]:SetText(Parts.Coins(sums.copper, true))
+    card.values[6]:SetText(TEXT_NEED_COUNT:format(sums.needWon, sums.needLost))
+    card:ClearAllPoints()
+    card:SetPoint("TOPLEFT")
+    card:SetPoint("RIGHT")
+    card:Show()
+    return card:GetHeight() + GAP
+end
+
 local function DrawList()
     groups, runRows = 0, 0
     local y, last = 0, nil
-    for _, run in ipairs(Ordered()) do
+    local runs = Ordered()
+    if filter == ALL and #runs > 0 then
+        y = DrawTotals()
+    elseif totals then
+        totals:Hide()
+    end
+    for _, run in ipairs(runs) do
         if run.dungeon ~= last then
             last = run.dungeon
             groups = groups + 1
@@ -331,9 +436,11 @@ local function Card(i, label, value, sub, y, w)
     card.edge._frame:Show()
     local fs = Text(LABEL_SIZE, T.muted)
     fs:SetPoint("TOPLEFT", card, "TOPLEFT", CARD_PAD, -CARD_PAD)
+    fs:SetWidth(w - CARD_PAD * 2)
     fs:SetText(label)
     local v = Text(VALUE_SIZE, T.fg)
     v:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -LINE_GAP)
+    v:SetWidth(w - CARD_PAD * 2)
     v:SetText(value)
     local s = Text(SMALL_SIZE, T.muted)
     s:SetPoint("TOPLEFT", v, "BOTTOMLEFT", 0, -LINE_GAP)
@@ -402,21 +509,36 @@ local function LootLines(run, x, y, w)
         fs:SetText(TEXT_NO_LOOT)
         return y + LINE_H
     end
+    wipe(waiting)
     for _, item in ipairs(run.loot) do
+        if not asked[item.id] and not C_Item.IsItemDataCachedByID(item.id) then
+            asked[item.id] = true
+            waiting[#waiting + 1] = item.id
+        end
         local line = UseLine(y, x, w)
         line.icon.texture:SetTexture(C_Item.GetItemIconByID(item.id))
         line.icon:Show()
-        local name = Text(TEXT_SIZE, T.fg)
-        name:SetPoint("LEFT", line, "LEFT", LOOT_ICON + GAP, 0)
-        name:SetWidth(w - LOOT_ICON - GAP * 2 - PAD * 3)
-        name:SetText(item.link)
+        local edge, side = line, "RIGHT"
+        local price = Runs.Price(item.link, item.id)
+        if price > 0 then
+            local fs = Text(SMALL_SIZE, T.muted, "RIGHT")
+            fs:SetPoint("RIGHT", line, "RIGHT", 0, 0)
+            fs:SetText(Parts.Coins(price, true))
+            edge, side = fs, "LEFT"
+        end
         if Loot.BisOn() and Loot.Rank(item.id) == BIS_PICK then
             local note = Text(SMALL_SIZE, St.BIS_RGB, "RIGHT")
-            note:SetPoint("RIGHT", line, "RIGHT", 0, 0)
+            note:SetPoint("RIGHT", edge, side, edge == line and 0 or -GAP, 0)
             note:SetText(TEXT_BIS)
+            edge, side = note, "LEFT"
         end
+        local name = Text(TEXT_SIZE, T.fg)
+        name:SetPoint("LEFT", line, "LEFT", LOOT_ICON + GAP, 0)
+        name:SetPoint("RIGHT", edge, side, -GAP, 0)
+        name:SetText(item.link)
         y = y + LINE_H
     end
+    if #waiting > 0 then Items.OnLoaded(waiting, RunsPage.Refresh) end
     return y
 end
 
@@ -436,7 +558,10 @@ local function Rest(run, x, y, w)
     y = RestLine(TEXT_TRASH, total and TEXT_OF:format(run.trash, total) or tostring(run.trash), x, y, w)
     y = RestLine(TEXT_OUTSIDE, VP.FightLength(run.out), x, y, w)
     y = RestLine(TEXT_NEED, TEXT_NEED_COUNT:format(run.needWon, run.needLost), x, y, w)
-    return RestLine(TEXT_GOLD_HOUR, Parts.Coins(Runs.PerHour(run.copper, Runs.Elapsed(run)), true), x, y, w)
+    local took = Runs.Elapsed(run)
+    y = RestLine(TEXT_WORTH_HOUR, Parts.Coins(Runs.PerHour(Runs.Worth(run), took), true), x, y, w)
+    y = RestLine(TEXT_GOLD_HOUR, Parts.Coins(Runs.PerHour(run.copper, took), true), x, y, w)
+    return RestLine(TEXT_XP_HOUR, BreakUpLargeNumbers(Runs.PerHour(run.xp, took)), x, y, w)
 end
 
 local function HideDetail()
@@ -450,6 +575,7 @@ end
 
 local function DrawDetail()
     HideDetail()
+    frame.empty:SetText(filter == BEST and TEXT_NO_BEST or TEXT_EMPTY)
     frame.empty:SetShown(picked == nil)
     if not picked then return body:SetHeight(1) end
     local run, dungeon = picked, J.Get(picked.dungeon)
@@ -461,14 +587,16 @@ local function DrawDetail()
     title:SetText(dungeon.name)
     local meta = Text(META_SIZE, T.muted)
     meta:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -LINE_GAP * 2)
-    meta:SetText(TEXT_META:format(date(DATE, run.start), Members(run)))
+    meta:SetText(run.from and TEXT_FROM:format(run.from) or TEXT_META:format(date(DATE, run.start), Members(run)))
     local y = TITLE_SIZE + META_SIZE + LINE_GAP * 2 + BLOCK_GAP
     local cardW = (w - CARD_GAP * (CARDS - 1)) / CARDS
     Card(1, TEXT_TIME, Time(run.done), TEXT_BEST_AVG:format(Time(summary.best), Time(summary.time)), y, cardW)
-    Card(2, TEXT_GOLD, Parts.Coins(run.copper, true), summary.copper and TEXT_AVG:format(Parts.Coins(summary.copper, true)),
+    Card(2, TEXT_WORTH, Parts.Coins(Runs.Worth(run), true),
+        summary.worth and TEXT_AVG:format(Parts.Coins(summary.worth, true)), y, cardW)
+    Card(3, TEXT_GOLD, Parts.Coins(run.copper, true), summary.copper and TEXT_AVG:format(Parts.Coins(summary.copper, true)),
         y, cardW)
-    Card(3, TEXT_XP, BreakUpLargeNumbers(run.xp), summary.xp and TEXT_AVG:format(BreakUpLargeNumbers(summary.xp)), y, cardW)
-    Card(4, TEXT_RUNS, tostring(summary.runs), TEXT_FINISHED:format(summary.finished), y, cardW)
+    Card(4, TEXT_XP, BreakUpLargeNumbers(run.xp), summary.xp and TEXT_AVG:format(BreakUpLargeNumbers(summary.xp)), y, cardW)
+    Card(5, TEXT_RUNS, tostring(summary.runs), TEXT_FINISHED:format(summary.finished), y, cardW)
     y = Table(run, y + CARD_H + BLOCK_GAP, w) + BLOCK_GAP
     local half = (w - BLOCK_GAP) / 2
     local left = LootLines(run, 0, y, half)
@@ -480,7 +608,9 @@ local function Values()
     wipe(values)
     wipe(valueOrder)
     values[ALL] = TEXT_ALL
+    values[BEST] = TEXT_BEST_TIMES
     valueOrder[1] = ALL
+    valueOrder[2] = BEST
     local mine = Runs.List()
     for i = 1, mine and #mine or 0 do
         local key = mine[i].dungeon
@@ -510,12 +640,23 @@ function Pick(run)
     detail:SetVerticalScroll(0)
 end
 
+local function ImportRun()
+    ns.PromptText(TEXT_IMPORT_TITLE, "", IMPORT_LETTERS, function(text)
+        local run = RunShare.Import(text)
+        if run then Pick(run) end
+    end)
+end
+
 function RunsPage.Build(parent)
     frame = CreateFrame("Frame", nil, parent)
+    frame.import = ns.Button(frame, TEXT_IMPORT, IMPORT_W, TOP_H, ImportRun)
+    frame.import:SetPoint("TOPLEFT", 0, 0)
     Values()
     picker = ns.UI.BuildDropdownControl(frame, PICKER_W, parent:GetFrameLevel() + PICKER_LEVEL, values, valueOrder,
         Filter, SetFilter)
     picker:SetPoint("TOPRIGHT", 0, 0)
+    frame.deleteAll = ns.Button(frame, TEXT_DELETE_ALL, DELETE_ALL_W, TOP_H, DeleteAll)
+    frame.deleteAll:SetPoint("TOPRIGHT", picker, "TOPLEFT", -GAP, 0)
     list = ns.UI.SlimScroll(frame)
     list:SetPoint("TOPLEFT", 0, -(TOP_H + GAP))
     list:SetPoint("BOTTOMLEFT")
@@ -552,6 +693,10 @@ function RunsPage.Refresh()
     if not (frame and frame:IsShown()) then return end
     Values()
     picker._refreshLabel()
+    frame.import:SetShown(RunShare.On())
+    local mine = Runs.List()
+    frame.deleteAll:SetShown(mine ~= nil and #mine > 0)
+    if picked and picked.from and not RunShare.On() then picked = nil end
     if not picked then picked = Ordered()[1] end
     DrawList()
     DrawDetail()
@@ -570,3 +715,4 @@ local function OnRuns(kind)
 end
 
 Runs.OnChange(OnRuns)
+RunShare.OnChange(RunsPage.Refresh)

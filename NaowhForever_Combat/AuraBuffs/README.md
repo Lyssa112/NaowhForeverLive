@@ -5,9 +5,9 @@ AuraBuffs/Settings (`/nfbuffs`, its minimap and Top Bar button). Its on/off swit
 defaults come from `ns.FEATURES.auraBuffs`.
 
 - **Buffs & Consumables:** a row of icons for missing food, flask, elixir and scroll buffs, the Dire Maul
-  drinks, Jujus, Zanza, Blasted Lands items and Dragonbreath Chili you carry (Other Buffs Reminder, off by default),
+  drinks, Jujus, Zanza, Blasted Lands items, hit foods, Bogling Root and Dragonbreath Chili you carry (Other Buffs Reminder, off by default),
   class buffs missing in your group, and your own class buff (armor, Inner
-  Fire, Battle Shout, poisons, a weapon imbue, a warlock's Firestone, Spellstone or Demonic Sacrifice, a hunter's aspect) when it is
+  Fire, Battle Shout, poisons, a weapon imbue, a warlock's Firestone, Spellstone or Demonic Sacrifice, or their Soulstone on no one in the group, a hunter's aspect or an unhappy pet, a paladin's aura) when it is
   missing, and the Cozy Sleeping Bag
   out in the world when it is ready and Well-Rested is missing (Sleeping Bag Reminder, off by default), and the
   Elemental Attractor in the world and dungeons while Magical Awareness is missing (Elemental Attractor Reminder,
@@ -94,11 +94,43 @@ NaowhForever_Combat/AuraBuffs/
   poison. While it is on, the menu's items say which click is which.
 - In combat the client refuses addons the player's auras outright (`GetAuraDataByIndex` errors,
   `GetPlayerAuraBySpellID` returns nil with the buff up), and it withdraws them at boss pulls
-  before `InCombatLockdown()` turns true. Every read is gated on
+  before `InCombatLockdown()` turns true. Outside battlegrounds every read is gated on
   `C_Secrets.ShouldAurasBeSecret()`, and the reminders keep what they last showed until combat
   ends, or they would read every buff as missing. `InCombatLockdown()` is still false while
   `PLAYER_REGEN_DISABLED` is handled, so that event is checked too.
+- The HUD Editor's preview is never kept that way: closing the editor while auras are secret, as they are at
+  a boss pull, empties the row instead of leaving the sample icons up.
+- `C_Spell.GetSpellTexture` returns the original icon's ID second; the card's preview takes only the first,
+  or the second is drawn as the icon's count.
 - A `UNIT_AURA` unit arrives secret while auras are restricted; `PLAYER_REGEN_ENABLED` catches up.
+- Auras are secret for a whole battleground or arena, so holding the row until they are not (HateYoFace's
+  report) meant it never changed there. Out of combat it now refreshes in one (`Frozen`), and each reminder is
+  worked out from what can be read:
+  - Weapon enhancements are not auras and work as anywhere.
+  - A buff whose IDs are all `false` in `C_Secrets.ShouldSpellAuraBeSecret` is read by ID (`BySpell`), and
+    reminds, counts and glows as usual. `GetAuraDataByIndex` errors there, so nothing is listed, and a read that
+    comes back secret means unknown, not missing (`HELD`). Each lookup is kept for one refresh (`ForgetReads`), as a
+    40-player raid otherwise asks for the same spells several times.
+  - A buff with any secret ID (`Unread`) keeps its icon in the row under the aura display that Consumable Timers
+    uses: the client covers it while the buff is up. The addon cannot tell which it is, so there is no glow, count
+    or warning before it runs out, and no click that would drink a flask, turn off a toggle or sacrifice another
+    demon (`sacrifice`). The hover menu still works. Food is always shown this way when none is found, since a Well
+    Fed missing from `D.WELL_FED` cannot be matched by name there. An elixir or scroll that a secret buff may outrank
+    is too, and that buff covers it as well. The display cannot tell whose buff it is, so another hunter's Aspect of
+    the Pack covers yours. Where the display cannot be set up, these icons are left out.
+  - A secret raid buff is shown for yourself only, and only if you can cast it: the display is on you, and nothing
+    says who else lacks it. The camp and stronger versions cover it too, and it is left out while you are dead.
+    A readable raid buff counts a member who only has a secret camp or stronger version as missing it: taking that as
+    unknown would drop the group count of every raid buff with a camp version.
+  - Hunter's Mark, Feed Pet and typed Spell IDs (matched by name), and Soulstone, Thorns on tanks and Soul Link
+    (which can be on the demon) when secret, are left out.
+- In a battleground `pvpEvents` refreshes the row on your own `UNIT_AURA`, whose secret unit the main handler drops,
+  and when the restrictions start or end (`ADDON_RESTRICTION_STATE_CHANGED`). It listens only in one (`ListenPvP`);
+  leaving while auras are still secret is `waitingForAuras`' case. A teammate's buff ending is seen on the next
+  refresh; your own casts bring one while a reminder watches the group.
+- The Campfire reads your auras once a frame, on the frame after however many `UNIT_AURA` arrive in it
+  (`auraQueued`). The Sleeping Bag answers `BAG_UPDATE_COOLDOWN`, which any item's cooldown fires, only
+  while it shows; it reads its cooldown again each time it is shown.
 - `GetAuraDataByIndex` builds a new table per aura, so a refresh that read every member's buffs
   made about 550 KB of garbage in a 20-player raid. Each unit's buffs are kept (`fresh`) until a
   `UNIT_AURA` for that unit, marked before the combat and secrecy checks so a change mid-fight still
@@ -125,6 +157,13 @@ NaowhForever_Combat/AuraBuffs/
   to you there. A tank offline, dead or out of sight cannot be read or reached, so it shows nothing. While it is on, the row follows every group member's `UNIT_AURA`,
   `GROUP_ROSTER_UPDATE` and `PLAYER_ROLES_ASSIGNED`, as Raid Buff Reminders do. A cast at you fades it
   only when you are the one tank missing it (`solo`).
+- Paladin Aura (`paladinAura`, off until picked) asks for any aura you cast yourself (`own`): another paladin's
+  aura reaches you too, and the group wants one from each. The Blessings bar's aura button only greys out. A
+  click casts the aura last seen up at the best rank you know, through the same `lines` as Mage Armor, and
+  Devotion Aura before one has been seen. Hovering it lists the best known rank of each aura (up to seven) in
+  the same spell menu as Mage Armor's. The ranks are the Training data's (Blessings' `B.AURAS` holds the
+  same IDs; AuraBuffs does not need the Blessings module loaded). An aura never runs out, so only its absence
+  reminds.
 - Righteous Fury (`righteousFury`, Celiby's ask, off until picked) reminds a paladin only with Redoubt learned
   (`tankTalent`, spell 20127, trait node 105626 in TrainingBuilds, build 1.60.1.70790; one point is enough) or while
   `IsTank` says you are the tank, so a healer or Retribution paladin without the talent never sees it. Redoubt is a
@@ -134,6 +173,10 @@ NaowhForever_Combat/AuraBuffs/
 - A weapon reminder fades once every weapon it covers is enchanted (`MissingSlot`), re-read on
   `WEAPON_ENCHANT_CHANGED` and `UNIT_INVENTORY_CHANGED`: a poison on one hand leaves the other's.
   `C_Item.GetWeaponEnchantInfo` returns no secrets.
+- A consumable used in combat (Robin's ask: a flask drunk mid-pull) fades its reminder once its items'
+  count drops below what the row last counted (`stock`), checked on `BAG_UPDATE_DELAYED` in combat.
+  `C_Item.GetItemCount` returns no secrets, where the cast's spell ID may be secret, and an item looted
+  mid-fight raises it. A buff someone else casts on you still waits for combat to end.
 - The reminders watch the built-in consumables only (`D.DEFAULT_GROUPS`): Naowh had the hand-made list
   and its window removed. A list an older profile still holds (`utilityReminders.consumables`, the
   profile string's old Consumables part) is left in place and not read.
@@ -143,15 +186,25 @@ NaowhForever_Combat/AuraBuffs/
   `R.ItemIcon`); uncached, it is the one the game has for the ID, the item is asked for once, and its
   `ITEM_DATA_LOAD_RESULT` draws the row again.
 - Consumables (with the weapon enhancement reminder), raid buffs and personal buffs each have World,
-  Dungeons and Raids switches, read from `IsInInstance()`: a party instance is a dungeon, a raid
-  instance a raid, and anything else (the world, battlegrounds, arenas) the world, as the old Show In
-  choice treated it. `PLAYER_ENTERING_WORLD` fires through every instance's loading screen, so it
-  is enough to follow the place. There is no In Combat switch: the row does not refresh in combat,
-  and its buttons are secure, so it cannot be hidden then.
+  Dungeons, Raids and Battlegrounds switches, read from `IsInInstance()`: a party instance is a dungeon,
+  a raid instance a raid, a battleground or arena the Battlegrounds switch (`consumablesPvP`,
+  `raidBuffsPvP`, `personalBuffsPvP`), and anything else the world. Robin asked for the Battlegrounds
+  switch: the reminders know less there. Its defaults match the World ones, which battlegrounds
+  followed before. `PLAYER_ENTERING_WORLD` fires through every instance's loading screen, so it
+  is enough to follow the place.
+- Hide in Combat (`buffsHideCombat`, off by default) is Phixuz's ask. The row does not refresh in combat and its
+  buttons are secure, so addon code cannot hide it then; a `[combat] hide; show` visibility state driver can, as
+  on the Top Bar. Unlock Mode and turning it off take the driver away so the row shows. It hides the Consumable
+  Timers too, since they live on the row.
+- Consumables on Their Own Row (`consumablesRow`, off by default) is a raid lead's ask: what the consumables
+  switches cover (food, flasks, elixirs, scrolls, Other Buffs and the weapon enhancement, `entry.consumable`)
+  goes on a second line and everything else stays on the first. Grow Upward (`consumablesRowUp`) puts that line
+  above the first. While it is on the row is always two lines tall, so the first line does not move as
+  consumables come and go, and the HUD Editor's mover covers both.
 - Hide in the World at Level 60 (`consumablesMaxHide`, `raidBuffsMaxHide`, `personalBuffsMaxHide`, off by
   default) is Robin's: while levelling you want the reminders out in the world, at 60 maybe only in dungeons and
-  raids. From level `MAX_LEVEL` (60, Forever's cap) it hides that kind in the open world only: battlegrounds and
-  arenas, which the World switch also covers, keep following it, and Dungeons and Raids are left alone.
+  raids. From level `MAX_LEVEL` (60, Forever's cap) it hides that kind in the open world only: Dungeons, Raids and
+  Battlegrounds are left alone.
   `PLAYER_LEVEL_UP` is listened for only while one of them is on and you are under 60, and its new level is
   used, since `UnitLevel` can still read the old one around that event.
 - `A.Migrate` turns the old Show In choice (`consumablesWhere`) into the three consumables switches
@@ -168,7 +221,8 @@ NaowhForever_Combat/AuraBuffs/
   Group movement across a buff's casting range therefore uses a narrow exception to event-only
   updates: a `RANGE_INTERVAL` (0.5 seconds) ticker checking only cached missing recipients, without
   rescanning auras or bags or rebuilding the row. It exists only while range tracking is enabled
-  and a visible reminder has a learned spell and another missing group member. It stops on combat,
+  (or for a shaman's Windfury Totem, below) and a visible reminder has a learned spell and another
+  missing group member. It stops on combat,
   disable, Unlock Mode or no remaining reminders; restriction transitions freeze reads. Self-only
   and uncastable buffs need no ticker. Aura and roster events still rebuild the missing lists.
 - Hide Out of Range starts off and needs Show Buff Range. A raid buff with a learned spell and
@@ -180,10 +234,18 @@ NaowhForever_Combat/AuraBuffs/
 - The preview's raid buff (Unlock Mode and the card) is the first picked one the reminders would track for you
   (`A.Buffs.RaidSample`): one you know, or with Only Buffs I Can Cast off any non-talent one. With Raid Buff
   Reminders off, or none that applies, it shows none, so a warrior no longer sees Arcane Intellect.
-- Two classic elixirs for the same stat do not stack, so one of each group counts. Elixirs of different stats
-  do stack on Forever (Robin), so with the pick on each carried stat is its own icon while its buff is missing
-  (`Elixirs` over `D.ELIXIR_AURAS`, `MAX_ELIXIRS` = 3 until the real limit is known), each menu still holding
-  every carried elixir; with the pick off, any elixir is one reminder as before. Forever keeps the classic IDs for flasks, elixirs, scrolls and class
+- Two classic elixirs for the same stat do not stack, so one of each group counts. Elixirs of different groups
+  do stack on Forever (Robin), so with the pick on each carried group is its own icon while its buff is missing
+  (`Families` over `D.ELIXIR_AURAS`), each menu still holding that group's carried elixirs; with the pick off, any
+  elixir is one reminder as before. There is no limit on how many show: Robin uses 15 or more consumables, and
+  the row only holds groups you carry. The groups follow the first aura each elixir applies: one per stat
+  (Elixir of Ferocity is Strength, Elixir of Cunning Agility, Elixir of the Phalanx Health, Wicked Regeneration
+  with the Troll's Bloods), and the four that also give 2% crit (Grizzly, Owl, Sages, Whale) one
+  Critical Strike group of their own. Each of those four keeps its stat in `stats`, so one whose stat a stronger
+  scroll or class buff covers is offered only while no better one is carried. Elixir of the Mongoose (first aura
+  Agility) is in the Agility group: Robin saw it and Greater Agility both remind, though they do not stack. Its buff still counts for the Critical Strike
+  group. Juju Power is in the Strength group and Juju Might with the Firewaters, which they do not stack with on
+  Forever (Robin). Forever keeps the classic IDs for flasks, elixirs, scrolls and class
   buffs; cooked food moved to Forever-only "Nutritious Food" spells with one shared Well Fed aura
   per stat (Wowhead's Forever data, build 1.60.1). Flask of Petrification is left out: it is a
   minute of stone form, not a buff to keep up.
@@ -197,16 +259,53 @@ NaowhForever_Combat/AuraBuffs/
   raid reminder families while the player is a grouped paladin, since
   the Blessings tab already covers them. It keeps the saved picks and does not hide the Blessing bar.
   Leaving the group, turning the option off, or playing another class restores the selected reminders.
+- Cast Group Versions (`raidBuffGroupVersions`, off by default) is Lyssa's ask: the click took the first rank you
+  know, always the single-target spell. With two or more missing it casts the best group version that
+  `C_Spell.IsSpellUsable` allows, and shows its icon; with one missing it stays single-target, so no reagent goes on
+  one player. A group spell reaches only its target's raid group, so in a raid two of the missing must share one
+  (raid groups are read only while the switch is on), and that group's player is the target. Each group spell in
+  `groups` is paired with the single-target rank it equals, and is cast only when that rank is not weaker than your
+  best one: Prayer of Fortitude I and Gift of the Wild I come from books, so a priest can know Fortitude VI and only
+  the weaker Prayer. Who is missing is counted again for the group spell, as a scroll can block a lower rank. The
+  game's own usable check is what sees a missing reagent, and also the Reagent Economy Legacy trait, whichever
+  classes it covers, so no reagent or trait list is kept here. Short on mana is not usable either: it is not known
+  that the client still reports a missing reagent then. Bags changing out of combat refresh the row, so running out
+  of reagents goes back to the single-target spell.
 - Paladin blessings start off in the raid buff picks: the Blessings module covers them. Salvation is a raid
   buff of its own, since it stacks with the other blessings: a member with only Salvation still lacks a blessing,
   and one with only a blessing still lacks Salvation. It skips members whose assigned role is Tank (a secret
   role counts as not a tank), and is off until picked like the rest. A talent
   buff (Divine Spirit) only counts when you can cast it, since another player's talents cannot be
-  seen. A camp buff standing in for a class buff is not seen, so it still counts as missing.
+  seen.
+- Shadow Protection (`shadow`, off until picked, `off` on its `D.RAID` entry) is for fights where shadow
+  resistance matters: any rank or Prayer of Shadow Protection covers a member.
+- Windfury Totem (`windfury`, Taka's ask) is `totem`: only a shaman can fix it, so anyone else is reminded
+  of their own alone, with no count, while another shaman in the group is online, alive and in view.
+  Counting everyone showed the reminder for healers and for members standing away from the totem
+  (HornpubRole's report). A shaman who knows the totem counts the melee in the whole group within its 30
+  yards, checked from the shaman with Water Breathing (`TOTEM_RANGE_SPELL`, a 30 yard friendly spell trained
+  before the totem); a range the client does not answer counts as near. The count is always the near ones
+  alone, kept current by the Show Buff Range ticker, and the icon hides with nobody near. Raid groups do not
+  matter: Blizzard's October 15 beta notes made the totem raid-wide. Auras match on the totem's area aura
+  (`auras`: 8515, 10609, 10612, wago.tools SpellEffect, product wowf), not the totem spells, and casters and
+  hunters are skipped. Show Buff Range does not change it. The row cannot read anyone's auras in combat, so
+  while you are missing it yourself the cell carries the game's aura display on your Windfury (`watch`,
+  Alloy's report): a totem dropped mid-fight covers the icon with its timer, and the reminder is back when
+  it runs out.
+- A camp buff stands in for the class buff of its stat (`camp` on the `D.RAID` family), so a member wearing it
+  is not missing that buff: First Aid Kit (1230124) for Fortitude, Incense Candle (1229513) for Arcane
+  Intellect, Faction Banner (1229718) for Divine Spirit and Enchanted Lute (1230653) for Mark of the Wild.
+  These are the hidden auras the Campfire reads (`A.CampData.FEATURES`); each raises the same stat as its
+  class buff (SpellEffect, wago.tools build 1.60.1.71309; the Lute is armor, all stats and resistances, as
+  the Mark is). It counts whatever its amount, even under the rank you know.
 - Personal buffs (`D.PERSONAL`) fire only for the player's class and once a spell of the family is
   known, so a talent buff (Shadowform, Trueshot Aura, Water Shield) waits for the talent. Any spell
   of a family counts as up: Frost, Ice or Mage Armor all satisfy the mage. The icon is the first
-  known spell, so families list the best first. Forever adds its own IDs: Trueshot Aura 1299346 and
+  known spell, so families list the best first. Mage Armor instead asks for the armor last seen up
+  (`lastArmor`, this session only) at the best known spell of its line (`lines`); Frost Armor is
+  the low-level Ice Armor, so they share a line. With more than one armor known, hovering it lists the
+  best known spell of each line (`spells`) as secure spell buttons in the hover menu, as food lists its
+  items; the one cast is then the armor last up. Forever adds its own IDs: Trueshot Aura 1299346 and
   1299348, Water Shield 408510 (the TBC IDs do not exist), Fel Armor 403619 (Wowhead dataEnv=16,
   2026-10-11; not yet checked in the client).
 - Spell IDs (`personalBuffExtra`, empty by default) is ian's ask: Soul Link and Burning Shadow had no
@@ -236,10 +335,54 @@ NaowhForever_Combat/AuraBuffs/
   and either stone clears both. They are off until picked (`off`). A click uses the best stone carried, and with
   none carried casts the best Create rank known (`conjure`); that cast does not fade the icon, as the stone is still
   in the bags. A Poisons click with none carried does nothing, since its spell opens the poison window.
+- Imbue Scroll (`imbueScroll`, Noemi's ask) is a mage's Scroll of Imbue: a one-hour `Imbue` weapon enchant (use
+  spell effect 360, wago.tools build 1.60.1.71542), not an aura, and its spell is never known, so typing its ID in
+  Spell IDs cannot work. Each scroll goes on one weapon type (`D.IMBUE_SCROLLS`, by weapon subclass from
+  SpellEquippedItems), so only those that fit the main hand and your level are offered, and with none carried it stays quiet.
+- Soulstone (`soulstone`, Neixi's ask) is `group`: it looks for your Soulstone Resurrection (20707, 20762 to 20765)
+  on every visible group member, dead ones included since the stone outlasts death, and only while you are in a
+  group. A member out of sight leaves it unknown, so it stays quiet rather than nag about a stone it cannot see.
+  A click uses the best stone carried, as using it from the bags would, or with none carried casts the best
+  Create rank (`conjure`). Using a stone spends it, but its 30-minute cooldown runs on and every rank shares it
+  (category 831, wago.tools ItemEffect, product wowf), so the reminder waits for it rather than ask for a shard
+  (Locko's report). With none carried only the rank just used may report it, so every rank is read.
+  With Show Timers on it stays up while the stone is out, and its tooltip names who has it.
+- Mana Gem (`manaGem`, Biel's ask) is `bags`: a mage can carry one of each gem, so it shows while any rank known
+  is missing from the bags, Ruby first. `spells` and `items` pair by position (Conjure Mana Ruby 10054 makes 8008,
+  Citrine 10053 8007, Jade 3552 5513, Agate 759 5514; Training data). A click only conjures, never uses a gem; the
+  bag refresh then asks for the next one missing. Off until picked.
+- Healthstone (`healthstone`, Locko's ask) is `bags` too, but `any` stone of `ns.HEALTHSTONES` settles it: each rank
+  makes one of three items by the Improved Healthstone talent, so `spells` and `items` do not pair. Ranks 5 to 1 are
+  11730, 11729, 5699, 6202 and 6201 (wago.tools build 1.60.1.71542). A click only creates one, never uses it.
+- Feed Pet (`feedPet`, Neixi's ask) is `pet`: off until picked, it shows while the hunter's pet is out, alive and
+  below Happy (C_PetInfo.GetPetHappiness under 3), and not while the pet eats (Feed Pet Effect, 1539, whose time
+  left wakes it again). Feeding is a protected cast plus a bag use, so it can only happen on a click: the click runs
+  `/cast Feed Pet` then `/use item:` on the first carried food from Pet Food (`petFoods`, item IDs in order), and
+  hovering lists the other carried ones. Dragging a consumable onto the icon puts it first in that list; anything
+  else stays on the cursor. The list is per character, not per pet: the game has no item-to-diet lookup, so a
+  food this pet will not eat is skipped by hand from the hover list. With none carried the click casts Feed Pet
+  alone, leaving the pick in the bags to you. A pet with no happiness (charmed, quest pets) never shows it.
 - Demonic Sacrifice (`demonicSacrifice`, Zodi's ask) is cast as spell 18788 but leaves one of four buffs, one per
   demon (18789 Burning Shadow, 18790 Fel Stamina, 18791 Touch of Fire, 18792 Fel Energy, wago.tools build
   1.60.1.71037), so the family lists those as `auras` and `Has` looks for them instead of `spells`. It is off until
-  picked, since a Soul Link build has the talent but keeps its demon out. With no demon out the click does nothing.
+  picked, since a Soul Link build has the talent but keeps its demon out. With no demon out it offers a summon
+  instead (Locko's ask), and once the demon is out the next click sacrifices it. Summoning any demon ends the
+  sacrifice buff, so a summon is offered only once that buff is gone: not while it runs out, on its timer or while
+  the client hides it. The row is worked out again only out of combat, and a demon can be sacrificed during it, so
+  while Demonic Sacrifice is known every summon on the row is a `[nocombat]` macro. Demonic Pact (425464) keeps the
+  buff with another demon out, so with it known neither limit applies.
+- Summon Demon (`summonDemon`, Locko's ask) shows with no living demon out, and offers the same summons. One icon
+  covers both when Demonic Sacrifice already offers one, unless that icon was hidden with a middle-click. It stays
+  quiet while a sacrifice buff is up, unless Demonic Pact is known. While that buff is hidden, as in a battleground,
+  it is left out for a warlock who knows Demonic Sacrifice.
+- The summon offered is the last demon seen out or sacrificed (`lastDemon`, this session only), until then the first
+  known; hovering lists the rest. `UNIT_PET` notes it too, as the row is not worked out in combat. With Demonic
+  Pact the demon last out can be newer than the one sacrificed, so the buff does not replace it. `spells`, `kinds`
+  (the ID from `UnitCreatureFamily`, secret where unit identity is) and `auras` pair by position. The Succubus and
+  Incubus share a buff, and on Forever the Voidwalker gives 18792 and the Felhunter 18790, the other way round from
+  classic (Demonic Sacrifice's text, wago.tools build 1.60.1.71542).
+- Mounting and flight paths put the demon away and it comes back up to `DISMOUNT_DELAY` (5) seconds after, as Pet
+  Tracker found, so no summon is offered until then. `PLAYER_CONTROL_GAINED` is the landing.
 - The glow of a reminder (the buff icons, the Campfire's refresh reminder, Low Health) is Pixel Glow or
   Standard Glow, both LibCustomGlow's. Standard is its ButtonGlow, the action button spell alert: Blizzard's
   own `ActionButtonSpellAlertManager` only drives action buttons. Each feature has its own switch
@@ -278,6 +421,7 @@ NaowhForever_Combat/AuraBuffs/
   give Magical Awareness (1297774, two hours), which lets you collect Motes of Unstable Magic. Neither is used up,
   so it shows only while one is carried (`D.ATTRACTOR`). It has its own switch, not the Consumables
   World/Dungeons/Raids ones, because consumables are off in the world by default and the motes are out there.
+  Never while dead or a ghost; it listens for `PLAYER_DEAD`, `PLAYER_ALIVE` and `PLAYER_UNGHOST` like the Sleeping Bag.
   It shows in the world and dungeons only (`ATTRACTOR_ZONES`): not raids, battlegrounds or arenas. Warn With
   Minutes Left and Hide While Resting apply as for consumables.
 - No event fires when the bag's hour-long cooldown ends or Well-Rested drops under 15 minutes, so both are a
@@ -287,7 +431,7 @@ NaowhForever_Combat/AuraBuffs/
   too long, an error on every refresh. Using the bag starts its cooldown: `BAG_UPDATE_COOLDOWN` fires on every global cooldown, so it
   refreshes the row only while the bag shows and is now on cooldown (`R.BagBusy`). Level 60
   (`PLAYER_LEVEL_UP`, through `WatchesLevel`) and dying or coming back (`PLAYER_DEAD`, `PLAYER_ALIVE`,
-  `PLAYER_UNGHOST`) refresh it too, registered only while it is on.
+  `PLAYER_UNGHOST`) refresh it too, registered only while it or the Elemental Attractor Reminder is on.
 - With Only If I Carry One on (the default), Robin asked for reminders only while you have the item. So a kind
   shows when an item of its `D.DEFAULT_GROUPS` list is carried (buff food is any bag item whose use spell is in
   `D.FOOD_SPELLS`), with that list's auras counting as up. The item offered is the highest required level you can
@@ -295,8 +439,8 @@ NaowhForever_Combat/AuraBuffs/
   `PLAYER_ENTERING_WORLD`, not on every refresh. Weapon Enhancement Reminder works this way on `D.WEAPON_ITEMS`.
 - A scroll reminds only while you carry one, with Only If I Carry One on or off (`carried` on their
   `D.DEFAULT_GROUPS` entry): Robin expected a carried scroll to remind like food, but a reminder for scrolls you
-  do not have would nag everyone. Each stat is its own buff, so `FamilyGroup` offers the first carried
-  scroll whose stat is missing, not any scroll. A scroll does not stack with the class buff of its
+  do not have would nag everyone. Scrolls of different stats stack, so each carried stat whose buff is missing is
+  its own icon (`Families`), offering that stat's best scroll. A scroll does not stack with the class buff of its
   stat (`raid` on `D.SCROLLS`: Arcane Intellect, Power Word: Fortitude, Divine Spirit), so
   `D.SCROLL_AURAS` counts that buff as the scroll's.
 - An elixir does not remind while a stronger scroll of its stat is up, nor a scroll while a stronger elixir is
@@ -304,28 +448,82 @@ NaowhForever_Combat/AuraBuffs/
   ren0m could not drink a +4 Minor Agility elixir over a +9 Scroll of Agility II, as the game refuses the weaker
   buff. Only Agility was seen in game; Strength, Intellect, Spirit and Armor are assumed to follow the same rule.
   The amounts are the client's SpellEffect base points (build 1.60.1.70938).
+- An Intellect or Spirit elixir also does not remind while a stronger Arcane Intellect or Divine Spirit is up
+  (the scroll's `raid` family, with `amounts` on `D.RAID`, build 1.60.1.71091): Gingi was asked for an
+  Intellect elixir the game would not let them drink over their Intellect buff.
+- Elixir of the Sages gives Intellect and Spirit (`second` on its group), so it is left out only while both are
+  outranked (`D.SECOND_OUTRANKED_BY`): brag wanted it for the Spirit under Arcane Intellect. An elixir up with as
+  much Spirit (Greater Spirit, Elixir of Sages, Whale) covers its Spirit too. The four 2% crit elixirs are never
+  left out, as no scroll or class buff covers the crit (an empty list there). `Useful` offers one
+  whose first stat is covered only while its group has nothing carried whose first stat counts, so an Owl under
+  Arcane Intellect gives way to a Grizzly. Under Divine Spirit alone the Sages ranks as usual, ahead of a weak
+  Intellect elixir. A stronger buff zeroes only its own stat: WoWSims' in-game check drank Elixir of Sages under
+  Divine Spirit and read 0 Spirit on it (EV-0185). Elixir of the Sages itself was not checked. In a battleground a
+  hidden buff does not cover these icons, as the aura display cannot ask for two at once.
+- A raid buff does not count a member as missing it while they wear a scroll of its stat stronger than the highest
+  rank you know (`outranked` on the `D.RAID` family, keyed by that rank, build 1.60.1.71309): z0mb was left with a
+  reminder for a buff the game would not let them cast. Forever's Fortitude is stronger than Classic's (rank 6 is
+  +70 Stamina), so its `amounts` come from SpellEffect, not Classic tooltips.
 - Other Buffs Reminder (`otherBuffs`, off by default) is Robin's ask: Kreeg's Stout Beatdown, the stamina drinks
-  (Gordok Green Grog and the Rumsey Rums), Juju Power, Might and Guile, Zanza and the five Blasted Lands items
-  (`D.OTHER`). They stack with elixirs, so they are a kind of their own: in the elixir group, Kreeg's would have
-  hidden the Mageblood reminder. Like scrolls it reminds only while one is carried, one family at a time
-  (`FamilyGroup` over `D.OTHER_AURAS`), and follows the Consumables World, Dungeons and Raids switches. A family
-  is the buffs that replace each other: the stamina drinks, and Zanza (its tooltip says one at a time). Juju
-  Power counts Elixir of Giants as its buff and Juju Might Winterfall Firewater, which they do not stack with in
-  classic; Forever's stacking is unconfirmed. Juju Ember and Chill (ten minutes of resistance for one fight) and
-  the Permanent Zanzas (no known source) are left out. It is outside `CATEGORY_ORDER`, so it has no Only If I
+  (Gordok Green Grog and the Rumsey Rums), Juju Guile, Zanza, the five Blasted Lands items,
+  the two hit foods, Bogling Root and Dragonbreath Chili (`D.OTHER`). They stack with elixirs, so they are a kind
+  of their own: in the elixir group, Kreeg's would have hidden the Mageblood reminder. Like scrolls it reminds only while one is carried, an icon per carried family
+  (`Families` over `D.OTHER_AURAS`), and follows the Consumables World, Dungeons and Raids switches. A family
+  is the buffs that replace each other: Kreeg's with Mistletoe, the rums (Gordok Green Grog and the Rumsey Rums), Zanza with
+  the Blasted Lands items (they share a one-hour cooldown and do not stack with Spirit of Zanza), the two hit
+  foods (Dark Desire, Fire-toasted Bun), and Juju Guile, Bogling Root and Dragonbreath Chili alone. Juju Ember and
+  Chill each have their own reminder. All Jujus require a carried Cache of Mau'ari.
+  The Permanent Zanzas (no known source) are left out. It is outside `CATEGORY_ORDER`, so it has no Only If I
   Carry One pick and no Last Used icon: it always needs one carried, and its families mix.
 - Dragonbreath Chili (item 12217, buff 15852, reonla's ask) is in Other Buffs, not food: its buff is not Well
   Fed, so the food reminder cannot count it.
+- Consumable Timers (`consumableTimers`, off by default) is Robin's ask: the row is frozen in combat, so a flask
+  running out mid-fight never showed. With it on, food, flask, elixir, scroll and Other Buffs icons stay in the row
+  while their buff is up, and each carries Blizzard's managed aura display (`Blizzard_AuraContainer`, as the
+  Blessings bar does) filtered to that kind's buff IDs (`WatchSet`). The client draws the buff and its time left over
+  the icon, in combat too, without addon code reading it; when the buff falls off, the reminder icon under it shows.
+  The addon itself never learns that, so no glow comes on until the next refresh, and an icon whose buff is up never
+  glows. While its buff is up an icon uses nothing on a click, so a stray click mid-fight does not drink a second
+  flask; its hover menu still offers the carried items. Elixirs, scrolls and Other Buffs have an icon per carried
+  family, so each family that is up shows its own timer. Food is watched by `D.WELL_FED`: a container matches IDs, not names, so a Well Fed missing from that list
+  shows its icon without a timer. The filters change only when the row refreshes, out of combat, and Only If I Carry
+  One still decides whether a kind is in the row. The display's button can be set up only in `initializeFrame`, so
+  its font changes only while `CanBeAccessedInContext` is true. Forever may not ship the display, so a failed setup
+  turns it off for the session. The icon's edge is raised over it (`EDGE_LIFT`).
+- Show Count in Bags (`consumableBagCount`, off by default) is arrolla's ask: a consumable icon's count is the total
+  in the bags of every item its click and hover menu can use, so a food icon counts all your buff food, not one stack.
+  It is set when the row refreshes, which `BAG_UPDATE_DELAYED` does out of combat; in combat the row is frozen, as
+  for everything else in it. `ScanBags` lists each item once, however many stacks you carry, so the total is not
+  counted again per stack. A count the icon already has (a raid buff's missing players) wins over it.
+- Personal Buff Timers (`personalBuffTimers`, off by default) does the same for your class buffs, so Lightning
+  or Water Shield, Inner Fire or Battle Shout dropping mid-fight shows. Nothing an addon
+  could read says a buff fell off in combat on Forever (client build 1.60.1.71309): `UNIT_AURA` is
+  `SecretWhenAurasRestricted` (unit and update info), `GetAuraDataByAuraInstanceID`, `GetAuraDataByIndex` and the
+  duration and caster calls are `RequiresUnitAuraAccess` and `SecretWhenUnitAuraRestricted`, and
+  `GetPlayerAuraBySpellID` is `RequiresNonSecretAura`. So each icon stays in the row while its buff is up, under the
+  same aura display filtered to the family's IDs (`auras` or `spells`). The client draws the buff and its time over the icon in combat; when the buff drops,
+  the icon under it shows, and a buff put on mid-fight covers it again. No secure cell is shown, hidden, moved or
+  given new attributes in combat: the cell keeps its cast (`spell1`) while the buff is up, so a click after it drops
+  recasts it, and a click while it is up casts it again. A
+  toggle (`toggle`: Shadowform, Aspect, Trueshot Aura) is left out, since a stray click mid-fight would turn it off. The addon never learns of the drop, so no glow comes on
+  until the next refresh out of combat, and a watched cell is not faded on a cast (the display covers it). Weapon
+  reminders (`weapons`) and Hunter's Mark (`target`) are not auras on you and keep their old behaviour, as do
+  Thorns on tanks and typed Spell IDs (matched by name too, which a display cannot do).
 - Profession Cooldown Reminders (`professionCooldowns`, off by default) is Robin's ask: Transmute: Arcanite
   (17187), the Salt Shaker (item 15846, its use 19566), Mooncloth (18560) and the Dedicated Study legacy talent
   (1225469, the ability; the other spells of that name are its passive ranks), in `D.PROFESSION_COOLDOWNS`. The
   IDs and cooldowns are the client's (build 1.60.1.71037): 47, 71, 95 and 23 hours. Arcanite's cooldown is the
   one every transmute shares (`shares`, the spells in its cooldown category), so any transmute starts it and
-  refreshes the row. A recipe needs its profession (`skill`, the skill line from `GetProfessions`); the Salt
+  refreshes the row. A recipe needs its profession (`skill`, the skill line from `GetProfessions`). The Salt
   Shaker needs Leatherworking and to be in your bags or bank.
+- Mooncloth needs Tailoring 230 even if the spellbook or an old saved time suggests it is ready. A lower rank
+  or an explicit unlearned result in your own Tailoring window clears that character's saved Mooncloth time.
+  A missing rank or recipe result leaves the saved time alone. An unlearned Arcanite recipe cannot rule out
+  another transmute on the same cooldown.
 - Whether `C_SpellBook.IsSpellKnown` is true for a recipe on Forever is unconfirmed, so a recipe also counts as
   known once its cooldown has been seen running or it was saved for this character before; dropping the
-  profession forgets it. While `GetProfessions` returns nothing, or a cooldown reads secret, the saved time is
+  profession forgets it. Dedicated Study has no profession, so it counts only while known, and unlearning it
+  forgets it. While `GetProfessions` returns nothing, or a cooldown reads secret, the saved time is
   kept as it was: clearing it there would lose a recipe that only the saved time says you know.
 - A recipe's cooldown is the profession's, not a spell cooldown: Blizzard's profession window reads it with
   `C_TradeSkillUI.GetRecipeCooldown`, and a player reported Mooncloth showing ready while on cooldown, so the spell
@@ -349,6 +547,10 @@ NaowhForever_Combat/AuraBuffs/
 - Consumables to Remind switches a kind off (`consumablePicks`: food, flask, scroll, battle): Kali wanted the
   other reminders without the scroll one, and a middle-click hides it only until a reload. The HUD Editor's
   sample keeps every kind, so the row can be placed with all of them off.
+- Elixirs, Scrolls and Other Buffs to Remind switch one group off for good (`groupPicks`, by `D.GROUP_KEY`:
+  `battle:Agility`, `scroll:Stamina`, `other:Rum`): Ns wanted to choose which carried elixirs remind instead of
+  every one in the bags. They are the groups that each get their own icon, so they apply only while that kind
+  needs one carried; with Only If I Carry One off for elixirs the single elixir icon stays.
 - Icon (Default or Last Used): Last Used shows the icon of the flask, elixir, scroll or weapon item
   used last (`lastIcons` in the account settings, food's is `lastFoodIcon`), taken from the item whose
   use spell `UNIT_SPELLCAST_SUCCEEDED` reports; a spell no built-in item uses is ignored, and
@@ -397,8 +599,9 @@ NaowhForever_Combat/AuraBuffs/
   Consumable Bar's do. A press used to start a second, faster Pixel Glow over the reminder's own, so
   the glow seemed to speed up; the pressed look replaced it. The menu closes when the click is let
   go: the buttons take both the down and the up, and the item may be used on either.
-- Middle-click hides a reminder for the session: its key (the consumable kind, `weapon`, or the personal
-  or raid buff family's own table) goes in a table that is never saved, and `Collect` leaves it out.
+- Middle-click hides a reminder for the session: its key (the consumable kind, `weapon`, the personal
+  or raid buff family's own table, or for an elixir, scroll or Other Buffs group its auras table, so Robin
+  can hide one group and keep the rest) goes in a table that is never saved, and `Collect` leaves it out.
   A reload or relog brings it back. The secure buttons set only `type1`, so a middle click uses nothing;
   `PostClick` sees both its down and its up and acts on the up. In combat the row holds, so the icon goes
   once combat ends. There is no switch: it costs nothing until clicked.
@@ -408,7 +611,9 @@ NaowhForever_Combat/AuraBuffs/
   a campfire, 2026-09-24) and Welcoming Campfire (1229739 and the crafting 1289723, the 60 second
   aura while sitting, before Camp Benefits lands, 2026-09-25) were probed on the client.
 - Camp Benefits is earned in the open world, so dungeons, raids and battlegrounds never nag about
-  it.
+  it. Show in Dungeons and Raids (`campInInstances`, off), for Phixuz (2026-12-06), shows the
+  Campfire in party and raid instances while Camp Benefits is up; with it gone there it stays
+  hidden, since there is no fire to sit at. The Sleeping Bag stays open world only.
 - The bonuses come from the hidden aura each camp feature puts on you, by spell ID, and for the
   rest from Camp Benefits' tooltip (wago.tools build 1.60.1.70205), in `FEATURES` order with no
   feature twice. One tooltip line per feature, matched by the feature's name as the client spells
@@ -518,3 +723,26 @@ NaowhForever_Combat/AuraBuffs/
 - `lua Tools/regression/test-icon-look.lua`: Low Health's text.
 - `lua Tools/regression/test-robin-final.lua`: the Round campfire.
 - `lua Tools/regression/test-combat-perf.lua`: the buff reminders' cost in a raid.
+
+## Choosing reminders
+
+Open /nfbuffs and select Buffs & Consumables.
+
+- For consumables only in raids, enable Show in Raids and disable Show in the World,
+  Show in Dungeons and Show in Battlegrounds. Class buffs have separate zone switches.
+- Open World Overrides can show or hide one category when Show in the World is on.
+  Use Normal Setting restores the usual category choice. The preview follows the same selection.
+- Enter item and spell IDs separately under Display Only. A grey icon still has a tooltip.
+  Its main and hover buttons cannot use that ID. Other choices remain clickable.
+  During combat, changes take effect when combat ends. If auras are still restricted, NF
+  clears blocked actions first and waits for a readable row before restoring allowed actions.
+  Blocking Feed Pet covers every food macro. Blocking just one food leaves other choices usable.
+- Warlocks can enable Soul Link under Personal Buffs to Remind. It requires the learned spell
+  and a living demon. Hide Sacrifice With Soul Link follows the learned spell even if the
+  aura drops. It preserves the Demonic Sacrifice preference. Soul Link only appears while missing,
+  including when Personal Buff Timers is on.
+- Profession Cooldown Reminders can include Other Characters. Set Remind With Hours Left to
+  zero for a notification when ready, or choose a lead time.
+- For mages, the Mana Gem reminder conjures a missing gem. To use the best gem you carry,
+  enable NF Mana Gem in Smart Macros under Kept Current. Include Runes and Runes First
+  are independent choices in Mana Gem Macro.

@@ -1,13 +1,14 @@
--- RunPanel.lua: Run Panel: the run you are in, live: time, gold, XP, trash, each boss's split against your best, and its summary at the end (J.RunPanel).
+-- RunPanel.lua: Run Panel: the run you are in, live: time, loot value, XP, trash, each boss's split against your best, and its summary at the end (J.RunPanel).
 local ns = _G.NaowhForever
 
 local T = ns.THEME
 local J = ns.Journal
 local S = J.Settings
 local Runs = J.Runs
+local RunShare = J.RunShare
 local Loot = J.Loot
 local Quests = J.Quests
-local Team = J.Team
+local Favourites = J.Favourites
 local Parts = ns.Shared.Parts
 local VP = J.View.Parts
 local St = J.Style
@@ -33,8 +34,7 @@ local ROW_H, FACE, FACE_GAP, TICK = 38, 30, 8, 12
 local TICK_OUT = 3
 local DIM = 0.45
 local PILL_GAP = 4
-local STRIP_H, STRIP_FACE, STRIP_GAP = 24, 20, 8
-local STRIP_FACES_GAP = 3
+local STRIP_COLS, STRIP_FACE, STRIP_GAP = 5, 40, 6
 local SPLIT_H, SPLIT_NAME_W, SPLIT_DELTA_W, LANE_H = 17, 104, 44, 7
 local BEST_MARK_W, BEST_MARK_OUT = 1, 2
 local LOOT_H, LOOT_ICON = 22, 18
@@ -46,7 +46,6 @@ local BIS_PICK = 1
 local RATE_AFTER = 120
 local REDRAW_DELAY = 0.2
 local THOUSAND = 1000
-local REALM = "%-.*"
 
 local TEXT_TITLE_TIP = ns.L("Run Panel")
 local TEXT_TITLE_HINT = ns.L("Click to open the Journal's runs.")
@@ -58,6 +57,7 @@ local TEXT_LOCKOUTS = ns.L("%d of %d instances this hour")
 local TEXT_NEXT_FREE = ns.L("next in %dm")
 local TEXT_TIME = ns.L("TIME")
 local TEXT_GOLD = ns.L("GOLD")
+local TEXT_LOOT = ns.L("LOOT VALUE")
 local TEXT_XP = ns.L("XP")
 local TEXT_DEATHS = ns.L("DEATHS")
 local TEXT_VS_BEST = ns.L("%s vs best")
@@ -69,21 +69,26 @@ local TEXT_OF = ns.L("%d / %d")
 local TEXT_NEXT = ns.L("Next")
 local TEXT_BIS = ns.L("BiS")
 local TEXT_QUEST = ns.L("Quest")
+local TEXT_REAL = { tag = ns.L("Real"), done = ns.L("Real done"), today = ns.L("Drops a Tarnished Undermine Real today") }
 local TEXT_GOT = ns.L("Got %s")
 local TEXT_FOOT = ns.L("%s Deaths %s   %s Outside %s   %s Need won %s of %s")
 local TEXT_NEW_BEST = ns.L("New best, %s faster")
 local TEXT_FIRST = ns.L("First finished run")
 local TEXT_BEST_WAS = ns.L("Best %s")
 local TEXT_SPLITS = ns.L("SPLITS AGAINST YOUR BEST")
+local TEXT_VS_PICKED = ns.L("%s vs picked run")
+local TEXT_PICKED = ns.L("picked %s")
+local TEXT_SPLITS_PICKED = ns.L("SPLITS AGAINST THE PICKED RUN")
 local TEXT_YOU_GOT = ns.L("YOU GOT")
 local TEXT_NOTHING_GOT = ns.L("No loot this run.")
 local TEXT_OUTSIDE = ns.L("outside %s")
 local TEXT_OPEN = ns.L("Open in Journal")
 local TEXT_HIDE = ns.L("Hide")
+local TEXT_END = ns.L("End This Run")
+local TEXT_END_CONFIRM = ns.L("End this run? Its time stops at its last kill, and your next pull starts a new run.")
 local TEXT_NEED_WON = ns.L("Need won")
-local TEXT_NEED_LOST = ns.L("Need lost to %s")
 local TEXT_AND = ns.L("%s, %s")
-local TEXT_CLICK_BOSS = ns.L("Click to open it in the Journal.")
+local TEXT_CLICK_BOSS = ns.L("Click to open it in the Journal, right-click for its loot.")
 local TEXT_NOTHING = ns.L("Nothing left on your lists.")
 local TEXT_PANEL_OFF = ns.L("The Run Panel is off. Turn it on in /nf, Dungeon Journal, Journal.")
 local TEXT_NO_RUN = ns.L("No run going. The Run Panel shows inside a dungeon.")
@@ -91,6 +96,8 @@ local TEXT_DELTA = "%s%s"
 local TEXT_MINUS, TEXT_PLUS = "-", "+"
 local TEXT_NONE = "-"
 local TEXT_ICON = "|T%s:0|t %s"
+local TEXT_MARKED = "%s %s"
+local FAVOURITE_MARK = Parts.Inline(St.FAVOURITE, St.FAVOURITE_RGB, ICON_DROP)
 
 local panel, body
 local shown, mode
@@ -99,7 +106,6 @@ local ticker
 local bosses = {}
 local rows, faces, splits, loots = {}, {}, {}, {}
 local rolls = {}
-local pending
 local Draw
 
 local RunPanel = {}
@@ -125,6 +131,10 @@ end
 
 local function Opacity()
     return S.Get("runAlpha") or 1
+end
+
+local function Locked()
+    return S.Get("runLocked")
 end
 
 local function Paint(fs, color)
@@ -202,6 +212,14 @@ local function MissingBis(boss)
     end
 end
 
+local function MissingFavourite(boss, from)
+    if not (boss.loot and Favourites.On()) then return nil end
+    for i = from or 1, #boss.loot do
+        local id = boss.loot[i]
+        if Favourites.Is(id) and not Loot.Have(id) then return id, i end
+    end
+end
+
 local function QuestFor(boss)
     local ids = boss.npc and J.BossQuests[boss.npc]
     for i = 1, ids and #ids or 0 do
@@ -210,25 +228,43 @@ local function QuestFor(boss)
     end
 end
 
+local function Marks(run, note)
+    local marks = panel.drawn.marks
+    local reals = J.Reals.On()
+    for i = 1, #bosses do
+        local boss, row = bosses[i], marks[i]
+        if not row then
+            row = {}
+            marks[i] = row
+        end
+        local alive = not Runs.Split(run, boss)
+        local bis, quest = alive and MissingBis(boss) ~= nil, alive and QuestFor(boss) ~= nil
+        local favourite = alive and MissingFavourite(boss) ~= nil
+        local showReal = reals and (alive or mode == "compact")
+        local real = showReal and J.Reals.Today(boss)
+        local realDone = showReal and not real and J.Reals.Done(boss)
+        if not note and (row.alive ~= alive or row.bis ~= bis or row.quest ~= quest or row.real ~= real
+            or row.favourite ~= favourite or row.realDone ~= realDone) then
+            return false
+        end
+        row.alive, row.bis, row.quest, row.favourite = alive, bis, quest, favourite
+        row.real, row.realDone = real, realDone
+    end
+    return true
+end
+
 local function GotFrom(run, boss)
     for i = 1, #run.loot do
         if run.loot[i].boss == boss.english then return run.loot[i] end
     end
 end
 
-local function Me()
-    local name = UnitName("player")
-    return name and not issecretvalue(name) and (name:gsub(REALM, ""))
-end
-
 local function RollNote(item)
-    local me = Me()
-    Team.ReadRolls(item.rolls, rolls)
+    J.Team.ReadRolls(item.rolls, rolls)
     for i = 1, #rolls do
         local roll = rolls[i]
         if roll.winner then
-            if roll.name == me then return roll.state <= Enum.EncounterLootDropRollState.NeedOffSpec and TEXT_NEED_WON or nil end
-            return TEXT_NEED_LOST:format(roll.name)
+            return roll.state <= Enum.EncounterLootDropRollState.NeedOffSpec and TEXT_NEED_WON or nil
         end
     end
 end
@@ -236,8 +272,10 @@ end
 local function LootNote(item)
     local bis = Loot.BisOn() and Loot.Rank(item.id) == BIS_PICK and TEXT_BIS or nil
     local roll = item.rolls and RollNote(item)
-    if bis and roll then return TEXT_AND:format(bis, roll) end
-    return bis or roll or ""
+    local note = bis and roll and TEXT_AND:format(bis, roll) or bis or roll
+    local price = Runs.Price(item.link, item.id)
+    if price == 0 then return note or "" end
+    return note and TEXT_AND:format(note, Money(price)) or Money(price)
 end
 
 local function Cell(i)
@@ -249,12 +287,14 @@ local function Cell(i)
     return cell
 end
 
-local function PlaceCells(y, count)
-    local w = (body:GetWidth() - CELL_GAP * (count - 1)) / count
+local function PlaceCells(y, count, cols)
+    cols = cols or count
+    local w = (body:GetWidth() - CELL_GAP * (cols - 1)) / cols
     for i = 1, count do
         local cell = Cell(i)
-        local x = (i - 1) * (w + CELL_GAP)
-        cell.label:SetPoint("TOPLEFT", x, -y)
+        local x = (i - 1) % cols * (w + CELL_GAP)
+        local row = math.floor((i - 1) / cols)
+        cell.label:SetPoint("TOPLEFT", x, -(y + row * (STATS_H + BLOCK_GAP)))
         cell.value:SetPoint("TOPLEFT", cell.label, "BOTTOMLEFT", 0, -LINE_GAP)
         cell.sub:SetPoint("TOPLEFT", cell.value, "BOTTOMLEFT", 0, -LINE_GAP)
         for _, fs in pairs(cell) do
@@ -262,7 +302,8 @@ local function PlaceCells(y, count)
             fs:Show()
         end
     end
-    return y + STATS_H
+    local lines = math.ceil(count / cols)
+    return y + lines * STATS_H + (lines - 1) * BLOCK_GAP
 end
 
 local function SetCell(i, label, value, sub, subColor)
@@ -333,6 +374,8 @@ local function BossEnter(row)
     local boss = row.boss
     if not Parts.Tip(row, "ANCHOR_LEFT") then return end
     GameTooltip:SetText(boss.name, 1, 1, 1)
+    local tip = J.Tip(boss)
+    if tip then VP.AddTip(tip, true) end
     local any = false
     for i = 1, boss.loot and Loot.BisOn() and #boss.loot or 0 do
         local id = boss.loot[i]
@@ -342,12 +385,24 @@ local function BossEnter(row)
             any = true
         end
     end
+    local id, at = MissingFavourite(boss)
+    while id do
+        local rgb = St.FAVOURITE_RGB
+        GameTooltip:AddLine(TEXT_ICON:format(C_Item.GetItemIconByID(id), Loot.Name(id) or ""), rgb.r, rgb.g, rgb.b)
+        any = true
+        id, at = MissingFavourite(boss, at + 1)
+    end
     local quest = QuestFor(boss)
     if quest then
         GameTooltip:AddLine(TEXT_ICON:format(St.BANG, Quests.Name(quest)), St.CARRIED_RGB.r, St.CARRIED_RGB.g, St.CARRIED_RGB.b)
         any = true
     end
+    if J.Reals.Today(boss) then
+        GameTooltip:AddLine(TEXT_REAL.today, St.REAL_RGB.r, St.REAL_RGB.g, St.REAL_RGB.b)
+        any = true
+    end
     if not any then GameTooltip:AddLine(TEXT_NOTHING, T.muted.r, T.muted.g, T.muted.b) end
+    if J.Reals.Done(boss) then GameTooltip:AddLine(TEXT_REAL.done, T.muted.r, T.muted.g, T.muted.b) end
     GameTooltip:AddLine(TEXT_CLICK_BOSS, T.accentSoft.r, T.accentSoft.g, T.accentSoft.b)
     GameTooltip:Show()
 end
@@ -357,8 +412,16 @@ local function BossLeave(row)
     GameTooltip:Hide()
 end
 
-local function BossClick(row)
-    J.OpenBossPage(J.Get(shown.dungeon), row.boss)
+local function BossClick(row, button)
+    local dungeon = J.Get(shown.dungeon)
+    if button == "RightButton" then
+        if J.View.BossLootShown(row.boss) then return J.View.CloseBossLoot() end
+        GameTooltip:Hide()
+        J.View.ForgetMapLoot()
+        J.View.OpenBossLoot(row.boss, dungeon)
+        return
+    end
+    J.OpenBossPage(dungeon, row.boss)
 end
 
 local function Tag(row, i)
@@ -392,6 +455,11 @@ local function SetTags(row, run, boss, killed)
     else
         if MissingBis(boss) then count = AddTag(row, count, TEXT_BIS, St.BIS_RGB) end
         if QuestFor(boss) then count = AddTag(row, count, TEXT_QUEST, St.CARRIED_RGB) end
+        if J.Reals.Today(boss) then
+            count = AddTag(row, count, TEXT_REAL.tag, St.REAL_RGB)
+        elseif J.Reals.Done(boss) then
+            count = AddTag(row, count, TEXT_REAL.done, T.muted)
+        end
     end
     for i = count + 1, #row.pills do row.pills[i]:Hide() end
     return count > 0
@@ -427,13 +495,14 @@ local function Row(i)
     row:SetScript("OnEnter", BossEnter)
     row:SetScript("OnLeave", BossLeave)
     row:SetScript("OnClick", BossClick)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     rows[i] = row
     return row
 end
 
 local function FillRow(row, run, boss, next)
     local split = Runs.Split(run, boss)
-    local best = Runs.BestSplit(run.dungeon, boss, run)
+    local best = RunShare.Split(run.dungeon, boss, run)
     row.boss = boss
     VP.SetBossFace(row.face, boss, true)
     row.face:SetDesaturated(split ~= nil)
@@ -441,7 +510,8 @@ local function FillRow(row, run, boss, next)
     row.face:SetVertexColor(shade, shade, shade)
     row.tick:SetShown(split ~= nil)
     SetRing(row.ring, boss == next and T.accent or T.grey)
-    row.name:SetText(boss.name)
+    local favourite = not split and MissingFavourite(boss)
+    row.name:SetText(favourite and TEXT_MARKED:format(boss.name, FAVOURITE_MARK) or boss.name)
     Paint(row.name, split and T.muted or T.fg)
     row.when:SetText("")
     row.delta:SetText("")
@@ -456,7 +526,7 @@ local function FillRow(row, run, boss, next)
         row.when:SetText(TEXT_NEXT)
         Paint(row.when, T.accentSoft)
         if best then
-            row.delta:SetText(TEXT_BEST:format(VP.FightLength(best)))
+            row.delta:SetText((RunShare.Picked(run) and TEXT_PICKED or TEXT_BEST):format(VP.FightLength(best)))
             Paint(row.delta, T.muted)
         end
     end
@@ -492,36 +562,39 @@ local function Footer(run, y)
     return y + SUB_SIZE + LINE_GAP
 end
 
-local function LiveStats(run)
-    local elapsed = Runs.Elapsed(run)
+local function TimeCell(run, elapsed)
     local last, at = LastKill(run)
-    local best = last and Runs.BestSplit(run.dungeon, last, run)
+    local best = last and RunShare.Split(run.dungeon, last, run)
+    local picked = RunShare.Picked(run)
     if best then
-        SetCell(1, TEXT_TIME, VP.FightLength(elapsed), TEXT_VS_BEST:format(Delta(at - best)), DeltaColor(at - best))
+        SetCell(1, TEXT_TIME, VP.FightLength(elapsed), (picked and TEXT_VS_PICKED or TEXT_VS_BEST):format(Delta(at - best)),
+            DeltaColor(at - best))
     else
-        local bestTime = Runs.BestTime(run.dungeon, nil, run)
-        SetCell(1, TEXT_TIME, VP.FightLength(elapsed), bestTime and TEXT_BEST:format(VP.FightLength(bestTime)) or nil)
+        local bestTime = RunShare.Time(run.dungeon, nil, run)
+        SetCell(1, TEXT_TIME, VP.FightLength(elapsed),
+            bestTime and (picked and TEXT_PICKED or TEXT_BEST):format(VP.FightLength(bestTime)) or nil)
     end
-    SetCell(2, TEXT_GOLD, Money(run.copper), Rate(run.copper, elapsed))
-    SetCell(3, TEXT_XP, BreakUpLargeNumbers(run.xp), Rate(run.xp, elapsed, true))
 end
 
-local function CompactTime(run)
-    local last, at = LastKill(run)
-    local best = last and Runs.BestSplit(run.dungeon, last, run)
-    panel.stripTime:SetText(VP.FightLength(Runs.Elapsed(run)))
-    panel.stripDelta:SetText(best and Delta(at - best) or "")
-    if best then Paint(panel.stripDelta, DeltaColor(at - best)) end
+local function LiveStats(run)
+    local elapsed = Runs.Elapsed(run)
+    TimeCell(run, elapsed)
+    local worth = Runs.Worth(run)
+    SetCell(2, TEXT_LOOT, Money(worth), Rate(worth, elapsed))
+    SetCell(3, TEXT_GOLD, Money(run.copper), Rate(run.copper, elapsed))
+    SetCell(4, TEXT_XP, BreakUpLargeNumbers(run.xp), Rate(run.xp, elapsed, true))
+end
+
+local function CompactStats(run)
+    local elapsed = Runs.Elapsed(run)
+    local worth = Runs.Worth(run)
+    TimeCell(run, elapsed)
+    SetCell(2, TEXT_LOOT, Money(worth), Rate(worth, elapsed))
 end
 
 local function Tick()
     if not (panel and panel:IsShown() and shown) or shown.done then return end
-    if mode == "compact" then
-        local before = panel.stripTime:GetText()
-        CompactTime(shown)
-        if #(before or "") ~= #panel.stripTime:GetText() then Draw(shown) end
-        return
-    end
+    if mode == "compact" then return CompactStats(shown) end
     LiveStats(shown)
 end
 
@@ -544,7 +617,6 @@ local function HideAll()
 end
 
 local function Redraw()
-    pending = false
     if shown and panel:IsShown() then Draw(shown) end
 end
 
@@ -552,21 +624,48 @@ local function Fit(height)
     if panel:Fit(height) then C_Timer.After(NEXT_FRAME, Redraw) end
 end
 
+local function Restat()
+    local drawn = panel.drawn
+    drawn.pending = false
+    local run = shown
+    if not (run and panel:IsShown()) then return end
+    if run.done or #run.loot ~= drawn.loot or run.deaths ~= drawn.deaths or run.needWon ~= drawn.needWon
+        or run.needLost ~= drawn.needLost or not Marks(run) then
+        return Draw(run)
+    end
+    if mode == "compact" then return CompactStats(run) end
+    if Lockouts(0) ~= drawn.lockY then return Draw(run) end
+    LiveStats(run)
+    Trash(run, drawn.trashY)
+end
+
 local function DrawFull(run)
     panel:SetTrackerWidth(WIDTH)
+    local drawn = panel.drawn
     local y = Lockouts(0)
-    y = PlaceCells(y, 3) + BLOCK_GAP
+    drawn.lockY = y
+    y = PlaceCells(y, 4, 2) + BLOCK_GAP
     LiveStats(run)
+    drawn.trashY = y
     y = Trash(run, y)
     y = BossRows(run, y)
-    return Footer(run, y)
+    y = Footer(run, y) + BLOCK_GAP
+    panel.finish:SetPoint("TOPLEFT", 0, -y)
+    panel.finish:SetPoint("RIGHT")
+    panel.finish:Show()
+    return y + ACTION_H
 end
 
 local function Face(i)
     local face = faces[i]
     if face then return face end
-    face = CreateFrame("Frame", nil, body)
+    face = CreateFrame("Button", nil, body)
     face:SetSize(STRIP_FACE, STRIP_FACE)
+    face.hover = VP.BossFace(face, STRIP_FACE + STRIP_GAP)
+    face.hover:SetDrawLayer("BACKGROUND", -1)
+    face.hover:SetColorTexture(T.fg.r, T.fg.g, T.fg.b, St.ROW_HOVER)
+    face.hover:SetPoint("CENTER")
+    face.hover:Hide()
     face.texture = VP.BossFace(face, STRIP_FACE)
     face.texture:SetPoint("CENTER")
     face.ring = Ring(face, STRIP_FACE)
@@ -575,46 +674,54 @@ local function Face(i)
     face.tick:SetTexture(St.TICK)
     face.tick:SetSize(TICK, TICK)
     face.tick:SetPoint("CENTER")
+    face:SetScript("OnEnter", BossEnter)
+    face:SetScript("OnLeave", BossLeave)
+    face:SetScript("OnClick", BossClick)
+    face:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    face:RegisterForDrag("LeftButton")
+    face:SetScript("OnDragStart", function() panel:GetScript("OnDragStart")(panel) end)
+    face:SetScript("OnDragStop", function() panel:GetScript("OnDragStop")(panel) end)
     faces[i] = face
     return face
 end
 
-local function PlaceStrip(fs, x, gap)
-    fs:ClearAllPoints()
-    fs:SetPoint("LEFT", body, "TOPLEFT", x, -STRIP_H / 2)
-    fs:Show()
-    return x + math.ceil(fs:GetStringWidth()) + gap
-end
-
 local function DrawCompact(run)
     local next = NextBoss(run)
-    CompactTime(run)
-    local x = PlaceStrip(panel.stripTime, 0, STRIP_GAP)
-    local delta = panel.stripDelta:GetText()
-    if delta and delta ~= "" then x = PlaceStrip(panel.stripDelta, x, STRIP_GAP) end
-    panel.stripGold:SetText(Money(run.copper))
-    x = PlaceStrip(panel.stripGold, x, STRIP_GAP)
+    local step = STRIP_FACE + STRIP_GAP
+    panel:SetTrackerWidth(STRIP_COLS * step - STRIP_GAP + St.PANEL_PAD * 2)
+    local y = PlaceCells(0, 2) + BLOCK_GAP
+    CompactStats(run)
+    local icon
+    if J.Reals.On() then icon = select(3, J.Reals.Count()) end
     for i, boss in ipairs(bosses) do
         local face = Face(i)
         local killed = Runs.Split(run, boss) ~= nil
+        face.boss = boss
         VP.SetBossFace(face.texture, boss, true)
         face.texture:SetDesaturated(killed)
         local shade = killed and DIM or 1
         face.texture:SetVertexColor(shade, shade, shade)
         face.tick:SetShown(killed)
+        local mark = panel.drawn.marks[i]
+        if icon and (mark.real or mark.realDone) then
+            if not face.real then
+                face.real = face:CreateTexture(nil, "OVERLAY")
+                face.real:SetSize(TICK, TICK)
+                face.real:SetPoint("BOTTOMRIGHT")
+            end
+            face.real:SetTexture(icon)
+            face.real:SetDesaturated(mark.realDone)
+            face.real:Show()
+        elseif face.real then
+            face.real:Hide()
+        end
         local ring = boss == next and T.accent or not killed and (MissingBis(boss) or QuestFor(boss)) and St.BIS_RGB or T.grey
         SetRing(face.ring, ring)
         face:ClearAllPoints()
-        face:SetPoint("LEFT", body, "TOPLEFT", x, -STRIP_H / 2)
+        face:SetPoint("TOPLEFT", (i - 1) % STRIP_COLS * step, -(y + math.floor((i - 1) / STRIP_COLS) * step))
         face:Show()
-        x = x + STRIP_FACE + STRIP_FACES_GAP
     end
-    x = x + STRIP_GAP - STRIP_FACES_GAP
-    local total = Runs.TrashTotal(run.dungeon)
-    panel.stripTrash:SetText(total and TEXT_OF:format(run.trash, total) or tostring(run.trash))
-    x = PlaceStrip(panel.stripTrash, x, 0)
-    panel:SetTrackerWidth(math.max(x, 1) + St.PANEL_PAD * 2)
-    return STRIP_H
+    return y + math.ceil(#bosses / STRIP_COLS) * step - STRIP_GAP
 end
 
 local function Split(i)
@@ -670,7 +777,7 @@ local function Heading(fs, text, y)
 end
 
 local function DrawSplits(run, y)
-    local scale = math.max(run.done, Runs.BestTime(run.dungeon, run.wing, run) or 0, 1)
+    local scale = math.max(run.done, RunShare.Time(run.dungeon, run.wing, run) or 0, 1)
     local laneW = body:GetWidth() - SPLIT_NAME_W - SPLIT_DELTA_W - CELL_GAP * 2
     local n, from = 0, 0
     for _, boss in ipairs(bosses) do
@@ -678,7 +785,7 @@ local function DrawSplits(run, y)
         if at then
             n = n + 1
             local split = Split(n)
-            local best = Runs.BestSplit(run.dungeon, boss, run)
+            local best = RunShare.Split(run.dungeon, boss, run)
             split.name:SetText(boss.name)
             split.fill:ClearAllPoints()
             split.fill:SetPoint("LEFT", split.lane, "LEFT", math.min(from, at) / scale * laneW, 0)
@@ -737,11 +844,12 @@ local function DrawDone(run)
     pill:SetPoint("TOP", big, "BOTTOM", 0, -LINE_GAP)
     pill:SetShown(was ~= nil or not run.partial)
     local y = BIG_SIZE + PILL_SIZE + LINE_GAP * 4 + BLOCK_GAP
-    y = PlaceCells(y, 3) + BLOCK_GAP
-    SetCell(1, TEXT_GOLD, Money(run.copper), Rate(run.copper, run.done))
-    SetCell(2, TEXT_XP, BreakUpLargeNumbers(run.xp), Rate(run.xp, run.done, true))
-    SetCell(3, TEXT_DEATHS, tostring(run.deaths), TEXT_OUTSIDE:format(VP.FightLength(run.out)))
-    y = Heading(panel.splitsHead, TEXT_SPLITS, y)
+    y = PlaceCells(y, 4, 2) + BLOCK_GAP
+    SetCell(1, TEXT_LOOT, Money(Runs.Worth(run)), Rate(Runs.Worth(run), run.done))
+    SetCell(2, TEXT_GOLD, Money(run.copper), Rate(run.copper, run.done))
+    SetCell(3, TEXT_XP, BreakUpLargeNumbers(run.xp), Rate(run.xp, run.done, true))
+    SetCell(4, TEXT_DEATHS, tostring(run.deaths), TEXT_OUTSIDE:format(VP.FightLength(run.out)))
+    y = Heading(panel.splitsHead, RunShare.Picked(run) and TEXT_SPLITS_PICKED or TEXT_SPLITS, y)
     y = DrawSplits(run, y)
     y = Heading(panel.lootHead, TEXT_YOU_GOT, y)
     y = DrawLoot(run, y)
@@ -764,6 +872,7 @@ function Draw(run)
     mode = run.done and "done" or S.Get("runCompact") and "compact" or "full"
     panel.compact:SetShown(mode ~= "done")
     HideAll()
+    Marks(run, true)
     local height
     if mode == "done" then
         height = DrawDone(run)
@@ -772,6 +881,8 @@ function Draw(run)
     else
         height = DrawFull(run)
     end
+    local drawn = panel.drawn
+    drawn.loot, drawn.deaths, drawn.needWon, drawn.needLost = #run.loot, run.deaths, run.needWon, run.needLost
     body:SetHeight(math.max(height, 1))
     Fit(height)
     if run.done then
@@ -789,6 +900,10 @@ end
 
 local function OpenRun()
     if shown then J.OpenRun(shown) end
+end
+
+local function EndClicked()
+    ns.Confirm(TEXT_END_CONFIRM, Runs.End)
 end
 
 local function ToggleCompact()
@@ -812,10 +927,6 @@ local function Regions()
     panel.trashCount = Keep(Text(SUB_SIZE, T.fg, "RIGHT"))
     panel.trashBar = Keep(Parts.ProgressLine(body, BAR_H))
     panel.foot = Keep(Text(SUB_SIZE, T.muted))
-    panel.stripTime = Keep(Text(VALUE_SIZE))
-    panel.stripDelta = Keep(Text(SUB_SIZE))
-    panel.stripGold = Keep(Text(SUB_SIZE + 1))
-    panel.stripTrash = Keep(Text(SUB_SIZE, T.muted))
     panel.big = Keep(Text(BIG_SIZE, T.fg, "CENTER"))
     panel.best = Keep(Parts.Pill(body, PILL_SIZE, St.HAVE_RGB))
     panel.splitsHead = Keep(Text(LABEL_SIZE, T.muted))
@@ -825,7 +936,9 @@ local function Regions()
     panel.open = Keep(ns.Button(body, TEXT_OPEN, 1, ACTION_H, OpenRun))
     ns.AccentBorder(panel.open)
     panel.hide = Keep(ns.Button(body, TEXT_HIDE, 1, ACTION_H, Closed))
+    panel.finish = Keep(ns.Button(body, TEXT_END, 1, ACTION_H, EndClicked))
     panel.cells, panel.pips = {}, {}
+    panel.drawn = { marks = {} }
 end
 
 local function Build()
@@ -834,13 +947,14 @@ local function Build()
         onTitle = OpenRun, titleTip = TEXT_TITLE_TIP, titleHint = TEXT_TITLE_HINT,
         newBody = NewBody,
         settings = { page = SETTINGS_PAGE, card = SETTINGS_CARD, tip = TEXT_SETTINGS_TIP, hint = TEXT_SETTINGS_HINT },
-        opacity = Opacity, onClose = Closed,
+        opacity = Opacity, onClose = Closed, locked = Locked,
         load = LoadPosition, save = SavePosition, place = PLACE,
     })
     panel.compact = Parts.IconButton(panel, ToggleCompact, ns.Shared.Style.ARROW, 0, TEXT_COMPACT)
     panel.compact:SetPoint("RIGHT", panel.close, "LEFT", -BUTTON_GAP, 0)
     panel:SetScript("OnHide", StopTicker)
     Regions()
+    panel:Hide()
 end
 
 local function Show(run)
@@ -864,9 +978,9 @@ local function OnRuns(kind)
     if kind == "done" then closedFor = nil end
     if closedFor == run.start then return end
     if kind == "stats" and panel and panel:IsShown() and shown == run then
-        if not pending then
-            pending = true
-            C_Timer.After(REDRAW_DELAY, Redraw)
+        if not panel.drawn.pending then
+            panel.drawn.pending = true
+            C_Timer.After(REDRAW_DELAY, Restat)
         end
         return
     end
@@ -879,7 +993,8 @@ local function OnSettingChanged(key)
         panel:Paint()
     elseif key == "runScale" then
         panel:SetScale(Scale())
-    elseif key == "runCompact" and shown and panel:IsShown() then
+    elseif (key == "runCompact" or key == "undermineReals" or key == "favourites" or key == "runSharing")
+        and shown and panel:IsShown() then
         Draw(shown)
     end
 end
@@ -897,5 +1012,15 @@ function ns.ToggleRunPanel()
     Show(run)
 end
 
+function NaowhForever_ToggleRunPanel()
+    ns.ToggleRunPanel()
+end
+
+local function PanelChanged()
+    if panel and panel:IsShown() and shown then Draw(shown) end
+end
+
 Runs.OnChange(OnRuns)
+RunShare.OnChange(PanelChanged)
 S.OnChange(OnSettingChanged)
+hooksecurefunc(Favourites, "Toggle", PanelChanged)

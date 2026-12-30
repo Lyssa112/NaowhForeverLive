@@ -27,12 +27,12 @@ local RING_IN = 2
 local KEPT_ALPHA = 0.35
 local HIGHLIGHT_ALPHA = 0.15
 local WAIT_TIMEOUT = 8
-local DISENCHANT_MACRO = "/stopspelltarget\n/cast %s"
+local DISENCHANT_MACRO = "/stopspelltarget [nocombat]\n/cast [nocombat] %s"
 local ALL_NAME = "NaowhForeverDisenchantAll"
 local ALL_BINDING = "CLICK " .. ALL_NAME .. ":LeftButton"
 local OPEN_W, OPEN_H, OPEN_ORDER = 90, 22, 1
-local EVENTS = { "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
-    "UI_ERROR_MESSAGE" }
+local EVENTS = { "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED",
+    "UI_ERROR_MESSAGE", "EQUIPMENT_SETS_CHANGED" }
 local REFUSAL_ERRORS = { "SPELL_FAILED_CANT_BE_DISENCHANTED", "SPELL_FAILED_CANT_BE_DISENCHANTED_SKILL" }
 
 local TEXT_TITLE = ns.L("Disenchant")
@@ -52,6 +52,11 @@ local TEXT_KEEP_HINT = ns.L("Right-click: keep this one")
 local TEXT_KEEP_ALL_HINT = ns.L("Shift-right-click: keep every copy")
 local TEXT_KEPT_COPY = ns.L("Kept: this one only. Right-click: disenchant it again")
 local TEXT_KEPT_ALL = ns.L("Kept: every copy. Right-click: disenchant them again")
+local TEXT_GUARD = {
+    set = ns.L("Kept: in a gear set"),
+    bis = ns.L("Kept: on your BiS list"),
+    locked = ns.L("Kept: locked in your bags"),
+}
 local TEXT_REFUSED = ns.L("The game would not disenchant this (skill too low?). Skipped until you reload.")
 local TEXT_REFUSED_CHAT = ns.L("%s could not be disenchanted, skipped until you reload. Right-click or press Escape to cancel the item cursor.")
 local TEXT_COMBAT = ns.L("The Disenchant window cannot open in combat.")
@@ -92,6 +97,8 @@ local function OnSlotEnter(self)
     if D.Failed(r) then
         local red = St.RED_RGB
         GameTooltip:AddLine(TEXT_REFUSED, red.r, red.g, red.b, true)
+    elseif r.guard then
+        GameTooltip:AddLine(TEXT_GUARD[r.guard], T.accent.r, T.accent.g, T.accent.b, true)
     elseif D.KeptAll(r) then
         GameTooltip:AddLine(TEXT_KEPT_ALL, T.accent.r, T.accent.g, T.accent.b, true)
     elseif D.KeptCopy(r) then
@@ -109,6 +116,7 @@ local function OnSlotClick(self, button)
     local r = self.record
     if not r then return end
     if button == "RightButton" then
+        if r.guard then return end
         D.ToggleKeep(r, IsShiftKeyDown())
         Redraw()
         if GameTooltip:IsOwned(self) then OnSlotEnter(self) end
@@ -155,7 +163,7 @@ end
 
 local function Arm()
     if InCombatLockdown() then return end
-    armed = not waiting and D.Next() or nil
+    armed = On() and not waiting and D.Next() or nil
     Point(armed)
 end
 
@@ -167,7 +175,7 @@ local function StillThere(list, n)
 end
 
 function Redraw()
-    if not (window and window:IsShown()) then return end
+    if InCombatLockdown() or not (window and window:IsShown()) then return end
     local list, n = D.Collect()
     trying.open = trying.open and StillThere(list, n)
     Arm()
@@ -235,14 +243,20 @@ local function Wait()
 end
 
 local function OnAllPreClick(_, _, down)
-    if down then return end
+    if down or InCombatLockdown() then return end
+    if not On() or not window:IsShown() then
+        armed, shot = nil, false
+        Point(nil)
+        return
+    end
+    Redraw()
     clicking, failedThisClick, refusedThisClick = true, false, false
     shot = armed ~= nil
     if shot then trying.failureKey, trying.link, trying.open = armed.failureKey, armed.link, true end
 end
 
 local function OnAllPostClick(self, _, down)
-    if down then return end
+    if down or InCombatLockdown() then return end
     clicking = false
     if not shot then return end
     shot = false
@@ -262,13 +276,11 @@ local function OnAllPostClick(self, _, down)
 end
 
 local function OnEvent(_, event, unit, message, spellID)
-    if event == "PLAYER_REGEN_DISABLED" then
-        window:Hide()
-        return
-    end
+    if InCombatLockdown() then return end
     if event == "BAG_UPDATE_DELAYED" then
         Release()
     elseif event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+        if issecretvalue and (issecretvalue(unit) or issecretvalue(spellID)) then return end
         if unit ~= "player" or spellID ~= D.SPELL then return end
         if clicking and shot then
             failedThisClick = true
@@ -297,6 +309,21 @@ local function BuildAll()
     all:HookScript("OnLeave", GameTooltip_Hide)
     all:SetScript("PreClick", OnAllPreClick)
     all:SetScript("PostClick", OnAllPostClick)
+
+    local guard = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+    guard:SetFrameRef("all", all)
+    guard:SetFrameRef("window", window)
+    guard:SetAttribute("_onstate-combat", [[
+        if newstate == "on" then
+            local button = self:GetFrameRef("all")
+            button:SetAttribute("type", nil)
+            button:SetAttribute("macrotext", nil)
+            button:SetAttribute("target-bag", nil)
+            button:SetAttribute("target-slot", nil)
+            self:GetFrameRef("window"):Hide()
+        end
+    ]])
+    RegisterStateDriver(guard, "combat", "[combat] on; off")
 end
 
 local function BuildFooter()
@@ -332,40 +359,14 @@ local function OnHide()
     trying.open = false
     waitGen = waitGen + 1
     events:UnregisterAllEvents()
-    if InCombatLockdown() then return end
     armed = nil
-    Point(nil)
-end
-
-local function OnKeyDown(keys, key)
     if InCombatLockdown() then return end
-    local escape = key == "ESCAPE"
-    if escape and SpellIsTargeting() then
-        keys:SetPropagateKeyboardInput(true)
-        return
-    end
-    keys:SetPropagateKeyboardInput(not escape)
-    if escape then window:Hide() end
-end
-
-local function OnKeysShow(keys)
-    if not InCombatLockdown() then keys:SetPropagateKeyboardInput(true) end
-end
-
--- Disenchant All makes the window protected, and a protected frame refuses EnableKeyboard from addon code,
--- so the window would keep every key. Escape lives on a plain child instead.
-local function BuildKeys()
-    window:SetScript("OnKeyDown", nil)
-    window:EnableKeyboard(false)
-    local keys = CreateFrame("Frame", nil, window)
-    keys:SetAllPoints()
-    keys:SetScript("OnKeyDown", OnKeyDown)
-    keys:SetScript("OnShow", OnKeysShow)
+    Point(nil)
 end
 
 local function Build()
     window = Parts.Window(WIDTH, HEIGHT, "disenchantWindow")
-    BuildKeys()
+    Parts.KeysLayer(window, SpellIsTargeting)
     window.backdrop:Card(CARD_INSET, HEADER + CARD_INSET, CARD_INSET, FOOTER + CARD_INSET)
     Parts.TitleBar(window, TEXT_TITLE, TEXT_SUBTITLE, PAGE)
     Parts.FooterBrand(window, PAGE)
@@ -382,7 +383,7 @@ function ns.OpenDisenchant()
     if not D.Known() then return ns.Print(TEXT_UNKNOWN) end
     if InCombatLockdown() then return ns.Print(TEXT_COMBAT) end
     if not window then Build() end
-    window:SetScale(ns.UIScale())
+    window:SetScale(ns.UIScale(window))
     window:Show()
     window.backdrop:Paint(1)
 end
@@ -413,5 +414,19 @@ local function HideOpener()
     if opener then opener:Hide() end
 end
 
+local function Apply()
+    if InCombatLockdown() then return end
+    if not On() then
+        if window and window:IsShown() then window:Hide() end
+        HideOpener()
+    elseif window and window:IsShown() then
+        Redraw()
+    end
+end
+
+S.OnChange(function(key)
+    if key == "enabled" or key == "disenchant" then Apply() end
+end)
+ns.OnApply(Apply)
 hooksecurefunc(P.Window, "Render", PlaceOpener)
 hooksecurefunc(P.Book, "Render", HideOpener)

@@ -9,12 +9,16 @@ CB.Data = {
     NAMES = { potion = "Potions", elixir = "Elixirs", flask = "Flasks", scroll = "Scrolls",
         food = "Food & Drink", bandage = "Bandages", weapon = "Weapon Enhancements",
         healthstone = "Healthstones", explosive = "Explosives", device = "Devices", other = "Other Consumables" },
-    BY_SUBCLASS = { [1] = "potion", [2] = "elixir", [3] = "flask", [4] = "scroll",
+    BY_SUBCLASS = { [0] = "explosive", [1] = "potion", [2] = "elixir", [3] = "flask", [4] = "scroll",
         [5] = "food", [6] = "weapon", [7] = "bandage" },
     TRADE_GOODS = { [2] = "explosive", [3] = "device" },
-    -- Mana Agate is filed as Armor, Miscellaneous; the other Mana Gems are Consumables.
-    OTHER = { [5514] = true },
+    -- Mana Agate is filed as Armor, Miscellaneous; the other Mana Gems are Consumables. Jujus are filed as Quest items.
+    -- Manual Crowd Pummeler is a weapon whose charges are used up.
+    OTHER = { [5514] = true, [9449] = true, [12450] = true, [12451] = true, [12455] = true, [12457] = true,
+        [12458] = true, [12459] = true, [12460] = true },
     RUNES = { [12662] = true, [20520] = true },
+    -- Crystal Charge, the Un'Goro pylon bomb, is not filed as a Consumable.
+    EXPLOSIVES = { [11566] = true },
     WEAPON = {
         [2862] = true, [2863] = true, [2871] = true, [7964] = true, [12404] = true, [18262] = true,
         [23122] = true,
@@ -25,6 +29,9 @@ CB.Data = {
         [2892] = true, [2893] = true, [8984] = true, [8985] = true, [20844] = true, [3775] = true,
         [3776] = true, [5237] = true, [6951] = true, [9186] = true, [10918] = true, [10920] = true,
         [10921] = true, [10922] = true,
+        [274947] = true, [275067] = true, [277485] = true, [277486] = true, [277487] = true, [277488] = true,
+        [277489] = true, [277494] = true, [277495] = true, [277496] = true, [277497] = true, [277498] = true,
+        [277500] = true, [277501] = true, [277502] = true, [277503] = true,
     },
     SCROLLS = {
         [3012] = true, [1477] = true, [4425] = true, [10309] = true,
@@ -33,5 +40,6 @@ CB.Data = {
         [1181] = true, [1712] = true, [4424] = true, [10306] = true,
         [1180] = true, [1711] = true, [4422] = true, [10307] = true,
         [954] = true, [2289] = true, [4426] = true, [10310] = true,
+        [275069] = true, [277483] = true, [277493] = true, [215257] = true,
     },
 }

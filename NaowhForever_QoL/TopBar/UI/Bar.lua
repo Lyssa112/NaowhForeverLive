@@ -10,6 +10,7 @@ local Info = TB.Info
 local Look = TB.Look
 local Tooltips = TB.Tooltips
 local Buttons = TB.Buttons
+local Social = TB.Social
 local Widgets = TB.Widgets
 
 local On = TB.On
@@ -22,7 +23,6 @@ local SYS_DROP, SYS_H_PAD, SYS_MIN_W, SYS_TEXT_PAD = C.SYS_DROP, C.SYS_H_PAD, 40
 local SYS_TIP_EVERY, SYS_RAISE = 1, 2
 local TICK, BADGE_TICKS, ROSTER_EVERY = 1, 10, 15
 local ROUND = C.ROUND
-local HOME_LATENCY = 3
 local COMBAT_DRIVER = "[combat] hide; show"
 
 local BAR_EVENTS = { "PLAYER_UPDATE_RESTING", "FRIENDLIST_UPDATE", "BN_FRIEND_INFO_CHANGED", "GUILD_ROSTER_UPDATE",
@@ -36,7 +36,8 @@ local events = CreateFrame("Frame")
 local pending = CreateFrame("Frame")
 
 local function UpdateHover()
-    local faded = S.Get("mouseover") and not unlocked and not (bar:IsMouseOver() or bar.sys:IsMouseOver())
+    local faded = S.Get("mouseover") and not unlocked and not (bar:IsMouseOver() or bar.sys:IsMouseOver()
+        or Social.Shown())
     local alpha = faded and S.Get("mouseoverAlpha") / PERCENT or 1
     bar:SetAlpha(alpha)
     bar.sys:SetAlpha(alpha)
@@ -63,7 +64,8 @@ local function UpdateSystem()
         sys.fps = nil
         return
     end
-    local fps, ms = math.floor(GetFramerate() + ROUND), math.floor(select(HOME_LATENCY, GetNetStats()))
+    local _, _, home, world = GetNetStats()
+    local fps, ms = math.floor(GetFramerate() + ROUND), math.floor(S.Get("latency") == "world" and world or home)
     if fps ~= sys.fps or ms ~= sys.ms then
         sys.fps, sys.ms = fps, ms
         Look.SystemText(sys.text, fps, ms)
@@ -77,6 +79,7 @@ local function UpdateResting()
 end
 
 local function AnchorSystem()
+    bar.sys.under = nil
     if bar:IsShown() and Look.PlaceClock(bar, clockText, bar.sys) then
         bar.sys:SetFrameLevel(bar:GetFrameLevel() + SYS_RAISE)
         return
@@ -84,6 +87,7 @@ local function AnchorSystem()
     bar.sys:ClearAllPoints()
     if bar:IsShown() then
         bar.sys:SetPoint("TOP", bar, "BOTTOM", 0, -SYS_DROP)
+        bar.sys.under = bar
     else
         bar.sys:SetPoint("CENTER", bar, "CENTER")
     end
@@ -253,6 +257,7 @@ local function GroupKeys()
             b.icon:SetDesaturated(not (glyph or ns.foreverSkin))
             b.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
         end
+        if name then Buttons.SetText(b, TB.Texts.Text(key)) end
         b:SetParent(side == "left" and leftGroup or rightGroup)
         local keys = side == "left" and left or right
         keys[#keys + 1] = key
@@ -353,6 +358,12 @@ local function Apply()
     StartTicker()
 end
 
+local function TextChanged(key)
+    local b = buttons[key]
+    if not (bar and b and b:IsShown()) then return end
+    if Buttons.SetText(b, TB.Texts.Text(key)) then Apply() end
+end
+
 local function OnPending(self)
     self:UnregisterEvent("PLAYER_REGEN_ENABLED")
     Apply()
@@ -386,6 +397,8 @@ local function Locked()
 end
 
 ns.PlaceTopCentreWidgets = PlaceWidgets
+ns.RefreshTopBar = Apply
+TB.Texts.onText = TextChanged
 
 pending:SetScript("OnEvent", OnPending)
 hooksecurefunc(S, "Set", SettingChanged)

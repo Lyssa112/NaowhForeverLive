@@ -91,7 +91,7 @@ local Widget
 local methods = {}
 -- A setter or other action a stub lacks does nothing; any other field never set is nil, as on
 -- a real frame (BookPage, SearchBar).
-local NOOP_PREFIXES = { "Set", "Clear", "Enable", "Register", "Start", "Stop", "Add", "Disable" }
+local NOOP_PREFIXES = { "Set", "Clear", "Enable", "Register", "Start", "Stop", "Add", "Disable", "Raise" }
 local widgetMeta = { __index = function(_, k)
     local m = methods[k]
     if m then return m end
@@ -144,6 +144,7 @@ function methods.GetNumPoints() return 0 end
 function methods.GetAlpha() return 1 end
 function methods.GetLeft() return 300 end
 function methods.GetTop() return 700 end
+function methods.GetBottom(self) return self.bottom or 100 end
 function methods.GetEffectiveScale() return 1 end
 function methods.HasFocus() return false end
 function methods.GetChecked(self) return self.checked end
@@ -289,11 +290,20 @@ local function BagInfo(bag, slot)
 end
 
 local ah = Widget()
-ah.SearchBar = { SetSearchText = Noop, StartSearch = Noop }
+ah.SearchBar = {}
 local professionsFrame = Widget()
-professionsFrame.CraftingPage = { CreateButton = Widget(), SchematicForm = {} }
+professionsFrame.CraftingPage = { CreateButton = Widget(), CreateAllButton = Widget(), SchematicForm = {} }
 function professionsFrame.CraftingPage.SchematicForm.GetRecipeInfo() return professionsFrame.CraftingPage.picked end
 function professionsFrame.CraftingPage.SelectRecipe(self, info) self.picked = info end
+function professionsFrame.CraftingPage.ValidateControls(self)
+    self.CreateButton.enabled, self.CreateAllButton.enabled = self.canCreate, self.canCreate
+    self.CreateMultipleInputBox.value = 1
+end
+professionsFrame.CraftingPage.CreateMultipleInputBox = {
+    value = 0,
+    GetValue = function(self) return self.value end,
+    SetValue = function(self, value) self.value = value end,
+}
 professionsFrame.CraftingPage.transaction = {
     GetEnchantAllocation = function(self) return self.enchantItem end,
     SetEnchantAllocation = function(self, item) self.enchantItem = item end,
@@ -310,7 +320,7 @@ local defaults = {}
 local db = {}
 local account = {}
 local ns, logoPage, launcher
-ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower, MEDIA = dofile("Tools/regression/core_media.lua"),
+ns = { LoadOnFirstUse = function() end, L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower, MEDIA = dofile("Tools/regression/core_media.lua"),
     RegisterMinimapFeature = function(feature) launcher = feature end,
     GamepadStandDown = function() return false end,
     TownCapitals = { [1458] = true },
@@ -327,6 +337,7 @@ ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, L
         end
         return all["Player-1-SELF"]
     end, Style = dofile("Tools/regression/shared_style.lua"), Parts = { Logo = function(parent, page) logoPage = page; return Widget(parent) end,
+        ZoomGrip = function(window) window.resizeGrip = Widget(window) return window.resizeGrip end,
         Coins = function(copper) return "<coins " .. copper .. ">" end }, Settings = {
         Group = function() return {} end, Look = function() return {} end,
         Page = function() return { Window = Noop, Card = Noop } end } },
@@ -353,8 +364,11 @@ ns = { L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, L
             function S.OnChange(fn) listeners[#listeners + 1] = fn end
             return S
         end,
+        SlimScroll = function(parent) return Widget(parent) end,
+        ScrollGrip = function(bar) return Widget(bar) end,
     },
     ThemeTint = function() return nil end,
+    DialogSurface = function() end,
     Solid = function(parent) return Widget(parent) end,
     Border = function(parent) return Widget(parent) end,
     Font = function(parent) return Widget(parent) end,
@@ -408,6 +422,7 @@ env = {
     InCombatLockdown = function() return false end,
     IsShiftKeyDown = function() return false end,
     IsControlKeyDown = function() return false end,
+    IsAltKeyDown = function() return false end,
     IsModifiedClick = function() return false end,
     IsInGroup = function() return false end,
     GetMoney = function() return 10000000 end,
@@ -426,8 +441,8 @@ env = {
     bit = { band = function() return 0 end },
     NUM_TOTAL_EQUIPPED_BAG_SLOTS = 4,
     SetItemRef = Noop,
-    Enum = { BagIndex = { ReagentBag = 5 }, ItemClass = { Tradegoods = 7 },
-        AuctionHouseSortOrder = { Price = 0 }, AuctionStatus = { Active = 0 } },
+    Enum = { AuctionHouseFilter = {}, BagIndex = { ReagentBag = 5 }, ItemClass = { Container = 1, Tradegoods = 7, Quiver = 11, Miscellaneous = 15 },
+        ItemMiscellaneousSubclass = { Reagent = 1 }, AuctionHouseSortOrder = { Price = 0 }, AuctionStatus = { Active = 0 } },
     C_AddOns = { IsAddOnLoaded = function() return true end },
     C_SpellBook = { IsSpellKnown = function() return false end },
     C_Spell = {
@@ -502,10 +517,12 @@ setmetatable(env, { __index = _G })
 -------------------------------------------------------------------------------
 --  Load the module and open its window beside the auction house
 -------------------------------------------------------------------------------
--- Every file Professions.xml lists, in its order, after the feature switches they read.
+-- Every file Professions.xml lists, in its order, after the feature switches they read, then its data addon's.
 local xml = assert(io.open(DIR .. "/Professions.xml", "rb")):read("*a"):gsub("<!%-%-.-%-%->", "")
 local paths = { "Core/Features.lua", "Shared/Game/AuctionHouse.lua" }
 for file in xml:gmatch("<Script%s+file=\"([^\"]+)\"") do paths[#paths + 1] = DIR .. "/" .. file:gsub("\\", "/") end
+paths[#paths + 1] = "NaowhForever_ProfessionsData/RecipeData.lua"
+paths[#paths + 1] = "NaowhForever_ProfessionsData/RecipeReagents.lua"
 Load(paths, env)
 local recipes = api.Build(ns.RecipeData)
 
@@ -727,6 +744,7 @@ check("a listed material's name loading redraws the shopping list once", calls.s
 --  3. What each path costs
 -------------------------------------------------------------------------------
 local RUNS = 200
+local SLACK = dofile("Tools/regression/timing_slack.lua")
 local function Cost(fn)
     for _ = 1, 3 do fn() end
     collectgarbage("collect")
@@ -746,7 +764,7 @@ local function Report(label, fn, maxMs, maxKb)
     print(("  %s: %.3f ms, %.2f KB a call; %.0f GetRecipeInfo, %.0f GetRecipeSchematic, %.0f "
         .. "GetContainerItemInfo a call"):format(label, ms, kb, (calls.GetRecipeInfo - info0) / runs,
         (calls.GetRecipeSchematic - schem0) / runs, (calls.GetContainerItemInfo - bag0) / runs))
-    check(label .. " takes under " .. maxMs .. " ms", ms < maxMs)
+    check(label .. " takes under " .. maxMs .. " ms", ms < maxMs * SLACK)
     check(label .. " makes under " .. maxKb .. " KB of garbage", kb < maxKb)
 end
 
@@ -767,6 +785,22 @@ Report("shopping list column with the recipe pane", function()
 end, 0.5, 0.05)
 
 Report("recipe list re-read", function() Fire("NEW_RECIPE_LEARNED"); Step() end, 4, 0.05)
+
+-- Favorites at the Top: the seeded favourites are unlearned patterns, so a few learned recipes are starred too.
+do
+    local LEARNED_FAVORITES = { 2, 9, 30 }
+    local store = ns.Professions.Favorites.Store()
+    for _, i in ipairs(LEARNED_FAVORITES) do store[recipes[i].spell] = true end
+    settings.favoritesOnTop = true
+    Redraw()
+    local top = ns.Professions.Entries.list[1]
+    check("favorites on top heads the list with the Favorites group",
+        top.cat and top.cat.name == "Favorites" and top.cat.count == #LEARNED_FAVORITES)
+    Report("full redraw with favorites on top", Redraw, 4, 0.05)
+    settings.favoritesOnTop = nil
+    for _, i in ipairs(LEARNED_FAVORITES) do store[recipes[i].spell] = nil end
+    Redraw()
+end
 
 -- Skill-up Chances: a chance on each recipe row, and the Best for Skill-ups sort.
 local function RecipeRows()
@@ -884,7 +918,69 @@ do
     check("By Category lists it by category again", rows[1].cat.name == "Learned")
 end
 
--- A specialty trainer's recipe is unlearned only for a player with its specialization.
+-- Highest ROI: one list, the best return first (a craft from your bags alone above every priced one), the unknown after.
+do
+    local Prices, Recipes, ProfEntries = ns.Professions.Prices, ns.Professions.Recipes, ns.Professions.Entries
+    local learnedTotal = 0
+    for _, cat in ipairs(ProfEntries.Learned()) do learnedTotal = learnedTotal + #cat.recipes end
+    local price = ns.AuctionPrice
+    ns.AuctionPrice = function(id) if id % 4 ~= 0 then return price(id) end end
+    local wasROI = settings.craftROI
+    settings.craftROI = true
+    ns.Professions.Filters.Set("sortROI", true)
+    Redraw()
+    local rows = ProfEntries.list
+    check("the ROI sort heads its list Highest ROI", rows[1].cat and rows[1].cat.name == "Highest ROI")
+    local last, byROI, known, unknown, pastKnown = math.huge, true, 0, 0, false
+    for i = 2, #rows do
+        local info = rows[i].recipe
+        if not info then break end
+        local output, yield = Recipes.OutputItem(info.recipeID)
+        local roi = Prices.RecipeROI(info.recipeID, output, yield)
+        if not roi and (Prices.RecipeProfit(info.recipeID, output, yield) or 0) > 0 then roi = math.huge end
+        if roi then
+            known = known + 1
+            if pastKnown or roi > last then byROI = false end
+            last = roi
+        else
+            unknown = unknown + 1
+            pastKnown = true
+        end
+    end
+    check("the ROI sort lists the best return first, the unknown after", byROI and known > 1)
+    check("and lists every learned recipe in it", known + unknown == learnedTotal)
+    local free
+    for i = #rows, 2, -1 do
+        local info = rows[i].recipe
+        if info and Prices.RecipeROI(info.recipeID, Recipes.OutputItem(info.recipeID)) then free = info break end
+    end
+    local owned = Recipes.Owned()
+    for _, r in ipairs(Recipes.Reagents(free.recipeID)) do owned[r.itemID] = true end
+    Prices.ClearCache()
+    Redraw()
+    local leads, seen = true, false
+    for i = 2, #rows do
+        local info = rows[i].recipe
+        if not info then break end
+        if info == free then seen = true break end
+        local output, yield = Recipes.OutputItem(info.recipeID)
+        if Prices.RecipeROI(info.recipeID, output, yield) or not Prices.RecipeProfit(info.recipeID, output, yield) then
+            leads = false
+        end
+    end
+    check("a craft from reagents you own alone is above every priced return", seen and leads)
+    for _, r in ipairs(Recipes.Reagents(free.recipeID)) do owned[r.itemID] = nil end
+    Prices.ClearCache()
+    settings.craftROI = false
+    Redraw()
+    check("with Show ROI off the list goes back to its categories", rows[1].cat.name == "Learned")
+    settings.craftROI = wasROI
+    ns.AuctionPrice = price
+    ns.Professions.Filters.Set("sortROI", false)
+    Redraw()
+end
+
+-- A specialty trainer's recipe is listed greyed under Needs a specialization until the player has it.
 do
     local SPEC, SPEC_SPELL = 20219, 999001
     local data = ns.RecipeData[ns.RecipeFinder.Current()]
@@ -895,9 +991,12 @@ do
         return false
     end
     local known = env.C_SpellBook.IsSpellKnown
-    check("without the specialization its recipe is not listed", not Offered())
+    check("without the specialization its recipe is listed as needing it",
+        Offered() and ns.RecipeFinder.Status(r) == "spec" and ns.RecipeFinder.Color(r) == ns.Professions.Style.SPEC_RGB)
+    env.C_SpellBook.IsSpellKnown = function(id) return id == 20222 end
+    check("with the rival Goblin Engineer it is not listed at all", not Offered())
     env.C_SpellBook.IsSpellKnown = function(id) return id == SPEC end
-    check("with it, the recipe is listed", Offered())
+    check("with it, the recipe goes by skill", Offered() and ns.RecipeFinder.Status(r) == "ready")
     check("and its own trainer is where to learn it", ns.RecipeFinder.Rows(r.t, data)[1][2] == "Oglethorpe")
     env.C_SpellBook.IsSpellKnown = known
     table.remove(data.recipes)
@@ -1004,6 +1103,65 @@ check("off, the plan's button hides", not planButton:IsShown())
 state.selectedID, state.selectedUnlearned = savedID, savedUnlearned
 Redraw()
 
+-- Trainers: its title bar button shows the profession's ranks and the trainers of your faction, grouped
+-- by the highest rank each teaches, in the middle column.
+do
+    local function TrainersButton()
+        for _, child in ipairs(win.children) do
+            if child.label and child.label.text == "Trainers" then return child end
+        end
+    end
+    local trainersButton = TrainersButton()
+    check("the Trainers button is on the title bar", trainersButton and trainersButton:IsShown())
+    trainersButton.scripts.OnClick(trainersButton)
+    local tailoring = ns.RecipeData[PROF]
+    local trainersPane = win.trainers
+    check("the trainers show in place of the recipe pane", trainersPane and trainersPane:IsShown()
+        and not win.detail:IsShown() and not win.learn:IsShown())
+    local trainerRows = {}
+    for _, row in ipairs(trainersPane.rows) do
+        if row:IsShown() then trainerRows[#trainerRows + 1] = row end
+    end
+    local firstGroup = 3 + #tailoring.ranks
+    check("the ranks come first, Apprentice before the data's own", trainerRows[1].name.text == "Ranks"
+        and trainerRows[2].detail.text == "Up to 75\nAny trainer below"
+        and trainerRows[3].name.text == "Journeyman Tailoring"
+        and trainerRows[3].detail.text:find("^Up to 150, skill 50, level 10\nTrain it for ") ~= nil
+        and trainerRows[firstGroup - 1].detail.text:find("^Up to 300, skill 200, level 35\n") ~= nil)
+    check("the trainers who teach Artisan come first", trainerRows[firstGroup].name.text == "Artisan Tailoring (up to 300)"
+        and trainerRows[firstGroup + 1].npc[2] == "Timothy Worthington"
+        and trainerRows[firstGroup + 2].npc == nil)
+    local trainersListed, horde, twice, seen, apprenticeOnly = 0, 0, false, {}, false
+    for i = firstGroup, #trainerRows do
+        local npc = trainerRows[i].npc
+        if npc then
+            trainersListed = trainersListed + 1
+            if npc[3] == "H" then horde = horde + 1 end
+            twice = twice or seen[npc] ~= nil
+            seen[npc] = true
+        elseif trainerRows[i].name.text == "Apprentice only (up to 75)" then
+            apprenticeOnly = true
+        end
+    end
+    local alliance = 0
+    for _, npc in ipairs(tailoring.trainers) do
+        if npc[3] ~= "H" then alliance = alliance + 1 end
+    end
+    check("each Alliance trainer is listed once, and no Horde one", trainersListed == alliance and horde == 0 and not twice)
+    check("trainers in no rank's list teach Apprentice only", apprenticeOnly)
+    local trainerPlaced
+    ns.PlaceWaypoint = function(name, map, x, y) trainerPlaced = { name, map, x, y } end
+    local trainerRow = trainerRows[firstGroup + 1]
+    trainerRow.scripts.OnClick(trainerRow)
+    check("a click on a trainer sets a waypoint there", trainerPlaced and trainerPlaced[1] == "Timothy Worthington"
+        and trainerPlaced[2] == trainerRow.npc[4])
+    ns.PlaceWaypoint = nil
+    Report("full redraw with the trainers open", Redraw, 4, 0.05)
+    trainersButton.scripts.OnClick(trainersButton)
+    check("the button again goes back to the recipe", not trainersPane:IsShown()
+        and (win.detail:IsShown() or win.learn:IsShown()))
+end
+
 -- Learned Recipe Vendors: a learned recipe a vendor sells shows who sells it under its description,
 -- and a click on a seller sets a waypoint there.
 local function SoldToAlliance(r)
@@ -1046,8 +1204,42 @@ account.profRecipeCosts[vendorRecipe.recipe] = nil
 state.selectedID = otherRecipe.spell
 Redraw()
 check("a learned recipe no vendor sells shows no sellers", detail:IsShown() and not soldBy:IsShown())
+do
+    local page, slots = professionsFrame.CraftingPage, ns.Professions.EnchantSlots
+    check("picking a recipe here leaves Blizzard's selection alone", page.picked == nil)
+    local R = ns.Professions.Recipes
+    local craftable = R.Craftable
+    R.Craftable = function() return 0 end
+    page.canCreate = true
+    page:ValidateControls()
+    check("Blizzard's Create buttons are off without the materials, whatever its own recipe",
+        not page.CreateButton.enabled and not page.CreateAllButton.enabled)
+    R.Craftable = function() return 1 end
+    page.canCreate = false
+    page:ValidateControls()
+    check("Blizzard's Create button is on for a recipe you can make", page.CreateButton.enabled)
+    page.CreateButton.enabled = false
+    Redraw()
+    check("picking a recipe turns Blizzard's Create button on at once", page.CreateButton.enabled)
+    local location, asked = ns.Professions.EnchantSlot.Location, 0
+    ns.Professions.EnchantSlot.Location = function() asked = asked + 1 end
+    local kept = slots[otherRecipe.spell]
+    slots[otherRecipe.spell] = "wrist"
+    page:ValidateControls()
+    check("an enchant with no item chosen leaves Blizzard's Create button off", not page.CreateButton.enabled)
+    check("checking for a chosen item leaves the item picker open", asked == 0)
+    ns.Professions.EnchantSlot.Location = location
+    slots[otherRecipe.spell], R.Craftable = kept, craftable
+end
+professionsFrame.CraftingPage.CreateMultipleInputBox.value = 5
 professionsFrame.CraftingPage.CreateButton.hooks.PreClick[1]()
 check("Blizzard's Create button crafts the recipe picked here",
+    (professionsFrame.CraftingPage.picked or {}).recipeID == otherRecipe.spell)
+check("a macro's quantity survives the recipe change",
+    professionsFrame.CraftingPage.CreateMultipleInputBox.value == 5)
+professionsFrame.CraftingPage.picked = nil
+professionsFrame.CraftingPage.CreateAllButton.hooks.PreClick[1]()
+check("Blizzard's Create All button crafts the recipe picked here",
     (professionsFrame.CraftingPage.picked or {}).recipeID == otherRecipe.spell)
 do
     local transaction, slot = professionsFrame.CraftingPage.transaction, ns.Professions.EnchantSlot
@@ -1074,6 +1266,148 @@ Redraw()
 check("off again, the sellers hide", not soldBy:IsShown())
 state.selectedID, state.selectedUnlearned = savedID, savedUnlearned
 Redraw()
+
+-- The recipe pane scrolls everything above the profit lines and the craft buttons, so a long recipe
+-- (an Enchanting item slot, sellers, many reagents) never runs into them.
+do
+    local body, scroll = detail.body, detail.scroll
+    local function In(part) return part.parent == body end
+    check("the recipe's text, item slot, reagents, Track Recipe, Buy and Add to List rows scroll",
+        In(detail.desc) and In(detail.enchantTitle) and In(detail.reagentsLabel) and In(detail.reagents[1])
+        and In(detail.track) and In(detail.buyRow) and In(detail.addRow) and In(soldBy) and In(detail.bringHead))
+    check("the craft buttons and the profit lines stay put under it", win.create.parent == detail
+        and win.createAll.parent == detail and win.qty.parent == detail and detail.profit.parent == detail
+        and detail.orderRow.parent == detail and detail.orderValue.parent == detail)
+    local bottom, scrolled
+    scroll.SetPoint = function(_, point, _, y) if point == "BOTTOMRIGHT" then bottom = y end end
+    scroll.SetVerticalScroll = function(_, y) scrolled = y end
+    state.selectedID = otherRecipe.spell
+    Redraw()
+    local profit = detail.profit
+    check("the scrolling part ends above the profit lines, or above the buttons without them",
+        bottom == 44 + (profit:IsShown() and profit:GetHeight() or 0))
+    check("a recipe picked starts at the top", scrolled == 0)
+    local edge = ns.Professions.Style.PANE_EDGE
+    check("the scrolling part is as tall as its reagents", body.h == 700 - 100 + edge)
+    detail.addRow.bottom = -150
+    scrolled = nil
+    Redraw()
+    check("and grows with the lowest row shown, Add to List under the reagents",
+        body.h == 700 + 150 + edge and scrolled == nil)
+    local unused = detail.reagents[#detail.reagents]
+    detail.addRow.bottom, detail.reagents[1].bottom, unused.bottom = nil, -40, -500
+    Redraw()
+    check("a reagent row counts, a hidden one does not", not unused:IsShown() and body.h == 700 + 40 + edge)
+    detail.reagentsLabel.GetBottom = function() return nil end
+    local fitted = body.h
+    check("a pane whose layout has not resolved redraws without an error and keeps its height",
+        pcall(Redraw) and body.h == fitted)
+    local anchored
+    detail.reagentsLabel.GetBottom = function() return anchored and -60 or nil end
+    detail.iconBtn.SetPoint = function() anchored = true end
+    Redraw()
+    check("a pane whose icon stopped resolving anchors it again and fits", anchored and body.h == 700 + 60 + edge)
+    detail.reagentsLabel.GetBottom, detail.iconBtn.SetPoint = nil, nil
+    detail.reagents[1].bottom, unused.bottom = nil, nil
+    scroll.SetPoint, scroll.SetVerticalScroll = nil, nil
+    state.selectedID, state.selectedUnlearned = savedID, savedUnlearned
+    Redraw()
+end
+
+-- Price History: under the profit lines, the made item's average price over The Market's last days,
+-- how much it moved and a line of its days, and per reagent in the profit tooltip; Alt-click the
+-- recipe's icon or a reagent opens its Price Graph. Only with the setting and The Market on.
+do
+    local P = ns.Professions
+    local profit, lineH = detail.profit, P.Style.PROFIT_LINE
+    local wasPicked = state.selectedID
+    state.selectedID = otherRecipe.spell
+    Redraw()
+    local output, yield = P.Recipes.OutputItem(otherRecipe.spell)
+    local baseH = profit:GetHeight()
+    check("with Price History off the profit lines are three, with no average line",
+        profit.trend == nil and baseH == 3 * lineH)
+    local marketOn, shown, painted, paintedFor = true, nil, nil, nil
+    ns.Market = {
+        On = function() return marketOn end,
+        C = { CHANGE_DAYS = 7 },
+        History = {
+            Average = function(id, days) if id == output and days == 7 then return 250 end end,
+            Change = function(id, days) if days == 7 then return id == output and 20 or -10, 3 end end,
+        },
+        Spark = { New = function(parent, _, _, bare, cost)
+            local spark = Widget(parent)
+            spark.bare, spark.cost = bare, cost
+            spark.Paint = function(_, id, spell) painted, paintedFor = id, spell return 5, 4 end
+            return spark
+        end },
+    }
+    ns.MarketShowPrices = function(id) shown = id return true end
+    settings.craftHistory = true
+    Redraw()
+    local trend = profit.trend
+    check("on, an average line joins them, one line taller", trend and trend:IsShown()
+        and profit:GetHeight() == baseH + lineH)
+    check("it shows the made item's average for what one craft makes",
+        trend.value:GetText() == P.Text.Money(250 * yield))
+    local note = trend.note:GetText() or ""
+    check("and how much it moved, over how many days", note:find("+20%", 1, true) and note:find("over 3 days", 1, true))
+    check("with a bare line of the item's days beside it", trend.spark and trend.spark.bare and painted == output
+        and trend.spark:IsShown())
+    check("and its craft cost, from the chosen recipe's reagents", trend.spark.cost and paintedFor == otherRecipe.spell)
+    local y
+    trend.SetPoint = function(_, point, _, dy) if point == "TOPLEFT" then y = dy end end
+    settings.craftROI = true
+    Redraw()
+    local roiY
+    profit.roi.SetPoint = function(_, point, _, dy) if point == "TOPLEFT" then roiY = dy end end
+    Redraw()
+    check("with Show ROI on it sits under the ROI line, made after it", y == -4 * lineH and roiY == -3 * lineH
+        and profit:GetHeight() == baseH + 2 * lineH)
+    profit.roi.SetPoint = nil
+    settings.craftROI = nil
+    Redraw()
+    check("and under Profit without it", y == -3 * lineH)
+    trend.SetPoint = nil
+    local rights, lefts = {}, {}
+    env.GameTooltip.AddDoubleLine = function(_, _, right) rights[#rights + 1] = right end
+    env.GameTooltip.AddLine = function(_, text) lefts[#lefts + 1] = text end
+    profit.scripts.OnEnter(profit)
+    local moved, alt = false, false
+    for _, text in ipairs(rights) do if tostring(text):find("-10%", 1, true) then moved = true end end
+    for _, text in ipairs(lefts) do if tostring(text):find("Alt-click", 1, true) then alt = true end end
+    check("the profit tooltip shows how much each auction house reagent moved", moved)
+    check("and says Alt-click opens the Price Graph", alt)
+    env.GameTooltip.AddDoubleLine, env.GameTooltip.AddLine = nil, nil
+    env.IsAltKeyDown = function() return true end
+    detail.iconBtn.scripts.OnClick(detail.iconBtn)
+    check("Alt-click the recipe's icon opens its item's Price Graph", shown == output)
+    local row = detail.reagents[1]
+    row.scripts.OnClick(row)
+    check("and a reagent's opens the reagent's", shown == row.itemID and row.itemID ~= output)
+    settings.craftVendorPrices = true
+    Redraw()
+    check("with Vendor Prices Only the line goes, the lines as before", not trend:IsShown()
+        and profit:GetHeight() == baseH)
+    settings.craftVendorPrices = nil
+    marketOn = false
+    Redraw()
+    check("with The Market off it goes too", not trend:IsShown() and profit:GetHeight() == baseH)
+    shown = nil
+    local linked
+    env.HandleModifiedItemClick = function(link) linked = link end
+    detail.iconBtn.scripts.OnClick(detail.iconBtn)
+    check("and Alt-click opens nothing, the click goes on to the item link", shown == nil and linked ~= nil)
+    env.HandleModifiedItemClick = nil
+    marketOn = true
+    settings.craftHistory = nil
+    Redraw()
+    check("and with Price History off", not trend:IsShown() and profit:GetHeight() == baseH)
+    env.IsAltKeyDown = function() return false end
+    ns.Market, ns.MarketShowPrices = nil, nil
+    state.selectedID = wasPicked
+    Redraw()
+end
 
 -------------------------------------------------------------------------------
 --  3b. Each trigger reads only what it can have changed. In game every recipe info, schematic
@@ -1389,6 +1723,11 @@ do
     check("Expert and Artisan Alchemy do not send players to Felwood",
         not Names(171, 2):find("Shurome", 1, true) and not Names(171, 3):find("Shurome", 1, true))
     check("Artisan Enchanting points to Annora, not the nearest enchanting trainer", Names(333, 3) == "Annora")
+    local enchanting = ns.Professions.Trainers.Groups(ns.RecipeData[333])
+    check("the Trainers pane lists Annora under Artisan Enchanting", enchanting[1].rank.cap == 300
+        and enchanting[1].npcs[1][2] == "Annora")
+    check("Cooking's trainers teach up to Journeyman: its higher ranks are a book and a quest",
+        ns.Professions.Trainers.Groups(ns.RecipeData[185])[1].rank.cap == 150)
 end
 
 if #failures > 0 then

@@ -1,10 +1,11 @@
--- Ledger.lua: what each character earns and spends, and its gold over time, from vendors, the auction house, mail and every other change in its gold (Market.Ledger).
+-- Ledger.lua: what each character earns and spends, and its gold over time, from vendors, the auction house, mail and every other change in its gold, and how much of each item it posts (Market.Ledger).
 local ns = _G.NaowhForever
 
 local GetContainerItemInfo = C_Container.GetContainerItemInfo
 local GetContainerNumSlots = C_Container.GetContainerNumSlots
 local GetItemInfo = C_Item.GetItemInfo
 local GetItemInfoInstant = C_Item.GetItemInfoInstant
+local GetItemID, DoesItemExist = C_Item.GetItemID, C_Item.DoesItemExist
 
 local Market = ns.Market
 local S = Market.Settings
@@ -12,7 +13,7 @@ local C = Market.C
 
 local STORE = "marketLedger"
 local SELL_PRICE = 11
-local INVOICE_COUNT = 11
+local INVOICE_DEPOSIT, INVOICE_COUNT = 6, 11
 local FIRST_BAG = 0
 local LAST_BAG = NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS
 local JUNK = Enum.ItemQuality.Poor
@@ -30,14 +31,18 @@ local OTHER = "other"
 local SALES = { auction = true, vendor = true }
 local FAILED = { expired = true, cancelled = true }
 local VIEWS = { sales = true, purchases = true, other = true, failed = true }
+local AUCTIONS = { auction = true, expired = true, cancelled = true }
+local POST_EVENTS = { AUCTION_HOUSE_AUCTION_CREATED = true, AUCTION_MULTISELL_UPDATE = true,
+    AUCTION_MULTISELL_FAILURE = true, AUCTION_HOUSE_POST_ERROR = true }
 
 local events, hooked, recording, last
 local place, placeWho, placeEnds
 local pending, taken, takes = {}, {}, {}
 local items, spentOn, scratch, cursor = {}, {}, {}, {}
+local posting = {}
 local mailPatterns
 
-local Ledger = { VIEWS = VIEWS }
+local Ledger = { VIEWS = VIEWS, version = 0 }
 Market.Ledger = Ledger
 
 local function Data(create)
@@ -47,6 +52,25 @@ local function Data(create)
         data.goldAt, data.gold = {}, {}
     end
     return data
+end
+
+function Ledger.Frequent(out)
+    wipe(out)
+    local data = Data()
+    if not data then return out end
+    local counts = {}
+    for i = #data.at, 1, -1 do
+        local id = data.item[i]
+        if data.kind[i] == "auction" and data.amount[i] < 0 and type(id) == "number" and id > 0 then
+            counts[id] = (counts[id] or 0) + 1
+            if counts[id] == 2 then out[#out + 1] = id end
+        end
+    end
+    table.sort(out, function(a, b)
+        if counts[a] == counts[b] then return a < b end
+        return counts[a] > counts[b]
+    end)
+    return out
 end
 
 local function Drop(list, drop)
@@ -74,6 +98,27 @@ local function Add(kind, item, qty, amount, who)
     data.at[n], data.kind[n], data.item[n] = time(), kind, item or 0
     data.qty[n], data.amount[n], data.who[n] = qty or 0, amount,
         who and not (issecretvalue and issecretvalue(who)) and who or ""
+    if AUCTIONS[kind] then Ledger.version = Ledger.version + 1 end
+    if Ledger.onChange then Ledger.onChange() end
+end
+
+local function TrimPosted(data)
+    local count, oldest, oldestAt = 0
+    for item, at in pairs(data.postedAt) do
+        count = count + 1
+        if not oldestAt or at < oldestAt then oldest, oldestAt = item, at end
+    end
+    if count > C.LEDGER_POSTED_ITEMS then data.posted[oldest], data.postedAt[oldest] = nil, nil end
+end
+
+local function Posted(item, qty)
+    if qty <= 0 then return end
+    local data = Data(true)
+    if not data.posted then data.posted, data.postedAt = {}, {} end
+    local known = data.posted[item] ~= nil
+    data.posted[item], data.postedAt[item] = (data.posted[item] or 0) + qty, time()
+    if not known then TrimPosted(data) end
+    Ledger.version = Ledger.version + 1
     if Ledger.onChange then Ledger.onChange() end
 end
 
@@ -92,13 +137,18 @@ local function Here()
     if place and (not placeEnds or GetTime() <= placeEnds) then return place end
 end
 
-local function Expect(kind, item, qty, amount, sign, who, key)
-    if key then
-        if taken[key] then return end
-        taken[key] = true
+local function Expect(kind, item, qty, amount, sign, who, key, before)
+    local p = key and taken[key]
+    if p then
+        if before then
+            p.at, p.qty, p.amount, p.who, p.before = GetTime(), qty, amount, who, before
+        end
+        return
     end
-    pending[#pending + 1] = { at = GetTime(), kind = kind, item = item, qty = qty, amount = amount, sign = sign,
-        who = who, key = key }
+    p = { at = GetTime(), kind = kind, item = item, qty = qty, amount = amount, sign = sign,
+        who = who, key = key, before = before }
+    if key then taken[key] = p end
+    pending[#pending + 1] = p
 end
 
 local function Settle(i)
@@ -107,16 +157,17 @@ local function Settle(i)
     return p
 end
 
-local function OnMoney()
-    local money = GetMoney()
-    local left = money - last
-    last = money
-    NoteGold(money)
-    if left == 0 then return end
+local function RecordChange(left, retry)
     local now, i = GetTime(), 1
     while i <= #pending do
         local p = pending[i]
         if now - p.at > C.LEDGER_PENDING then
+            Settle(i)
+        elseif left > 0 and p.before and C_Item.GetItemCount(p.item) > p.before - p.qty then
+            if retry then
+                C_Timer.After(0, function() if recording then RecordChange(left, false) end end)
+                return
+            end
             Settle(i)
         elseif left ~= 0 and (p.sign > 0) == (left > 0) then
             local take = p.amount
@@ -132,6 +183,14 @@ local function OnMoney()
     local here = Here()
     local kind = (left > 0 and EARNED or SPENT)[here] or OTHER
     Add(kind, 0, 0, left, here and placeWho)
+end
+
+local function OnMoney()
+    local money = GetMoney()
+    local left = money - last
+    last = money
+    NoteGold(money)
+    if left ~= 0 then RecordChange(left, true) end
 end
 
 local function ItemOf(name)
@@ -168,8 +227,10 @@ local function MailMoney(index)
     if not money or money <= 0 then return end
     local invoice, name, buyer = GetInboxInvoiceInfo(index)
     if invoice == SALE_INVOICE or Subject(subject, "sold") then
+        local deposit = select(INVOICE_DEPOSIT, GetInboxInvoiceInfo(index)) or 0
         local count = select(INVOICE_COUNT, GetInboxInvoiceInfo(index))
-        Expect("auction", ItemOf(name or Subject(subject, "sold")), count or 1, money, 1, buyer, key)
+        Expect("auction", ItemOf(name or Subject(subject, "sold")), count or 1, money - deposit, 1, buyer, key)
+        if deposit > 0 then Expect("deposit", 0, 0, deposit, 1, sender, key .. "|deposit") end
     elseif Subject(subject, "outbid") then
         Expect(nil, 0, 0, money, 1, nil, key)
     else
@@ -256,11 +317,16 @@ local function SellValue(info)
     if price and price > 0 then return price * info.stackCount end
 end
 
-local function OnUse(bag, slot)
-    if not (recording and Here() == "merchant" and not placeEnds) then return end
-    local info = GetContainerItemInfo(bag, slot)
+local function ExpectSale(bag, slot, info)
     local value = SellValue(info)
-    if value then Expect("vendor", info.itemID, info.stackCount, value, 1, placeWho) end
+    if not value then return end
+    local key = "vendor:" .. bag .. ":" .. slot .. ":" .. info.itemID
+    Expect("vendor", info.itemID, info.stackCount, value, 1, placeWho, key, C_Item.GetItemCount(info.itemID))
+end
+
+local function OnLocked(bag, slot)
+    if place ~= "merchant" or placeEnds or not slot or bag < FIRST_BAG or bag > LAST_BAG then return end
+    ExpectSale(bag, slot, GetContainerItemInfo(bag, slot))
 end
 
 local function OnSellJunk()
@@ -268,8 +334,7 @@ local function OnSellJunk()
     for bag = FIRST_BAG, LAST_BAG do
         for slot = 1, GetContainerNumSlots(bag) do
             local info = GetContainerItemInfo(bag, slot)
-            local value = info and info.quality == JUNK and SellValue(info)
-            if value then Expect("vendor", info.itemID, info.stackCount, value, 1, placeWho) end
+            if info and info.quality == JUNK then ExpectSale(bag, slot, info) end
         end
     end
 end
@@ -304,24 +369,60 @@ local function OnCommodity(itemID, quantity)
     if recording then Expect("auction", itemID, quantity, nil, -1) end
 end
 
+local function OnPost(location, _, quantity, commodity)
+    posting.item = nil
+    if not (recording and location and DoesItemExist(location)) then return end
+    posting.item, posting.qty, posting.done = GetItemID(location), quantity or 1, 0
+    posting.multisell = not commodity and posting.qty > 1
+end
+
+local function OnPostItem(location, duration, quantity)
+    OnPost(location, duration, quantity, false)
+end
+
+local function OnPostCommodity(location, duration, quantity)
+    OnPost(location, duration, quantity, true)
+end
+
+local function OnPostEvent(event, created, total)
+    if not posting.item then return end
+    if event == "AUCTION_HOUSE_AUCTION_CREATED" then
+        if posting.multisell then return end
+        Posted(posting.item, posting.qty)
+    elseif event == "AUCTION_MULTISELL_UPDATE" then
+        if not posting.multisell then return end
+        Posted(posting.item, created - posting.done)
+        posting.done = created
+        if created < total then return end
+    end
+    posting.item = nil
+end
+
 local function Hook()
     if hooked then return end
     hooked = true
-    hooksecurefunc(C_Container, "UseContainerItem", OnUse)
     hooksecurefunc(C_MerchantFrame, "SellAllJunkItems", OnSellJunk)
     hooksecurefunc(_G, "BuyMerchantItem", OnBuy)
     hooksecurefunc(_G, "BuybackItem", OnBuyback)
     hooksecurefunc(C_AuctionHouse, "PlaceBid", OnBid)
     hooksecurefunc(C_AuctionHouse, "ConfirmCommoditiesPurchase", OnCommodity)
+    hooksecurefunc(C_AuctionHouse, "PostItem", OnPostItem)
+    hooksecurefunc(C_AuctionHouse, "ConfirmPostItem", OnPostItem)
+    hooksecurefunc(C_AuctionHouse, "PostCommodity", OnPostCommodity)
+    hooksecurefunc(C_AuctionHouse, "ConfirmPostCommodity", OnPostCommodity)
     hooksecurefunc(_G, "TakeInboxMoney", OnTakeMoney)
     hooksecurefunc(_G, "TakeInboxItem", OnTakeItem)
     hooksecurefunc(_G, "AutoLootMailItem", OnAutoLoot)
     hooksecurefunc(_G, "SendMail", OnSend)
 end
 
-local function OnEvent(_, event)
+local function OnEvent(_, event, ...)
+    if event == "ITEM_LOCKED" then return OnLocked(...) end
+    if event == "MERCHANT_SHOW" then events:RegisterEvent("ITEM_LOCKED") end
+    if event == "MERCHANT_CLOSED" then events:UnregisterEvent("ITEM_LOCKED") end
     if event == "PLAYER_MONEY" then return OnMoney() end
     if event == "MAIL_INBOX_UPDATE" then return OnInbox() end
+    if POST_EVENTS[event] then return OnPostEvent(event, ...) end
     local opened = OPENS[event]
     if opened then
         place, placeEnds = opened, nil
@@ -347,6 +448,7 @@ local function Start()
     Trim(data)
     last = GetMoney()
     NoteGold(last)
+    Ledger.version = Ledger.version + 1
     recording = true
 end
 
@@ -359,6 +461,7 @@ local function Apply()
         wipe(pending)
         wipe(taken)
         wipe(takes)
+        posting.item = nil
         return
     end
     if recording then return end
@@ -371,6 +474,7 @@ local function Apply()
     events:RegisterEvent("MAIL_INBOX_UPDATE")
     for event in pairs(OPENS) do events:RegisterEvent(event) end
     for event in pairs(CLOSES) do events:RegisterEvent(event) end
+    for event in pairs(POST_EVENTS) do events:RegisterEvent(event) end
     Start()
 end
 

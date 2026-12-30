@@ -234,14 +234,14 @@ local env = setmetatable({
     },
     C_Item = { GetItemIconByID = function() return 134400 end, GetItemNameByID = function() return "Item" end,
         PickupItem = function(id) state.cursor = { kind = "item", id = id } end },
-    C_ActionBar = { GetActionText = function(slot) return state.bars[slot] and state.bars[slot].name end },
+    C_ActionBar = { GetActionText = function(slot) return state.bars[slot] and state.bars[slot].name end,
+        GetActionTexture = function(slot) return state.bars[slot] and 135924 end },
     C_EquipmentSet = { GetEquipmentSetID = NOTHING, PickupEquipmentSet = NOTHING },
     C_KeyBindings = { GetBindingContextForAction = function() return 1 end },
     C_Timer = { After = function(_, fn) state.timers[#state.timers + 1] = fn end },
     Menu = { GetManager = function() return { IsAnyMenuOpen = function() return false end } end },
     GameTooltip = Frame(), GameTooltip_Hide = NOTHING,
     GetActionInfo = ActionInfo,
-    GetActionTexture = function(slot) return state.bars[slot] and 135924 end,
     GetCursorInfo = function() return state.cursor and state.cursor.kind end,
     ClearCursor = function() state.cursor = nil end,
     PlaceAction = function(slot) state.bars[slot], state.cursor = state.cursor, state.bars[slot] end,
@@ -279,6 +279,8 @@ local env = setmetatable({
     UnitGUID = function() return "Player-1" end,
     GetNumShapeshiftForms = function() return #(state.stances or {}) end,
     GetShapeshiftFormInfo = function(i) return 136000 + i, false, true, state.stances[i] end,
+    GetFlyoutInfo = function() return "Flyout", "", 1, true end,
+    GetFlyoutSlotInfo = function() return 585, 585, true, "Smite" end,
     RAID_CLASS_COLORS = { PRIEST = { r = 1, g = 1, b = 1 } },
     UnitLevel = function() return 20 end,
     GetRealmName = function() return "Realm" end,
@@ -301,7 +303,7 @@ local env = setmetatable({
 env._G.NaowhForever = ns
 function ns.OnApply(fn) env.hooksecurefunc(ns, "Apply", fn) end
 
-Load({ "Shared/Shared.lua", "Shared/Style.lua", "Shared/Decode.lua", "Shared/Encode.lua", "Shared/Game/ActionKeys.lua", "Shared/UI/Parts.lua", "Shared/UI/Menus.lua", "Shared/UI/Marks.lua", "Shared/UI/Text.lua", "Shared/UI/Hud.lua", "Shared/UI/Timer.lua", "Shared/UI/Share.lua", "Shared/UI/CodeModal.lua", "Shared/UI/Panels.lua", "Shared/UI/Window.lua", "Shared/UI/Tabs.lua", "Shared/UI/SettingsCard.lua",
+Load({ "Shared/Shared.lua", "Shared/Style.lua", "Shared/Decode.lua", "Shared/Encode.lua", "Shared/Game/ActionKeys.lua", "Shared/Game/MacroRanks.lua", "Shared/UI/Parts.lua", "Shared/UI/Menus.lua", "Shared/UI/Marks.lua", "Shared/UI/Text.lua", "Shared/UI/Hud.lua", "Shared/UI/Timer.lua", "Shared/UI/Share.lua", "Shared/UI/CodeModal.lua", "Shared/UI/Panels.lua", "Shared/UI/Window.lua", "Shared/UI/Tabs.lua", "Shared/UI/SettingsCard.lua",
     }, env)
 function ns.ContextMenu(_, build)
     state.menu = {}
@@ -620,6 +622,16 @@ RunTimers()
 ns.UI.RefreshPage()
 RunTimers()
 check("a spell named in a macro on the bars counts in any letter case", not Shown("icons"))
+state.bars, state.stances = {}, { 585 }
+RunTimers()
+ns.UI.RefreshPage()
+RunTimers()
+check("a spell on the stance bar counts as on the bars", not Shown("icons"))
+state.bars, state.stances = { [1] = { kind = "flyout", id = 1 } }, nil
+RunTimers()
+ns.UI.RefreshPage()
+RunTimers()
+check("a spell in a flyout on the bars counts as on the bars", not Shown("icons"))
 
 state.bars = {}
 RunTimers()

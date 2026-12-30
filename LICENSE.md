@@ -626,10 +626,45 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## InFlight
+
+**Path**: NaowhForever_QoL/Travel/Flight.lua (`TIMED_ROUTES`) and
+NaowhForever_Utilities/Journeys/Constants.lua (`TIMED_FLIGHTS`): the Forever flight times of The Sepulcher
+and Tarren Mill, from InFlight's Defaults.lua, https://github.com/LudiusMaximus/InFlight
+
+### License
+
+```
+MIT License
+
+Copyright (c) 2009-2024 TotalPackage, 2022 Deranjata, 2025-2026 LudiusMaximus
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## What's Training?
 
-**Path**: NaowhForever_Training/Data/TrainingData.lua (the class trainers' prices, from What's Training's
-Forever class lists, by Sveng, CurseForge project 324944)
+**Path**: NaowhForever_Training/Data/TrainingData.lua (the class trainers' prices),
+NaowhForever_Training/Data/TrainingQuests.lua (where the quest that teaches a spell starts, for each race),
+NaowhForever_Training/Data/TrainingPetAbilities.lua (the pet trainer's spells, levels and prices) and
+NaowhForever_Training/Weapons.lua (the weapon masters' prices and their reputation discount), from What's
+Training's Forever lists, by Sveng, CurseForge project 324944
 
 ### License
 
@@ -657,12 +692,70 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Healer Stat Weights (Forever)
+
+**Path**: NaowhForever_BiS/StatWeights/Data/IntPerCrit.lua (each healer class's Intellect per 1% spell
+crit by level, from its Classes/StatParser.lua), NaowhForever_BiS/StatWeights/Healer.lua (Spirit's mana
+regeneration below and from 50 Spirit, and mana per Intellect) and the healer specs' default weights in
+NaowhForever_BiS/StatWeights/Data/Defaults.lua (priced its way), from Healer Stat Weights (Forever), by
+Bastas, Forever port by rwisdom
+
+### License
+
+```
+MIT License
+
+Copyright (c) 2026 rwisdom
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+```
+MIT License
+
+Copyright (c) 2020 notarealwzrd
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## EG Link output: World of Warcraft: Forever
 
 **Path**: NaowhForever_DungeonJournal/Data/Quests.lua and QuestChains.lua (dungeon quests, their
 required levels, sharing and one quest giver), and NaowhForever_DiscoveryData/Quests.lua (the races
-that hand in some quests, by way of Tools/data/completo_fixes.json), and NaowhForever_Market/Data/Skinning.lua
-and Fishing.lua (what players skinned and fished, and the names, levels and kill spots of the creatures
+that hand in some quests, by way of Tools/data/completo_fixes.json), and NaowhForever_MarketData/Skinning.lua
+and NaowhForever_Market/Data/Fishing.lua (what players skinned and fished, and the names, levels and kill spots of the creatures
 Forever added), and NaowhForever_Discovery/Data/FieldJournal.lua (where each fish is caught), from
 https://github.com/JIVESCORP/eg-link-output-wowf, reduced to those facts
 
@@ -673,7 +766,7 @@ Data from [Efficient Games](https://efficient.games), licensed under
 
 ## CMaNGOS classic-db
 
-**Path**: NaowhForever_Market/Data/Skinning.lua and Fishing.lua (the creatures that can be skinned, their
+**Path**: NaowhForever_MarketData/Skinning.lua and NaowhForever_Market/Data/Fishing.lua (the creatures that can be skinned, their
 levels and skinning loot, each zone's fishing catches and the fishing pools), NaowhForever_QoL/Interface/ScoutData.lua
 (creatures' abilities, armor, resistances, immunities and tameable beasts) and NaowhForever_DiscoveryData/Quests.lua
 (the levels, races, classes and prerequisites of dungeon, class and battleground quests) and
@@ -697,4 +790,18 @@ NaowhForever/Core/Media/Fonts/JetBrainsMono-OFL.txt.
 
 ```
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+```
+
+## PT Sans
+
+**Path**: NaowhForever/Core/Media/Fonts/PTSans-Regular.ttf
+
+### License
+
+SIL Open Font License, Version 1.1. The full text is in
+NaowhForever/Core/Media/Fonts/PTSans-OFL.txt.
+
+```
+Copyright (c) 2010, ParaType Ltd. (http://www.paratype.com/public),
+with Reserved Font Names "PT Sans" and "ParaType".
 ```

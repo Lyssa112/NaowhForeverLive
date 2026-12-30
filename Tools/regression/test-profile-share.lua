@@ -22,8 +22,9 @@ local function Copy(t)
 end
 
 local DEFAULTS = {
-    qol = { enabled = true, fastLoot = false, bisSlots = {} },
+    qol = { enabled = true, fastLoot = false, bisSlots = {}, lootRollBarsPos = false, lootRollBarsEuiWas = false },
     macros = { enabled = true, classMacros = {}, foodBar = false },
+    glimmer = { showLine = false },
     topBar = { enabled = true, mouseoverAlpha = 0 },
     actionBars = { enabled = false, autoImportSets = {} },
 }
@@ -95,7 +96,8 @@ local function World()
     local env = setmetatable({ _G = { NaowhForever = ns }, UnitName = function() return "Glyadin" end,
         date = os.date, CopyTable = Copy }, { __index = _G })
     ns.Shared = { Decode = dofile("Tools/regression/load_decode.lua")(env), Settings = settingsShared.Settings }
-    for _, path in ipairs({ "Core/Profiles/ProfileShare.lua", "Core/Profiles/ProfileDialogs.lua",
+    for _, path in ipairs({ "Core/Profiles/ProfileShare.lua", "Core/Profiles/ProfileUpdates.lua",
+        "Core/Profiles/ProfileDialogs.lua",
         "Core/Options/ProfilesPage.lua" }) do
         local chunk = assert(loadfile(path))
         setfenv(chunk, env)
@@ -310,6 +312,15 @@ Case("what you answered about EllesmereUI's windows stays home, both ways", func
         and p.inspectPanelAsked == nil and p.inspectPanelTookOver == nil, "an older string's are not taken in")
 end)
 
+Case("the quests you hid in the Dungeon Journal stay home", function()
+    DEFAULTS.journal = { showDoneQuests = false, hiddenQuests = {} }
+    local w = World()
+    w.db.profiles.Default.journal = { showDoneQuests = true, hiddenQuests = { [94969] = true } }
+    local out = assert(w.ns.DecodeProfile((w.ns.ExportProfile()))).parts.settings.journal
+    DEFAULTS.journal = nil
+    assert(out.showDoneQuests == true and out.hiddenQuests == nil)
+end)
+
 Case("Macros brings the class macros, and a Consumables tick brings nothing", function()
     local w = World()
     local payload = Payload(w)
@@ -357,6 +368,117 @@ Case("import: the string's positions come in with its settings", function()
     assert(p.qol.fastLoot == true and p.qol.lootFeedPos[1] == "BOTTOM", "their settings and positions come in")
 end)
 
+local function UpdateMenu(w, manual)
+    local rows = {}
+    w.ns.Setup = {
+        ITEMS = {
+            qol = { db = "qol", key = "enabled", addon = "QoL" },
+            blessings = { db = "qol", key = "blessings", addon = "Bless" },
+            bis = { db = "qol", key = "bis", addon = "BiS" },
+            groupInspect = { db = "qol", key = "groupInspect", addon = "Inspect" },
+        },
+        SwitchOn = function(item, root) return root[item.db] and root[item.db][item.key] == true end,
+        Modules = function() return { { id = "blessings", name = "Blessings" }, { id = "qol", name = "QoL" },
+            { id = "bis", name = "BiS" }, { id = "groupInspect", name = "Inspect" },
+            { id = "macros", name = "Macros" } } end,
+    }
+    w.ns.LinkedAddons = function(addon)
+        return addon == "Inspect" and { addon, "BiS" } or { addon }
+    end
+    w.ns.ContextMenu = function(owner, generate)
+        local function Ignore() end
+        generate(owner, { SetScrollMode = Ignore, CreateTitle = Ignore, CreateDivider = Ignore,
+            CreateCheckbox = function(_, name, selected, toggle, id)
+                rows[id or name] = { on = function() return selected(id) end, click = function() toggle(id) end }
+            end })
+    end
+    w.ns.Profiles.ChooseUpdates({}, manual)
+    return rows
+end
+
+Case("installer keeps unchecked switches, omitted defaults and positions from the named destination", function()
+    local w = World()
+    local menu = UpdateMenu(w)
+    assert(menu["All modules"].on())
+    menu.blessings.click()
+    menu.glimmer.click()
+    menu.look.click()
+    assert(not UpdateMenu(w).blessings.on() and not menu["All modules"].on())
+    local target = { qol = { blessings = false, blessShowSeal = true, fastLoot = false },
+        glimmer = { showLine = true, pos = { x = 7 } } }
+    w.db.profiles.Raid = target
+    local payload = { parts = { settings = { qol = { preset = "recommended", blessShowSeal = false, blessX = 42, fastLoot = true },
+        glimmer = { showLine = false }, __modules = { Bless = true } }, look = { uiFont = "Other" } } }
+    local wanted = { settings = true, look = true }
+    w.ns.ImportProfile(payload, wanted, "Raid", true)
+    assert(target.qol.blessings == false and target.qol.blessShowSeal and target.qol.blessX == nil)
+    assert(target.qol.preset == "custom")
+    assert(target.qol.fastLoot and target.glimmer.showLine and target.glimmer.pos.x == 7)
+    assert(w.db.account.uiFont == "Naowh" and wanted.look)
+    menu["All modules"].click()
+    menu.look.click()
+    assert(w.db.account.profileUpdateSkip == nil)
+    w.ns.ImportProfile(payload, wanted, "Raid", true)
+    assert(target.qol.preset == "recommended")
+    assert(target.qol.blessings and target.qol.blessX == 42 and not target.glimmer.showLine)
+    assert(w.db.account.uiFont == "Other")
+end)
+
+Case("manual imports copy unchecked modules without sharing tables or replacing independent parts", function()
+    local w = World()
+    local source = w.db.profiles.Default
+    source.glimmer = { pos = { x = 5 } }
+    source.qol.blessShowSeal = true
+    local menu = UpdateMenu(w, true)
+    assert(not menu.macros and not menu.look)
+    menu["All modules"].click()
+    menu.blessings.click()
+    local payload = { parts = { settings = { qol = { blessShowSeal = false, fastLoot = false } } } }
+    local before = source.qol.fastLoot
+    w.ns.ImportProfile(payload, { settings = true }, "New")
+    local landed = w.db.profiles.New
+    assert(landed.qol.blessShowSeal == false and landed.qol.fastLoot == before)
+    assert(landed.glimmer.pos.x == 5)
+    landed.glimmer.pos.x = 9
+    assert(source.glimmer.pos.x == 5 and source.qol.blessShowSeal)
+    w.ns.ImportProfile({ parts = { look = { uiFont = "Other" } } }, { settings = true, look = true }, "Look")
+    assert(not w.db.profiles.Look.glimmer and w.db.account.uiFont == "Other")
+end)
+
+Case("keeping Group Inspect protects its dependency switch while BiS settings can still update", function()
+    local w = World()
+    local menu = UpdateMenu(w)
+    local root = { qol = { bis = true, groupInspect = true, naowhScore = true } }
+    w.db.profiles.Raid = root
+    local payload = { parts = { settings = { qol = { bis = false, groupInspect = false, naowhScore = false } } } }
+    menu.groupInspect.click()
+    w.ns.ImportProfile(payload, { settings = true }, "Raid", true)
+    assert(root.qol.groupInspect and root.qol.bis and root.qol.naowhScore == false)
+    root.qol.groupInspect = false
+    w.ns.ImportProfile(payload, { settings = true }, "Raid", true)
+    assert(root.qol.bis == false)
+    menu.bis.click()
+    root.qol.naowhScore = true
+    w.ns.ImportProfile(payload, { settings = true }, "Raid", true)
+    assert(root.qol.naowhScore == true)
+end)
+
+Case("installer can keep macro settings, class macros and saved quest items", function()
+    local w = World()
+    local menu = UpdateMenu(w)
+    menu.macros.click()
+    menu.questRewards.click()
+    local root = w.db.profiles.Default
+    root.macros = { enabled = false }
+    root.qol.questRewards = { a = 1 }
+    root.tankReminder.utilityReminders = { classMacros = { PALADIN = { "mine" } } }
+    w.ns.ImportProfile({ parts = { macros = { module = { enabled = true } } } },
+        { settings = true, macros = true, questRewards = true }, "New", true)
+    local copy = w.db.profiles.New
+    assert(copy.macros.enabled == false and copy.qol.questRewards.a == 1)
+    assert(copy.tankReminder.utilityReminders.classMacros.PALADIN[1] == "mine")
+end)
+
 Case("overwrite: a rerun empties the named profile and lands there", function()
     local w = World()
     local payload = assert(w.ns.DecodeProfile((w.ns.ExportProfile())))
@@ -389,6 +511,35 @@ Case("BiS lists join yours under a free name, never over them", function()
     local mage = w.db.account.bisLists.MAGE.lists
     assert(mage[1].name == "Fire" and mage[1].specOnly == true, "a spec-only list stays one")
     assert(mage[2].specOnly == nil and paladin[2].specOnly == nil, "anything but true is a class list")
+end)
+
+Case("group automation needs explicit consent on import", function()
+    local w = World()
+    local qol = w.db.profiles.Default.qol
+    qol.whisperInvite, qol.declineRequests = true, true
+    local payload = assert(w.ns.DecodeProfile((w.ns.ExportProfile({ settings = true }))))
+    assert(#w.ns.ProfileActing(payload) == 2)
+    w.ns.ImportProfile(payload, { settings = true }, "Quiet")
+    local quiet = w.db.profiles.Quiet.qol
+    assert(not quiet.whisperInvite and not quiet.declineRequests)
+    w.ns.ImportProfile(payload, { settings = true, acting = true }, "Allowed")
+    local allowed = w.db.profiles.Allowed.qol
+    assert(allowed.whisperInvite and allowed.declineRequests)
+end)
+
+Case("sets saved by one author in the same second retain their distinct layouts", function()
+    local w = World()
+    local sets = w.db.account.barSets.PALADIN
+    sets.Other = Copy(sets.Raid)
+    sets.Other.slots[1].id = 19750
+    local payload = assert(w.ns.DecodeProfile((w.ns.ExportProfile({ actionBars = true }))))
+    w.db.account.barSets = {}
+    local _, added = w.ns.ImportProfile(payload, { actionBars = true }, "First")
+    assert(added.actionBars == 2)
+    local mine = w.db.account.barSets.PALADIN
+    assert(mine.Other.slots[1].id == 19750 and mine.Raid.slots[1].id == 635)
+    _, added = w.ns.ImportProfile(payload, { actionBars = true }, "Again")
+    assert(added.actionBars == 0)
 end)
 
 Case("bar sets join yours under a free name, never over them", function()
@@ -481,6 +632,44 @@ Case("the installer API leaves bar sets out, both ways", function()
     assert(w.db.account.barSets.PALADIN.Raid == nil, "a string with bar sets adds none through the API")
 end)
 
+Case("Raid reminders go out with the profile and come in through the installer for Raid Tools to merge", function()
+    local w = World()
+    local ns = w.ns
+    ns.ListProfiles = function() return { "Default" } end
+    ns.ProfileTable = function(name) return w.db.profiles[name] end
+    ns.SetAccountProfile = function() return true end
+    local merged, asked = 0, false
+    ns.RaidTools = { Alerts = {
+        PackLines = function() return { "alert:Breath;boss:Onyxia;pack:ab-1;", "alert:Fear;pack:ab-2;", from = "ab" } end,
+        List = function() merged = merged + 1 end,
+        AskUpdates = function() asked = true end,
+    } }
+    local API = getfenv(ns.ExportProfile)._G.NaowhForever_API
+    local text = assert(API:ExportProfile("Default"))
+    local payload = assert(ns.DecodeProfile(text))
+    assert(#payload.parts.raidReminders == 2, "the reminders go in the installer's string")
+    local list = ns.ProfileStringParts(payload)
+    assert(list[#list].key == "raidReminders" and list[#list].detail == "2 reminders", list[#list].detail)
+    w.db.account.raidTools = { alerts = {} }
+    assert(API:ImportProfile(text, "Naowh"))
+    local waiting = w.db.account.raidTools.packLines
+    assert(#waiting == 1 and #waiting[1] == 2 and waiting[1].from == "ab" and merged == 1,
+        "they wait for Raid Tools, which merges them, with the account that made them")
+    assert(asked, "and asks about the ones the player changed")
+    ns.RaidTools = nil
+    w.db.account.raidTools = nil
+    assert(API:ImportProfile(text, "Naowh"))
+    local ok, imported = API:ImportRaidReminders(text)
+    assert(ok and imported == 2, "the installer's own reminders step brings in just the reminders")
+    assert(#w.db.account.raidTools.packLines == 2, "with Raid Tools off each import waits its turn")
+    ns.RaidTools = { Alerts = { PackLines = function() return {} end } }
+    ns.Print = function() end
+    local bare = assert(API:ExportProfile("Default"))
+    local landed, why = API:ImportRaidReminders(bare)
+    assert(not landed and why == "This string has no raid reminders.", tostring(why))
+    ns.RaidTools = nil
+end)
+
 Case("Library macros join yours; a name you have, or one that is no macro, stays out", function()
     local w = World()
     local payload = Payload(w)
@@ -540,6 +729,20 @@ Case("a value of the wrong type, or for no module, is not taken in", function()
     assert(p.qol.fastLoot == nil and p.qol.bisSlots[1] == 6948 and p.bogus == nil)
     assert(p.tankReminder.importedPack == nil and p.importedPack == nil, "a string cannot claim a pack")
     assert(p.tankReminder.leadTime == nil and p.tankReminder.utilityReminders.consumables == nil)
+end)
+
+Case("a moved frame whose default spot is false keeps its spot", function()
+    local w = World()
+    local payload = Payload(w)
+    payload.parts.settings.qol.lootRollBarsPos = { point = "CENTER", relPoint = "CENTER", x = 0, y = -250 }
+    payload.parts.settings.qol.lootRollBarsEuiWas = { value = true }
+    w.ns.ImportProfile(payload, ALL, "Moved")
+    local p = w.db.profiles.Moved
+    assert(p.qol.lootRollBarsPos and p.qol.lootRollBarsPos.y == -250)
+    assert(p.qol.lootRollBarsEuiWas == nil, "only position keys may swap false for a table")
+    payload.parts.settings.qol.lootRollBarsPos = { point = "CENTER", x = 0 }
+    w.ns.ImportProfile(payload, ALL, "Broken")
+    assert(not w.db.profiles.Broken.qol.lootRollBarsPos, "a spot the frame cannot be placed by stays out")
 end)
 
 Case("a string from before Death Release, Combat Logging and Summon Emote were removed still imports", function()
@@ -769,6 +972,12 @@ Case("the dialogs: export shows the string, import ticks parts and lands what is
     paste.scripts.OnTextChanged(paste, true)
     assert(import.shown and import.label == "Import" and #toggles == 7, #toggles)
     for _, t in ipairs(toggles) do assert(t._get() == true, "every part ticked to start") end
+    local choose = buttons["Choose Modules"]
+    assert(choose.shown)
+    toggles[1]._set(false)
+    assert(not choose.shown)
+    toggles[1]._set(true)
+    assert(choose.shown)
     toggles[7]._set(false)   -- Look
     paste.scripts.OnTextChanged(paste, true)
     assert(toggles[7]._get() == false, "an untick survives a repaint")
@@ -830,20 +1039,20 @@ end)
 Case("settings that act for you are named, and stay off unless asked for", function()
     local w = World()
     local qol = w.db.profiles.Default.qol
-    qol.lootConfirm, qol.sellJunk, qol.questAccept = true, true, false
+    qol.lootBindConfirm, qol.sellJunk, qol.questAccept = true, true, false
     local payload = assert(w.ns.DecodeProfile((w.ns.ExportProfile())))
     local acting = w.ns.ProfileActing(payload)
-    assert(#acting == 2 and acting[1] == "Auto Sell Junk" and acting[2] == "Skip Loot Confirmations", acting[1])
+    assert(#acting == 2 and acting[1] == "Auto Sell Junk" and acting[2] == "Skip Bind on Pickup Confirmation", acting[1])
     w.ns.ImportProfile(payload, ALL)
     local landed = w.db.profiles[w.switched].qol
-    assert(landed.lootConfirm == nil and landed.sellJunk == nil, "left out")
+    assert(landed.lootBindConfirm == nil and landed.sellJunk == nil, "left out")
     assert(landed.fastLoot == true and landed.questAccept == false, "every other setting comes along")
     local all = { acting = true }
     for k, v in pairs(ALL) do all[k] = v end
     w.active = "Default"
     w.ns.ImportProfile(payload, all)
     landed = w.db.profiles[w.switched].qol
-    assert(landed.lootConfirm == true and landed.sellJunk == true, "taken when asked for")
+    assert(landed.lootBindConfirm == true and landed.sellJunk == true, "taken when asked for")
     assert(#w.ns.ProfileActing(assert(World().ns.DecodeProfile((World().ns.ExportProfile())))) == 0,
         "a profile that acts for nobody names nothing")
 end)
@@ -856,6 +1065,26 @@ Case("Announce Quest Progress speaks in party chat for you, so it is named and l
     assert(#acting == 1 and acting[1] == "Announce Quest Progress", acting[1])
     w.ns.ImportProfile(payload, ALL)
     assert(w.db.profiles[w.switched].qol.questProgress == nil, "left out")
+end)
+
+Case("automatic actions need opt-in, including marked bank moves", function()
+    local old = DEFAULTS.qol
+    DEFAULTS.qol = { enabled = true, acceptSummons = false, acceptResurrects = false,
+        battlegroundRelease = false, bankMarker = false, bankMarkerMode = "ask" }
+    local w = World()
+    w.db.profiles.Default.qol = { enabled = true, acceptSummons = true, acceptResurrects = true,
+        battlegroundRelease = true, bankMarker = true, bankMarkerMode = "move" }
+    local payload = assert(w.ns.DecodeProfile(assert(w.ns.ExportProfile({ settings = true }))))
+    assert(#w.ns.ProfileActing(payload) == 4)
+    w.ns.ImportProfile(payload, { settings = true }, "Safe")
+    local safe = w.db.profiles.Safe.qol
+    assert(not safe.acceptSummons and not safe.acceptResurrects and not safe.battlegroundRelease)
+    assert(safe.bankMarker and safe.bankMarkerMode == "ask")
+    w.ns.ImportProfile(payload, { settings = true, acting = true }, "Opted")
+    local opted = w.db.profiles.Opted.qol
+    assert(opted.acceptSummons and opted.acceptResurrects and opted.battlegroundRelease)
+    assert(opted.bankMarker and opted.bankMarkerMode == "move")
+    DEFAULTS.qol = old
 end)
 
 Case("a Junk Marker that sells comes along asking first, unless Also Import is ticked", function()
@@ -1018,7 +1247,7 @@ Case("the page: the profile in use, the others with Use, a switch per part, a pa
     w.active = "Default"
 
     local tiles = view.drawn.part
-    assert(#tiles == 7 and tiles[1].key == "settings" and tiles[1].switch.on == true)
+    assert(#tiles == 8 and tiles[1].key == "settings" and tiles[1].switch.on == true)
     assert(tiles[1].detail.text == "2 modules", tostring(tiles[1].detail.text))
     assert(tiles[6].key == "questRewards" and tiles[6].name.text == "Saved Quest Items" and tiles[6].ready == true)
     assert(tiles[6].detail.text == "2 quest rewards", tiles[6].detail.text)
@@ -1052,6 +1281,7 @@ Case("the page: the profile in use, the others with Use, a switch per part, a pa
     assert(view.drawn.send[1].send.mouse == false, "nothing to share, the button rests")
 
     local box = view.drawn.paste[1].box
+    assert(heads[3].button.shown and heads[3].button.label.text == "Choose Modules")
     assert(heads[3].name.text == "Import" and box.go.mouse == false and box.hint.shown == true)
     box.text = "NFPROFILE1:abc"
     box.scripts.OnTextChanged(box, true)
@@ -1063,7 +1293,7 @@ Case("the page: the profile in use, the others with Use, a switch per part, a pa
     w.db.profiles.Default.tankReminder.importedPack = { name = "Naowh's Pack" }
     ns.BuildProfileSettings(parent, -10)
     tiles = view.drawn.part
-    assert(#tiles == 7 and tiles[6].key == "questRewards" and tiles[6].switch.mouse == true,
+    assert(#tiles == 8 and tiles[6].key == "questRewards" and tiles[6].switch.mouse == true,
         "a profile from a pack shares like any other")
 
     ---@diagnostic disable-next-line: duplicate-set-field

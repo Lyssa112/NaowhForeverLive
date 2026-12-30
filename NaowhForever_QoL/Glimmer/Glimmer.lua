@@ -9,7 +9,9 @@ local S = ns.UI.ModuleSettings("glimmer", {
     enabled = F.enabled,
     questSparkle = F.questSparkle,
     minimapIcons = F.minimapIcons, minimapSize = 14, myProfessions = true,
-    gatheredPins = F.gatheredPins, gatheredPinSize = 18,
+    gatheredPins = F.gatheredPins, spawnPins = F.spawnPins, gatheredPinSize = 18,
+    chestSpots = F.chestSpots,
+    chestAlert = F.chestAlert, chestAlertSound = true, chestAlertSoundKey = "game:mapping",
     style = "sparkles", size = 1, brightness = 1,
     skillColors = true, showLine = true, hideIcon = false,
     hideInstance = true, hideLocked = false,
@@ -45,6 +47,15 @@ ns.OnApply(SplitGivers)
 
 function G.On()
     return S.Get("enabled") and true or false
+end
+
+-- Only lighting objects needs the soft target; the quest sparkle alone leaves Enable Interact Key to the player.
+function G.Lighting()
+    if not G.On() then return false end
+    for _, key in ipairs(CATEGORIES) do
+        if S.Get(key) then return true end
+    end
+    return false
 end
 
 function G.Plain(v)

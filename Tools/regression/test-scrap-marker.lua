@@ -54,6 +54,7 @@ local METHODS = {
         return texture
     end,
     CreateFontString = function(f) return Frame(f) end,
+    CreateMaskTexture = function(f) return Frame(f) end,
     SetTexture = function(f, texture) f.texture = texture end,
     SetAtlas = function(f, atlas)
         f.atlas = atlas
@@ -95,6 +96,7 @@ local ITEMS = {
     [212] = { "Silver Bar", 7, 0, "", 2, 0, 15000 },
     [213] = { "Copper Ore", 7, 0, "", 1, 0, 1 },
     [214] = { "Broken Fang", 15, 0, "", 0, 0, 3 },
+    [215] = { "Torn Letter", 12, 0, "", 0, 0, 4 },
 }
 local LINKS = {}
 for id, item in pairs(ITEMS) do LINKS[id] = "[" .. item[1] .. "]" end
@@ -102,7 +104,7 @@ local QUALITY = { [0] = { hex = "|cff9d9d9d", r = 0.6, g = 0.6, b = 0.6 }, [1] =
     [2] = { hex = "|cff1eff00", r = 0.1, g = 1, b = 0 }, [3] = { hex = "|cff0070dd", r = 0, g = 0.4, b = 0.9 } }
 
 local DEFAULTS = { scrapMarkerModifier = "alt", enabled = true, scrapMarker = false, scrapMarkerVendor = "sell", scrapMarkerScope = "account",
-    scrapMarkerShow = true, scrapMarkerProtect = true, scrapMarkerSave = true, scrapRuleWear = false, scrapRuleOld = false,
+    scrapMarkerShow = true, scrapMarkerProtect = true, scrapMarkerSave = true, scrapRuleGrey = false, scrapRuleWear = false, scrapRuleOld = false,
     scrapRuleLevels = 10 }
 local state = {
     values = {}, listeners = {}, overlays = {}, refreshed = 0, account = {}, printed = {}, postCalls = 0,
@@ -171,7 +173,7 @@ local function Button(parent, text, _, _, onClick)
 end
 local searchBox
 
-local ns = { GamepadStandDown = function() return false end, RegisterMinimapFeature = function() end, L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower,
+local ns = { FitPixels = function(_, fit) fit(1) end, GamepadStandDown = function() return false end, RegisterMinimapFeature = function() end, L = dofile("Tools/regression/locale_stub.lua").L, Upper = string.upper, Lower = string.lower,
     QoLConstants = dofile("Tools/regression/qol_constants.lua"),
     THEME = setmetatable({}, { __index = function() return WHITE end }),
     Color = function(_, text) return text and tostring(text) or "" end,
@@ -201,7 +203,7 @@ local ns = { GamepadStandDown = function() return false end, RegisterMinimapFeat
     Confirm = function(text, onYes) state.asked = text; if state.answer ~= false then onYes() end end,
     ShowCopyLine = function(_, text) state.copied = text end,
     PromptText = function(_, _, _, onAccept) onAccept(state.paste) end,
-    IsBisItem = function(id) return state.bis[id] end,
+    OnBisLists = function(id) return state.bis[id] ~= nil end,
 }
 function ns.OnApply(fn) local was = ns.Apply ns.Apply = function(...) was(...) fn(...) end end
 
@@ -253,7 +255,11 @@ local env = setmetatable({
         end
         return object
     end,
+    ItemLocation = { CreateEmpty = function()
+        return { SetBagAndSlot = function(self, bag, slot) self.key = bag * 100 + slot end }
+    end },
     C_Item = {
+        GetItemGUID = function(location) return location.key end,
         GetItemInfoInstant = function(id)
             local item = ITEMS[id]
             if not item then return nil end
@@ -291,7 +297,7 @@ local env = setmetatable({
         state.postCalls = state.postCalls + 1
         state.tooltip = fn
     end },
-    Enum = { TooltipDataType = { Item = 0 } },
+    Enum = { TooltipDataType = { Item = 0 }, UITextureSliceMode = { Stretched = 1 } },
     Menu = { GetManager = function() return { IsAnyMenuOpen = function() return false end } end },
     MerchantFrame = merchant,
     InCombatLockdown = function() return state.combat end,
@@ -533,6 +539,12 @@ check("a second item marked", state.account.scrapItems[206] == true)
 check("Baganator not loaded: nothing registered, no refresh asked, after marking",
     next(BAGANATOR.widgets) == nil and next(BAGANATOR.junk) == nil and BAGANATOR.refreshes == 0)
 state.loaded.Baganator = true
+local registerJunk, refresh = BAGANATOR.API.RegisterJunkPlugin, BAGANATOR.API.RequestItemButtonsRefresh
+BAGANATOR.API.RegisterJunkPlugin, BAGANATOR.API.RequestItemButtonsRefresh = nil, nil
+ns.Apply()
+ns.ScrapMarker.Refresh()
+check("a widget works without the junk and refresh APIs", BAGANATOR.widgets.NaowhForeverScrap and not next(BAGANATOR.junk))
+BAGANATOR.API.RegisterJunkPlugin, BAGANATOR.API.RequestItemButtonsRefresh = registerJunk, refresh
 ns.Apply()
 ns.Apply()
 local widget, junk = BAGANATOR.widgets.NaowhForeverScrap, BAGANATOR.junk.NaowhForeverScrap
@@ -683,6 +695,30 @@ check("one line of what it sold", Printed() == "Sold 6 junk items for 184c.")
 check("unmarked and unsellable items stay", state.bags[0][2] == 202 and state.bags[0][5] == 205
     and state.bags[1][3] == 205)
 
+-- Grey Items: an unmarked grey with a sell price sells; one on the keep list stays.
+wipe(state.sold)
+state.bags[0] = { 214, 205, 202, 204, 215 }
+state.bags[1] = {}
+Fire("MERCHANT_SHOW")
+RunTimers()
+check("Grey Items off: an unmarked grey stays", #state.sold == 0 and state.bags[0][1] == 214)
+Set("scrapRuleGrey", true)
+Fire("MERCHANT_SHOW")
+RunTimers()
+RunTimers()
+check("Grey Items on: the unmarked grey sells, and only it", #state.sold == 1 and state.sold[1] == 214
+    and state.bags[0][2] == 205 and state.bags[0][3] == 202 and state.bags[0][4] == 204)
+check("a grey quest item with a sell price stays", state.bags[0][5] == 215)
+wipe(state.sold)
+state.bags[0] = { 214 }
+state.account.scrapKeep = { [214] = true }
+Fire("MERCHANT_SHOW")
+RunTimers()
+check("a grey on the keep list stays", #state.sold == 0 and state.bags[0][1] == 214)
+state.account.scrapKeep = nil
+Set("scrapRuleGrey", false)
+wipe(state.sold)
+
 local function Refill()
     state.bags[0] = { 201, 201, 201, 201, 201, 201, 201, 201, 201, 201 }
     state.bags[1] = { 206, 206 }
@@ -779,6 +815,21 @@ check("Ask First's tooltip line says offered", (function()
 end)())
 ask.buttons["Not Now"].onClick()
 check("Not Now closes it, selling nothing", ask.shown == false and #state.sold == 0)
+Scrap.ShowAsk()
+ask.buttons.Sell.onClick()
+state.bags[0][9] = 206
+RunTimers()
+check("a different marked stack cannot replace an approved stack", #state.sold == 11 and state.bags[0][9] == 206)
+wipe(state.sold)
+Refill()
+local beforeRefusal = #state.printed
+state.keep = true
+Scrap.ShowAsk()
+ask.buttons.Sell.onClick()
+RunTimers()
+RunTimers()
+check("refused requests produce no sale or income", #state.sold == 0 and #state.printed == beforeRefusal)
+state.keep = false
 Scrap.ShowAsk()
 ask.buttons.Sell.onClick()
 RunTimers()
@@ -1134,5 +1185,55 @@ check("bank disabled preserves original junk toggle", not Scrap.IsScrap(201) and
 bankMarks[201] = true
 Alt(cloth)
 check("marking junk removes an inactive saved bank mark", Scrap.IsScrap(201) and not bankMarks[201])
+
+local mailMarks, mailBound = {}, {}
+ns.MailMarker = {
+    On = function() return state.values.mailMarker == true end,
+    HasMark = function(id) return mailMarks[id] == true end,
+    IsMarked = function(id) return state.values.mailMarker == true and mailMarks[id] == true end,
+    Mark = function(id)
+        if mailBound[id] then return false end
+        Scrap.Unscrap(id); bankMarks[id] = nil; mailMarks[id] = true; Scrap.Refresh(); return true
+    end,
+    Clear = function(id) mailMarks[id] = nil; Scrap.Refresh() end,
+}
+Scrap.Clear()
+bankMarks[201] = nil
+Set("bankMarker", true)
+Set("mailMarker", true)
+state.bags[0][1] = 201
+UpdateBags()
+Alt(cloth)
+Alt(cloth)
+check("mail cycle: junk, then bank", bankMarks[201] and not mailMarks[201])
+Alt(cloth)
+check("mail cycle: bank to mail", mailMarks[201] and not bankMarks[201] and not Scrap.IsScrap(201))
+check("a mail mark shows the mail icon", Mark(cloth).shown == true and Mark(cloth).icon.texture == "Interface\\MailFrame\\Mail-Icon")
+wipe(tip.lines)
+state.tooltip(tip, { id = 201 })
+check("a mail mark's tooltip says when it goes", tip.lines[1] == "Mail: attached when you open the Send tab")
+check("a mail item is not junk to the bag integration", not junk.callback(0, 1, 201))
+Alt(cloth)
+check("mail cycle: mail to unmarked", not mailMarks[201] and not bankMarks[201] and not Scrap.IsScrap(201))
+Set("bankMarker", false)
+Alt(cloth)
+Alt(cloth)
+check("without the bank: junk to mail", mailMarks[201] and not Scrap.IsScrap(201))
+Alt(cloth)
+check("without the bank: mail to unmarked", not mailMarks[201] and not Scrap.IsScrap(201))
+Set("scrapMarker", false)
+Alt(cloth)
+check("mail-only marking works with Junk Marker off", mailMarks[201])
+Alt(cloth)
+check("mail-only mark toggles off", not mailMarks[201])
+Set("scrapMarker", true)
+Set("mailMarker", false)
+mailMarks[201] = true
+Alt(cloth)
+check("marking junk removes an inactive saved mail mark", Scrap.IsScrap(201) and not mailMarks[201])
+Set("mailMarker", true)
+mailBound[201] = true
+Alt(cloth)
+check("soulbound junk the mail refuses leaves Junk", not Scrap.IsScrap(201) and not mailMarks[201])
 
 print(("test-scrap-marker: %d checks passed"):format(checks))

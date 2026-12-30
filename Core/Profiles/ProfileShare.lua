@@ -15,6 +15,7 @@ local MAX_ID = 2147483647
 local ITEM_ID_LIMIT = 2147483648
 local MAX_PICKS = 50
 local MAX_QUEST_REWARDS = 2000
+local MAX_RAID_REMINDERS, RAID_LINE_MAX = 2000, 4000
 local ZERO = "\0"
 local DEFAULT_PROFILE = "Default"
 local MACROS_ADDON = "NaowhForever_Macros"
@@ -28,7 +29,7 @@ local LOOK_TYPES = { themePreset = "string", themeColors = "table", uiFont = "st
 local GEAR_SLOT = { [1] = true, [2] = true, [3] = true, [5] = true, [6] = true, [7] = true, [8] = true, [9] = true,
     [10] = true, [11] = true, [12] = true, [13] = true, [14] = true, [15] = true, [16] = true, [17] = true, [18] = true }
 local OWN = { qol = { "characterPanelAsked", "characterPanelTookOver", "inspectPanelAsked", "inspectPanelTookOver",
-    "groupInvites", "questRewards" } }
+    "groupInvites", "questRewards" }, journal = { "hiddenQuests" } }
 local PARTS = {
     { key = "settings", label = "Settings", help = "Every module's settings and positions",
       share = ns.L("Every module's settings and where its frames sit.") },
@@ -44,13 +45,16 @@ local PARTS = {
       share = ns.L("The quest rewards you saved with Alt-click.") },
     { key = "look", label = "Look", help = "Skin, theme colors, font and window scale, for every profile",
       share = ns.L("Skin, theme colors, font and window scale.") },
+    { key = "raidReminders", label = "Raid Reminders",
+      help = "Added next to your own; ones you changed or deleted stay that way",
+      share = ns.L("Your Raid Tools boss reminders.") },
 }
 local LEGACY_PARTS = {
     { key = "library", label = "Macro Library", help = "Added next to your Library, never over it",
       share = ns.L("The macros you saved to the Macros Library.") },
 }
 local API_PARTS = { settings = true, macros = true, library = true, builds = true,
-    bisLists = true, questRewards = true, look = true }
+    bisLists = true, questRewards = true, look = true, raidReminders = true }
 local BAR_KINDS_NEED_ID = { spell = true, item = true }
 local BAR_FLAGS = { "keys", "macros", "website", "petOff" }
 local BAR_BUTTONS = { ACTIONBUTTON = 12, MULTIACTIONBAR1BUTTON = 12, MULTIACTIONBAR2BUTTON = 12,
@@ -71,8 +75,10 @@ local TEXT_MODULES = ns.L("%d modules")
 local TEXT_CLASS_MACROS = ns.L("%d class macros")
 local TEXT_QUEST_REWARDS = ns.L("%d quest rewards")
 local TEXT_BAR_SETS = ns.L("%d bar sets")
+local TEXT_RAID_REMINDERS = ns.L("%d reminders")
 local TEXT_NOTHING_TO_READ = ns.L("Nothing to read.")
 local TEXT_IMPORT_FAILED = ns.L("Naowh Forever import failed: ")
+local TEXT_NO_RAID_REMINDERS = ns.L("This string has no raid reminders.")
 local TEXT_SPEC_SWITCH_OFF = ns.L("Per-spec profile switching is off while every character shares '%s'; your spec "
     .. "choices are kept if you switch it back on.")
 
@@ -199,11 +205,16 @@ local function Swap(v, from, to)
     return out
 end
 
+local function Spot(v)
+    return type(v) == "table" and type(v.x) == "number" and type(v.y) == "number"
+        and type(v.point) == type(v.relPoint) and (v.point == nil or type(v.point) == "string")
+end
+
 local function Checked(values, defaults)
     local out = {}
     for k, v in pairs(values) do
         local d = defaults[k]
-        if d == nil or type(v) == type(d) then out[k] = v end
+        if d == nil or type(v) == type(d) or (d == false and k:find("Pos$") and Spot(v)) then out[k] = v end
     end
     return out
 end
@@ -327,6 +338,8 @@ local function Collect(root)
     parts.builds = CollectBuilds(account, budget)
     parts.questRewards = CollectQuestRewards(root, budget)
     parts.look = CollectLook(account, budget)
+    parts.raidReminders = ns.RaidTools and ns.RaidTools.Alerts.PackLines()
+    if parts.raidReminders and #parts.raidReminders > MAX_RAID_REMINDERS then budget.over = true end
     return parts, budget.over
 end
 
@@ -442,6 +455,7 @@ local function PartDetail(key, data)
     end
     if key == "macros" then return TEXT_CLASS_MACROS:format(ClassMacroCount(data)) end
     if key == "questRewards" then return TEXT_QUEST_REWARDS:format(QuestRewardCount(data)) end
+    if key == "raidReminders" then return TEXT_RAID_REMINDERS:format(#data) end
     if LIST_NOUN[key] then return ("%d %s"):format(ListCount(data), LIST_NOUN[key]) end
 end
 
@@ -465,6 +479,14 @@ local function SellsScrap(values)
 end
 
 local ACTING = {
+    { module = "qol", key = "acceptSummons", label = "Accept Summons" },
+    { module = "qol", key = "acceptResurrects", label = "Accept Resurrections" },
+    { module = "qol", key = "battlegroundRelease", label = "Release in Battlegrounds" },
+    { module = "qol", key = "bankMarker", label = "Move marked items automatically",
+        when = function(values) return values.bankMarkerMode == "move" end,
+        calm = function(values) values.bankMarkerMode = "ask" end },
+    { module = "qol", key = "whisperInvite", label = "Whisper Invite" },
+    { module = "qol", key = "declineRequests", label = "Decline Requests" },
     { module = "qol", key = "questAccept", label = "Accept Quests" },
     { module = "qol", key = "questTurnIn", label = "Hand In Quests" },
     { module = "qol", key = "questShare", label = "Share Quests With Group" },
@@ -472,7 +494,7 @@ local ACTING = {
     { module = "qol", key = "autoRepair", label = "Auto Repair" },
     { module = "qol", key = "sellJunk", label = "Auto Sell Junk" },
     { module = "qol", key = "restockBuy", label = "Buy at Vendors" },
-    { module = "qol", key = "lootConfirm", label = "Skip Loot Confirmations" },
+    { module = "qol", key = "lootBindConfirm", label = "Skip Bind on Pickup Confirmation" },
     { module = "qol", key = "scrapMarker", label = "Junk Marker selling without asking", when = SellsScrap,
         calm = function(values) values.scrapMarkerVendor = "ask" end },
     { module = "journal", key = "acceptShared", label = "Accept Shared Dungeon Quests" },
@@ -669,10 +691,22 @@ local function BarSetTaken(sets, name)
     return false
 end
 
+local function SameBarData(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for key, value in pairs(a) do
+        if not SameBarData(value, b[key]) then return false end
+    end
+    for key in pairs(b) do
+        if a[key] == nil then return false end
+    end
+    return true
+end
+
 local function FindBarSet(sets, set)
     if not set.saved then return nil end
     for key, mine in pairs(sets) do
-        if type(mine) == "table" and mine.saved == set.saved and mine.by == set.by then return key end
+        if type(mine) == "table" and mine.saved == set.saved and mine.by == set.by
+            and SameBarData(CleanBarSet(mine), set) then return key end
     end
     return nil
 end
@@ -844,22 +878,51 @@ local function ImportLook(look)
     end
 end
 
-local function ImportTarget(payload, name, overwrite)
+-- Raid Tools merges them the next time it reads its reminders, so they land even while it is turned off.
+local function ImportRaidReminders(lines)
+    local account = ns.AccountSettings()
+    if type(account.raidTools) ~= "table" then account.raidTools = {} end
+    local keep = { from = type(lines.from) == "string" and lines.from or nil }
+    for _, line in ipairs(lines) do
+        if type(line) == "string" and #line <= RAID_LINE_MAX and #keep < MAX_RAID_REMINDERS then
+            keep[#keep + 1] = line
+        end
+    end
+    local waiting = type(account.raidTools.packLines) == "table" and account.raidTools.packLines or {}
+    waiting[#waiting + 1] = keep
+    account.raidTools.packLines = waiting
+    if ns.RaidTools then
+        ns.RaidTools.Alerts.List()
+        ns.RaidTools.Alerts.AskUpdates()
+    end
+    return #keep
+end
+
+local function ImportTarget(payload, name, overwrite, skip)
     local trimmed = type(name) == "string" and Trim(name)
     local replace = overwrite and trimmed ~= DEFAULT_PROFILE and ns.ProfileExists(trimmed)
     name = replace and trimmed or FreeProfileName(name or payload.name)
     local root = ns.ProfileRoot(name)
+    local restore = skip and Profiles.KeepModules(replace and root or ns.SettingsRoot(), skip)
     if replace then
         for key in pairs(root) do root[key] = nil end
         root.tankReminder = {}
     end
-    return name, root
+    return name, root, restore
 end
 
 function ns.ImportProfile(payload, wanted, name, overwrite)
     local parts = payload.parts
-    local root
-    name, root = ImportTarget(payload, name, overwrite)
+    local skip = wanted.settings and Profiles.Skipped and Profiles.Skipped()
+    if skip and overwrite then
+        wanted = CopyTable(wanted)
+        for key in pairs(skip) do wanted[key] = nil end
+        if skip.macros then wanted.library = nil end
+    elseif skip then
+        skip = type(parts.settings) == "table" and Profiles.ModuleSkips(true, skip)
+    end
+    local root, restore
+    name, root, restore = ImportTarget(payload, name, overwrite, skip)
     if wanted.settings and type(parts.settings) == "table" then ImportSettings(root, parts.settings, wanted) end
     if wanted.macros and type(parts.macros) == "table" then ImportMacros(root, parts.macros) end
     if wanted.questRewards and ValidQuestRewards(parts.questRewards) then
@@ -873,7 +936,9 @@ function ns.ImportProfile(payload, wanted, name, overwrite)
     end
     if wanted.builds and ns.Training and type(parts.builds) == "table" then added.builds = AddBuilds(parts.builds) end
     if wanted.look and type(parts.look) == "table" then ImportLook(parts.look) end
+    if wanted.raidReminders and type(parts.raidReminders) == "table" then ImportRaidReminders(parts.raidReminders) end
 
+    if restore then restore(root) end
     ns.SwitchProfile(name)
     if ns.RefreshRuntime then ns.RefreshRuntime() end
     return name, added
@@ -901,6 +966,17 @@ function API:ImportProfile(str, profileName)
     if set and specKey then ns.SpecProfileMap()[specKey] = specWas end
     if set and autoOff then ns.Print(TEXT_SPEC_SWITCH_OFF:format(landed)) end
     return true, landed
+end
+
+function API:ImportRaidReminders(str)
+    local payload, why = ns.DecodeProfile(str)
+    local lines = payload and payload.parts.raidReminders
+    if type(lines) ~= "table" or not lines[1] then
+        why = payload and TEXT_NO_RAID_REMINDERS or why or TEXT_NOTHING_TO_READ
+        ns.Print(TEXT_IMPORT_FAILED .. tostring(why))
+        return false, why
+    end
+    return true, ImportRaidReminders(lines)
 end
 
 function API:ExportProfile(profileKey)

@@ -2,6 +2,7 @@
 local ns = _G.NaowhForever
 
 local GetItemInfo, IsItemDataCachedByID = C_Item.GetItemInfo, C_Item.IsItemDataCachedByID
+local GetItemTooltip = C_TooltipInfo.GetItemByID
 
 local Market = ns.Market
 local S = Market.Settings
@@ -11,8 +12,8 @@ local REQUIRED_LEVEL = 5
 local WARM_CHUNK = 200
 local LOADED_DELAY = 0.5
 
-local gains, levels, asked = {}, {}, {}
-local listed, notify, pending
+local gains, levels, prices, variants, links, asked = {}, {}, {}, {}, {}, {}
+local notify, pending
 
 local Upgrades = { gains = gains, levels = levels }
 Market.Upgrades = Upgrades
@@ -56,7 +57,7 @@ end
 function Upgrades.Order(a, b)
     local ga, gb = gains[a], gains[b]
     if ga ~= gb then return ga > gb end
-    local pa, pb = listed[a], listed[b]
+    local pa, pb = prices[a], prices[b]
     if pa ~= pb then return pa < pb end
     return a < b
 end
@@ -68,21 +69,53 @@ function Upgrades.ByLevel(a, b)
 end
 
 function Upgrades.Price(id)
-    return listed and listed[id]
+    return prices[id]
+end
+
+function Upgrades.Variant(id)
+    return variants[id], links[id]
+end
+
+-- The game colours a requirement you don't meet red: a profession or its rank, reputation, class or race.
+local function Unmet(id)
+    local data = GetItemTooltip(id)
+    local lines = data and data.lines or {}
+    for i = 2, #lines do
+        local c = lines[i].leftColor
+        if c and c.r > 0.9 and c.g < 0.2 and c.b < 0.2 then return true end
+    end
+    return false
+end
+
+local function BestVariant(id, names, suffixLinks, most, SW, weights, power)
+    for name, price in pairs(names) do
+        local link = suffixLinks[name]
+        if link and price <= most then
+            local gain = SW.BestGain(id, link, weights, power)
+            local best = gains[id]
+            if gain and (not best or gain > best or gain == best and price < prices[id]) then
+                gains[id], prices[id], variants[id], links[id] = gain, price, name, link
+            end
+        end
+    end
 end
 
 function Upgrades.Find(onLoaded)
     wipe(gains)
     wipe(levels)
+    wipe(prices)
+    wipe(variants)
+    wipe(links)
     notify = onLoaded
-    listed = ns.AuctionPriceList and ns.AuctionPriceList()
+    local listed = ns.AuctionPriceList and ns.AuctionPriceList()
     if not listed then return "scan" end
     local SW, weights, power = Weights()
     if not weights then return "weights" end
-    local most, level = S.Get("upgradesMax"), UnitLevel("player")
+    local most, level = S.Get("upgradesMax"), SW.Level()
     local cold
-    for id, price in pairs(listed) do
-        if price <= most and Items.SlotsFor(id) then
+    for id in pairs(listed) do
+        local price = Items.SlotsFor(id) and ns.AuctionPrice and ns.AuctionPrice(id)
+        if price and price <= most then
             if not IsItemDataCachedByID(id) then
                 if not asked[id] then
                     asked[id] = true
@@ -92,7 +125,16 @@ function Upgrades.Find(onLoaded)
             else
                 local required = select(REQUIRED_LEVEL, GetItemInfo(id)) or 0
                 if required <= level then
-                    gains[id] = SW.BestGain(id, nil, weights, power)
+                    local names, suffixLinks
+                    if ns.AuctionSuffixes then names, suffixLinks = ns.AuctionSuffixes(id) end
+                    if names then
+                        BestVariant(id, names, suffixLinks, most, SW, weights, power)
+                    else
+                        gains[id], prices[id] = SW.BestGain(id, nil, weights, power), price
+                    end
+                    if gains[id] and not SW.Planned() and Unmet(id) then
+                        gains[id], prices[id], variants[id], links[id] = nil, nil, nil, nil
+                    end
                     levels[id] = required
                 end
             end

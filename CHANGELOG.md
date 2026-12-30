@@ -2,6 +2,2349 @@
 
 ## Unreleased
 
+## 3.4.0
+
+### Added
+- Battleground History: each match shows the reputation you earned, and each battleground your
+  average a match (/nf > PvP > Battlegrounds).
+
+### Changed
+- The Market: clicking an item under Up Next picks it on the panel only, and no longer shows it in
+  Blizzard's Sell tab.
+- The Market: a search leaves Blizzard's window on the tab it is on, and a chat line says how to see
+  the results.
+- The Market: clicking a result under Advanced Filters searches for it by name.
+- The Market: after a post from the panel, Blizzard's sell form is covered until you right-click
+  another item.
+- Professions: Search AH looks in every category and quality and leaves Blizzard's window on the tab
+  it is on. A chat line says how to see the results.
+
+### Fixed
+- Professions: picking a SkillUp Forever, Commissions Forever or Tradewind Forever tab shows its
+  page again, instead of leaving it behind the profession window.
+- Professions: the Crafting Queue no longer blocks your keyboard on druids.
+- Dungeon Journal: Seeking the Kor Gem (Alliance paladins, Blackfathom Deeps) counts as done once
+  The Test of Righteousness is done, instead of staying on "To pick up".
+- Quest List: quests that are part of another quest, like Seeking the Kor Gem, say "Not offered any
+  more" and lose their ! on the map once that quest is done.
+- Separators between facts are a hyphen instead of a middle dot, which showed as an empty box in
+  Russian.
+- BiS List: in languages with longer text, the Waypoint link no longer covers the gain beside it,
+  and the hint under your character wraps instead of running over the gear slots.
+- Buff Reminders: Elixir of the Sages keeps reminding you under Arcane Intellect for its Spirit, and
+  under Divine Spirit for its Intellect. It stops only when both are covered.
+- Buff Reminders: Elixir of the Owl, Elixir of Sages and Elixir of the Whale keep reminding you for
+  their crit under Arcane Intellect or Divine Spirit, unless you carry a crit elixir that counts in
+  full.
+- Buff Reminders: a Scroll of Spirit no longer reminds you while Elixir of the Sages is up.
+- Quest List: quests that are part of another quest, like Guarded Thunderbrew Barrel, only show as
+  available, with a ! on the map, while that quest is in your log.
+- BiS List: the spec tabs and Generate BiS List work again when Naowh Forever: BiS Data was turned
+  off in the AddOns list. Professions, The Market and the Dungeon Journal turn their data back on
+  the same way, and a chat line says so if it can't load.
+- Quest List: Distracting Jarven in Dun Morogh shows as available, with a ! on the map, while Bitter
+  Rivals is in your log.
+- Quest List: Binding the Dreadnaught no longer says "Repeatable" and counts toward Eastern
+  Plaguelands.
+- Quest List: The Tome of Divinity, What Is Going On? and Aurius' Reckoning no longer stay on "Needs
+  an earlier quest" once you hand in the repeatable quest before them.
+- The Market: using an item from your bags no longer asks to disable The Market after a visit to the
+  auction house.
+- Professions: using an item from your bags is no longer blocked after searching the auction house
+  with Search AH, a Shift-click or Disenchant Deals.
+- Professions: a Search AH click while the auction house is busy is no longer lost.
+- Dungeon Journal: a boss's kill history shows the items handed out under Master Loot and who got
+  them.
+
+## 3.3.0
+
+### Added
+- Bags: Combine Stacks shows each item once with the count of all its stacks (/nf > Bags, Loot &
+  Mail > Bag Window, or the cog menu). Off by default.
+- Bags: the folded Ammo row totals each kind of ammo, and dropping ammo on its heading stows it.
+- Boss Reminders: new abilities to add reminders for on The Restoration of Ala'ro, Gharalis the
+  Abyssal, Council of Thorns and Del'lynar Songwood.
+- Buff Reminders: Other Buffs Reminder now tracks Warmed Rumsey Rum with Cream (Buffs & Consumables
+  > Buff Reminders).
+- Consumable Bar: Scan Bags and Ask to Add offer Warmed Rumsey Rum with Cream under Elixirs, beside
+  food and water.
+- Bags: New Section and Edit Section build a rule from conditions, with a live count of what fits
+  (right-click a section's title).
+- Bags: Alt-right-click an item to see why it is in its section and open that rule.
+- Bags: Group puts several By Type sections under one title, and Split Up shows a section by kind,
+  slot or quality (right-click a section's title).
+- Bags: Share Sections and Import Sections in the More menu pass the sections you made to others as
+  a code.
+- Bags: Keep New Items sets how long items stay in New, and Clear beside the title empties it (/nf >
+  Bags, Loot & Mail > Bag Window).
+- Bags: Looks to Collect marks gear whose look you don't have (/nf > Bags, Loot & Mail > Bag
+  Window). Off by default.
+- Bags: Trade Matches, and Deposit Matches and Take Matches for the guild bank, move what your
+  search finds.
+- Bags: right-click a section's title to sell, deposit, attach, trade or withdraw everything in it.
+- Tooltips: Alt Item Counts also counts worn gear, your auctions and your guild banks (/nf > Bags,
+  Loot & Mail > Bag Window). Off by default.
+- Bags: Top Up Bank in the bank window deposits more of what your bank already holds.
+- Bags: Track Beside Gold in an item's Alt-right-click menu shows how many you carry next to your
+  gold.
+- Keep Windows on Screen stops the addon's windows at the edge of your screen when you drag them
+  (/nf > Settings > Options Window, off by default).
+- Bags: Hold Places keeps By Type still while your bags are open, so your next click can't hit the
+  wrong item (/nf > Bags, Loot & Mail > Bag Window). Off by default.
+- Loot: Item Uses shows on an item's tooltip which quests, recipes and gear sets still need it, or
+  that none we know of do (/nf > Bags, Loot & Mail > Loot). Off by default.
+- Loot: Open Containers opens the clams, crates and coin purses in your bags for you, out of combat
+  and with bag space to spare (/nf > Bags, Loot & Mail > Loot). Off by default.
+
+### Changed
+- Rares: 20 new rares, mostly in Mount Hyjal, Riverglades and the Eastern Plaguelands, and
+  up-to-date drops for 350 rares.
+- Scout: 281 more creatures show their abilities, and 8 more beasts show as tameable.
+- BiS List and Dungeon Journal: 252 more items show where they come from, and Restoration Shaman has
+  more alternatives.
+- Bags: in By Bag a quiver or ammo pouch has its own area, and Show Ammo Bag hides or shows it.
+- Bags: in By Bag the reagent bag has its Reagent Bag heading again.
+- Bags: moving a section no longer changes which items it holds. Pick what goes first with Checked
+  in Edit Section.
+- Bags: pointing at a new item no longer moves it out of New; it stays until you close your bags.
+- Dungeon Journal: a dungeon's quest count and "to do" now follow the quests listed, with "+2
+  filtered" and the reason when your filters leave some off.
+- Roll Bars: on the Forever skin a roll wears the game's own frame, cast bar and item frame, and its
+  background, Border Color and Item Name Color can follow your theme. The Naowh skin is unchanged.
+
+### Fixed
+- Quest List: German clients no longer show some quests and names in English in brackets.
+- Boss Reminders: reminders for Inexorable Advance (Del'lynar Songwood), Mark of the Raven and
+  Avatar of Vengeance (Sonya Darkhallow) come up again after the latest boss mod update.
+- Dungeon Journal: a quest you handed in that still has a follow-up now names the follow-up, and its
+  waypoint and Pick Up All lead there instead of back to the first quest giver.
+- Dungeon Journal: Allegiance to the Old Gods (Horde, Blackfathom Deeps) leads to Je'neu Sancrea
+  once you have handed in the Damp Note, instead of back to where the note drops.
+- The Market: its tabs at the auction house no longer cover another addon's tab, such as
+  TransmogSweep's, the first time you open it after a login or `/reload`.
+- Glimmer's Hide Health Bar and Level now works with Platynator, including at maximum interaction
+  range, and reduces flashing when targeting a quest giver or turning the camera.
+- Professions: the list for choosing an item to enchant no longer opens behind the window when
+  another addon, such as WoW FM, moves Blizzard's profession window to a higher layer.
+
+## 3.2.0
+
+### Added
+- Chat Zones can show zones in chat only while you or your group are listed in LFG. Turn on Only
+  While Listed in LFG under Dungeons & Groups > Group Finder > Chat Zones.
+- Buffs & Consumables: a Summon Demon reminder for warlocks, under Personal Buffs to Remind. Click
+  it to summon your last demon, or hover it to pick another.
+- Buffs & Consumables: a Healthstone reminder for warlocks, under Personal Buffs to Remind. It shows
+  while you carry none, and a click creates one.
+
+### Changed
+- Dungeon Journal: boss loot updated from the latest Forever loot lists.
+- Buff Reminders: Windfury Totem now only reminds you when your own Windfury is missing, from a
+  shaman in any raid group. It no longer counts healers and players far from the totem.
+- Buff Reminders: as a shaman, Windfury Totem counts only melee classes within 30 yards, in every
+  raid group.
+- Buffs & Consumables: with no demon out, the Demonic Sacrifice reminder summons one for you to
+  sacrifice. Hover it to pick which.
+
+### Fixed
+- Buffs & Consumables: the Soulstone reminder stays hidden while your Soulstone is on cooldown, even
+  with no stone in your bags.
+
+## 3.1.0
+
+### Added
+- Loot Feed: the Show or Hide Gold per Hour key shows the box and starts gold per hour, and pauses
+  and hides it when pressed again. Set it under Bags, Loot & Mail > Loot > Loot Feed.
+- Loot Feed: Only in Farm Zones shows the Gold per Hour Box only while you're in one of your farm
+  zones.
+- Quest List: Breadcrumb Warnings asks to drop a quest you take that closes a breadcrumb you could
+  still do (/nf > Quests & Exploration > Quest List).
+- Bags: with The Market's Bag Worth on, the bag window shows what your bags would fetch, with the
+  five most valuable items on hover.
+- BiS List: Second List marks another list's items, such as your off spec's, beside your own on
+  tooltips, in bags and in Drop Alert. Pick it on the BiS List's settings page or in its list menu.
+- BiS List: Compare on Your List shows your list and your Second List side by side, such as your
+  main and off spec, and marks what is on both.
+- XP Bar: a Completed Quests switch, to take the XP of completed quests off the bar and see your
+  rested XP right after your own.
+
+### Changed
+- Quest List: 128 more quests, mostly level 60 Hyjal, epic riding and raid class pieces, with
+  corrected sides, quest givers, prerequisites and rewards.
+- BiS List: every ranking is up to date, and its Quests page lists 373 gear quests instead of 199.
+- Dungeon Journal: raid bosses list their abilities, and drops, item sets and quest chains are up to
+  date.
+- Bags: the More button is a cog that always shows, with New Section, the view's switches and Header
+  Buttons in its menu.
+- Bag Space, Destroy Cheapest, the Scrap Marker and Disenchant also keep items on your Second List.
+
+### Fixed
+- Consumable Bar and Smart Macros now choose the strongest bandage your First Aid skill and level
+  allow.
+- Consumable Bar can add Rumsey Rum and Gordok Green Grog alongside water. Use Scan Bags with
+  Elixirs enabled for items already in your bags.
+- XP Bar: rested experience now shows as stripes over your quest XP when quests fill the rest of the
+  bar, instead of disappearing.
+- Professions: 217 recipes show the materials the December hotfixes gave them, and 54 more say where
+  they come from.
+- The Market: Craftsman's Writs show the reputation they give since the 8 December hotfix.
+- Mana Efficiency: healing and damage match the December class changes.
+- The Market: the Writs page no longer says "today", as each Craftsman's Writ can now be done only
+  once.
+- Bags: searching dims an item's level, BoE and other marks along with the item.
+- The Market: Bag Worth counts bank items the game hasn't loaded yet once they load.
+- Waypoint Pin: with Follow RestedXP and Journeys on, clicking another quest on the world map routes
+  you to it again, and clearing or unselecting it goes back to your guide.
+- Journeys: unselecting a quest on the world map or in the quest tracker ends its route.
+- Waypoint Pin: with Follow RestedXP on, the guide's pin makes way for your corpse when you die and
+  comes back once you are alive.
+- Waypoint Pin: with Follow Polestar on, clicking another quest or placing a pin keeps you on it,
+  and clearing it goes back to your guide.
+- Waypoint Pin: with Follow Polestar on, the guide's pin makes way for your corpse when you die and
+  comes back once you are alive.
+
+## 3.0.0
+
+**Merry Christmas and Happy Holidays, everyone!**
+
+Thank you all for your support with Naowh Forever!
+
+There will be no new builds for the next day or two unless a critical bug pops up. Please be patient with response times, and if you're stuck, check our [FAQ](https://naowh.gg/faq/forever) and use the Search feature.
+
+### Added
+- Bags: Ctrl-right-click an item to lock or unlock it (/nf > Bags, Loot & Mail > Bag Window > Item
+  Marks).
+- Bags: Quick Actions, a button that disenchants, comprehends or picks the lock of the next item
+  with each click; right-click it to choose the items yourself (/nf > Bags, Loot & Mail > Bag Window
+  > Quick Actions, off by default).
+- Bags: Separate Gear Sets gives each of your equipment sets its own section (/nf > Bags, Loot &
+  Mail > Bag Window > Separate Gear Sets, off by default).
+- Boss Reminders: new abilities to pick for The Wild King, Umbrinoth and Gharalis the Abyssal (/nf >
+  Reminders).
+- Alt-right-click a bag item to set Protect and Pin in Place separately. Existing locks keep both
+  settings and Ctrl-right-click still toggles both.
+- Bag Header and Balances can show Tarnished Undermine Reals, other currencies and item counts.
+  Choose a compact header, hide individual buttons or add a Quick Actions shortcut.
+- Choose Quest Items Last for NF sorting and By Type sections, or Show Ammo Bag for a collapsible
+  quiver and pouch row in By Bag.
+- Bag Position can anchor bags to any screen corner and keep your previous draggable position. The
+  keyring and Bag Space adjust to available room.
+- Add Alt Dashboard to the Top Bar to see rested XP, gold and equipped item level across characters.
+- In Buffs & Consumables, override individual categories in the open world or make items and spells
+  display only. Changes to click actions made in combat take effect when combat ends.
+- Warlocks can enable a missing Soul Link reminder and hide Demonic Sacrifice while they know Soul
+  Link.
+- Upgrade Marks can show quest reward upgrades in Dialogue UI. Reload after disabling the
+  integration to restore Dialogue UI's own arrows.
+
+### Changed
+- Bags: a locked item can no longer be sold, traded, mailed, auctioned, disenchanted or deleted by a
+  click, and Sell All Junk and Auto Sell Junk skip it. Drag it to sell or mail it anyway.
+- Characters: turning it on or off now applies to your whole account, so the Alt Dashboard works on
+  every character whatever profile it uses. It is on after this update if any of your profiles had
+  it on (/nf > Bags, Loot & Mail > Loot > Characters).
+- Transport Timers: with Share Transport Timers on, coming near a dock asks players around you for
+  the timings you are missing.
+
+### Fixed
+- BiS List: anything you can wear in an empty slot is now marked as an upgrade, at every level (/nf
+  > Character & Gear > BiS List > Marks on Items > Bag Marks).
+- Bags: gear sets you save or change while your bags are closed now show in Gear Sets when you open
+  them.
+- Bags: searching for set finds the items in your gear sets whichever section they are in, so gear &
+  !set no longer picks up set pieces.
+- Characters: a character's rested XP no longer disappears from the Alt Dashboard and the Characters
+  window once you log in to another character. Log in to each character once to bring it back (/nf
+  alts).
+- Bags, QoL and The Market respect item locks even when the Bags addon is unloaded. NF warns when
+  EllesmereUI Auto Sell Junk could still sell locked items.
+- Send Groups stops if a letter's attachments change before sending. Bag actions and auction
+  confirmations recheck the selected items.
+- Profiles keep the correct character's settings when the game reports a character ID late or two
+  characters share a first name.
+- Profile imports ask before enabling automatic summons, resurrections, battleground releases and
+  marked bank transfers.
+- Raid cooldowns show a question mark when buff information is unavailable. Request alerts, macros
+  and interrupt tracking follow profile changes.
+- Craft queues handle delayed results, and Disenchant All clears its target when combat starts.
+- Loot tools handle missing Baganator and TSM features. Turning off QoL releases NF's Auctionator
+  price API.
+- Action bar imports wait for a clear cursor before continuing.
+- Instance Tracker: your other characters keep their XP and rested XP after you log out of them. Log
+  in to each character once to bring them back.
+- Bags: Sort no longer tries to put other reagents in a herb pouch or other special bag in the
+  reagent bag slot (/nf > Bags, Loot & Mail > Bag Window).
+- Bags: Sort no longer tries to put a spare herb pouch, quiver or soul bag inside another one.
+- Boss Reminders: a reminder set to certain casts with Which Ones no longer comes up on the wrong
+  cast, or twice, when BigWigs corrects a bar's time.
+- Transport Timers: the Horde zeppelins no longer say "Estimate out of date". A ship nobody has
+  timed yet says "Ride it once to time it."
+- Transport Timers: the Zephras Isle skycutters to Mulgore and Dalaran and the Stormwind Harbor to
+  Auberdine boat count down to the right times. Their saved timings are cleared once, so ride each
+  one again or get it from another player.
+- Bags: the free slot count leaves out a herb pouch or other special bag in the reagent bag slot
+  (/nf > Bags, Loot & Mail > Bag Window).
+- Professions: Create All no longer counts room in a special bag in the reagent bag slot for items
+  it won't take, or room for a crafted bag inside another special bag.
+- Destroy Cheapest: Reagent Bag When Full no longer offers items from a special bag in the reagent
+  bag slot for a reagent that bag won't take.
+- Buffs & Consumables: the settings preview no longer shows a long number on your personal buff's
+  icon.
+- Buffs & Consumables: reminders now update in battlegrounds and arenas while you are out of combat.
+  Where the game hides a buff, its icon stays up and your buff is drawn over it while you have it.
+- The Debuff Bar shows the red expiry border above the cooldown swipe, including Fire Vulnerability
+  for Mages using Glow Only for My Class.
+
+## 2.9.2
+
+### Added
+- Debuff Bar: X Offset and Y Offset move the stack count (/nf > Raid Tools > Debuff Bar > Stacks,
+  both 0 by default).
+- Bags: hovering Sell Junk, Sell, Deposit, Attach or Withdraw Matches, Withdraw Quest Items or
+  Deposit Trade Goods shows how many items and slots it will move, and the vendor price when selling
+  (/nf > Bags, Loot & Mail > Bag Window).
+
+### Changed
+- Bags: the Matches button stays in place at a vendor, bank or mailbox, so your items no longer
+  shift when you search.
+
+### Fixed
+- Stat Weights: below level 10, a weapon that hits harder counts as an upgrade for casters and
+  healers too, even with no stats on it (/nf > Character & Gear > BiS List).
+- BiS List: the upgrade arrows in your bags follow a changed stat weight or spec right away (/nf >
+  Character & Gear > BiS List > Marks on Items > Bag Marks).
+- Debuff Bar: Glow When Red no longer covers the icon with a black square (/nf > Raid Tools > Debuff
+  Bar).
+- Debuff Bar: changing the countdown or stack text size no longer causes a Lua error while a debuff
+  is glowing.
+- The Market: using an item in your bags should no longer be blocked with an error that names The
+  Market.
+- Bags: gear you can't wear, by level, armor type or class, shows a red icon and item level.
+- Buff Reminders: Profession Cooldown Reminders no longer show Mooncloth to a tailor who can't make
+  it yet.
+- Dungeon Journal: item tooltips no longer change width when an item's source is long.
+- Bags: Sell Matches skips items a vendor won't buy, and the message after selling or moving counts
+  items instead of stacks.
+- Map Window: a world map moved at another UI scale or resolution no longer opens with its title bar
+  off the screen, where it could not be dragged back. Dragging it off the left edge now leaves
+  enough of the title bar to grab.
+
+## 2.9.1
+
+### Added
+- Tooltip Position puts tooltips at the cursor, always or only out of combat, with an optional key
+  to hold for the default spot (/nf > Interface > Tooltips, off by default).
+- Macros: NF Mana Gem, a Smart Macro that uses the best Mana Gem in your bags. Include Runes puts
+  your Demonic and Dark Runes right after a Mana Ruby, and Runes First puts them before it. Turn it
+  on in /nf > Action Bars & Macros > Macro Options > Kept Current; the rune options are there too,
+  under Mana Gem Macro.
+
+### Changed
+- Bags: the gold and the footer's Naowh Forever text are larger and readable on every theme (/nf >
+  Bags, Loot & Mail > Bag Window > Look > Gold Size).
+
+### Fixed
+- Profiles: Reset puts every setting in the profile back to its default and keeps your saved picks,
+  lists and layouts (/nf > Profiles). It left the settings as they were and only cleared your class
+  macros.
+- Profiles: applying one of Naowh's setups keeps your own Bags sections and pins, Watch List,
+  Consumable Bar items, Destroy Cheapest ignore list and Professions shopping favorites.
+- Top Bar: with the bar at the bottom of the screen, its tooltips open above it instead of over its
+  buttons (/nf > Interface > Top Bar).
+- Bags: the free count and the Empty tile no longer count empty slots in profession, ammo or soul
+  bags.
+
+## 2.9.0
+
+### Added
+- Bags: Sort can fill your last bag first and leave the empty slots in your first bags (/nf > Bags,
+  Loot & Mail > Bag Window > Sorting > Start From the Last Bag, off by default).
+- Filter debuffs by your class or sort by class, player or spell with a first spell of your choice.
+- Glow When Red can replace blinking and limit the warning to effects your class can maintain.
+- Bags can show gold in the header or at the bottom right under Bags, Loot & Mail > Bag Window.
+- Use the eye in HUD Editor > Elements to hide an element while you move one behind it. Closing the
+  editor clears these choices.
+- Choose separate fonts and sizes for the countdown and stacks in Raid Tools > Debuff Bar.
+- Dungeon Journal: Hide Unavailable Quests leaves off the quests Forever does not offer yet, such as
+  Attunement to the Core (/nf > Dungeons & Groups > Dungeon Journal > What It Lists, or the
+  Journal's Filters menu).
+- Resize the profession window by dragging its bottom right corner; right-click the corner to reset
+  it (/nf > Crafting & Market > Crafting).
+
+### Changed
+- Find Debuff Bar and Debuffs in Raid Tools > Debuff Bar, with centered timers and movable stack
+  counts.
+- The free count beside the keyring and its arrow expand the bag row while keeping your search.
+- Open all bank bags with the arrow beside the free and total slot count.
+- Speedrun Splits only opens by itself in Hyjal Summit. To time Onyxia's Lair or The Barrow Deeps
+  too, turn on Show in Every Raid (/nf > Raid Tools > Speedrun Splits, off by default).
+- Bags: a new section's search rule prompt offers Skip instead of Cancel.
+- Bags: Main Bags Only is on by default, so the free count leaves out the reagent bag.
+
+### Fixed
+- Professions: learning a recipe or using another item from your bags is no longer blocked after you
+  open the bank beside the profession window.
+- Roll Bars: after you pick, a roll stays up until it has a winner instead of sometimes disappearing
+  after about 5 seconds (/nf > Bags, Loot & Mail > Roll Bars > Show Winner).
+- The Market: clicking 1, 20 or All on Sell now replaces a quantity you saved for that item with
+  Advice > Remember quantity, instead of still offering the saved one.
+- The Market: a number typed after right-clicking Sell's number chip goes to the item you opened it
+  on, even if the next item has come up since.
+- Bags: Square Icons no longer show the game's rounded border inside the square one, zoom in less,
+  and square off empty slots and quest items too.
+- Buy Slots now sits beside Sort when the Account button is hidden.
+- The Total Craft Timer no longer jumps up and down by several seconds on long batches (/nf >
+  Crafting & Market > Crafting > Total Craft Timer).
+- The Market no longer puts shopping list results over the purchase confirmation, where they blocked
+  Accept and Cancel.
+- Bags: items such as recipes, quest items and your Hearthstone can be used from the bag window
+  after you first opened it in a fight.
+
+## 2.8.0
+
+### Added
+- Boat and Zeppelin Timers: Only Near the Dock shows the Zone Timer only when you are close to a
+  dock (/nf > Map & Travel > Flights & Boats).
+- Bags: Cooldown Text Size, under Bag Window > Look; cooldown text is smaller by default.
+- More debuffs to pick in Raid Debuffs, such as Curse of Weakness, Curse of Tongues, Judgement of
+  Justice, Vampiric Embrace, Nightfall and Annihilator.
+- Max Tanks in Co-Tank Frame shows a bar for each of your group's other tanks, up to 8, for raids
+  with more than two tanks. Growth Direction and Tank Spacing set how they stack (Combat > Tank &
+  Healer > Co-Tank Frame).
+
+### Changed
+- Broker displays and the Minimap Icons list only show Naowh Forever modules and features that are
+  turned on. One you turn off stays in broker displays until a reload.
+- Bags: Square Icons zooms icons further and covers the bag bar and guild bank too.
+- Bags: with the Bag Bar on Hidden, one bag button shows or hides your bag slots and the keyring
+  keeps its button.
+- Bags: the reagent bag sits right under your bags with the same spacing, and stack counts sit
+  closer to the corner.
+- Raid Tools: boss art fills the whole boss card on the reminder pages, behind the boss's name.
+- Bags: Buy Slots and grey bank slots ask to buy the next slot in a themed popup instead of opening
+  the default bank.
+- Raid Debuffs shows one icon per effect: Armor, Faerie Fire, Attack Power, Attack Speed, Hit Chance
+  and Healing Taken each light for any debuff that gives it (Dungeons & Groups > Group Tools > Raid
+  Debuffs > Debuffs).
+- Raid Debuffs tracks the Judgements of Light, Wisdom and the Crusader from the start.
+- Generate BiS List now lets you choose Auto BiS, Pre-raid BiS or Raid BiS for your spec.
+- Bags: the open bag window no longer redraws every time the game loads an item that isn't in your
+  bags, such as while you browse the auction house.
+
+### Fixed
+- Dungeon Journal: The Barrow Deeps and Hyjal Summit show their boss art again instead of a green
+  card.
+- The Market: hovering a recipe that has no output item no longer throws a Lua error in the tooltip.
+- Bags: the guild bank window opens again instead of erroring.
+- Bags: Item Level and BoE Size also sizes the item level drawn by the BiS List's Bag Marks.
+- Bags: Sort leaves what is in your reagent bag there, soul shards included.
+- Bags: the keyring lines up with the bag window and its button has no black background.
+- Market: a Crates & Writs route no longer tells you to learn the druid-only flight in Nighthaven.
+- BiS List: generated lists and the picker leave out gear locked to other classes, such as Warrior
+  tier on a Paladin.
+- Raid Tools: the Time-Lost Battalion's card shows its face.
+- Dungeon Journal: My Class Only hides gear and tier tokens locked to other classes, such as Warrior
+  tier on a Paladin.
+- Saved Quest Rewards: your saved reward is selected as soon as the hand-in window opens (/nf >
+  Quests & Exploration > Quest Helpers).
+
+## 2.7.0
+
+### Added
+- Flight Timer: Play a Sound plays a sound when your flight lands, with a choice of sound. To hear
+  it while alt-tabbed, turn on Sound in Background in the game's Sound settings. /nf > QoL > Travel
+  > Flight Timer
+- Dungeon Quest Tracker Growth Direction, so it can grow up or down from where you place it instead
+  of both ways (Dungeon Journal > Quest Tracker > Window > Growth Direction).
+- Square icons, specialty bag colors, a font picker and separate text size controls in Bags.
+- Hide the bag bar for wider search, show it on mouseover or leave it visible.
+- Main Bags Only excludes reagent space from the folded Empty count and footer.
+- Bank search shares the bag filter. Buy Slots opens the default purchase controls.
+- Debuffs per Row, Grow Left and Only Show Missing in Raid Debuffs.
+- Raid Groups Only in Co-Tank Frame.
+- Raid reminders made with Create in All Reminders, with no Boss ID, now fire on every raid boss,
+  for things like a potion on every pull (Reminders > All Reminders > Create).
+- Map & Travel > World Map > Biome Text shows your current biomes independently of Zone Info.
+- Preview running and completed runs and customize the timer, boss splits and comparison text
+  independently.
+- Top Bar: click a name in the Friends or Guild list to whisper them, or Shift-click to invite;
+  right-click a Battle.net friend to whisper their character.
+- Top Bar: Show Friend & Guild Notes puts each note after the name (QoL > Interface > Top Bar >
+  Buttons).
+- Buffs & Consumables: Mana Gem reminder for mages (Personal Buffs, off by default). It shows while
+  a gem you can conjure is missing from your bags, and a click conjures it.
+- With Undermine Reals enabled, compact Run Panel portraits show which bosses can still drop a Real
+  today.
+- Bags: make your own sections in the By Bag view of the bag and bank windows. Alt-right-click an
+  item and open Section, or drop an item on a section's name to pin it there.
+- Bags: a By Bag section can Ignore Sort, so Sort leaves its items where you put them.
+- Buffs & Consumables: mages are reminded to use a carried Scroll of Imbue when their weapon has
+  none on it (Personal Buffs to Remind > Imbue Scroll).
+- Farm mode, a tick on The Market's Farm page (off by default): while a loop runs, the minimap shows
+  every spot of it with your next stop in gold, nodes you gathered fade for 10 minutes, and the Loot
+  Session runs with the loop.
+- Farm mode: arrows on the minimap's edge point to your next stop and to the nearest spots just out
+  of view.
+- The Market: Fishing Pools on the Map and Fishing Pools on the Minimap (both off by default) show
+  the pools you have fished from, in The Market's settings and on Quality of Life's Map & Pins tab.
+- Farm mode learns from your own loops how long a gathered node usually stays empty: its dot stays
+  faded that long, and hovering it shows how often the node was up after a similar wait.
+- The Market's Farm page: tick Skip likely empty stops to have Farm mode's loop go past stops you
+  gathered that are likely still empty.
+- The Market's Farm page: tick Share gathers with my party and herbs and veins your party gathers
+  fade on your minimap in Farm mode, with who gathered them in the tooltip. Everyone sharing needs
+  it on.
+- The Market's Farm page: with Share gathers with my party on, Farm mode's loop goes past the stop a
+  party member is already riding to.
+
+### Changed
+- Home shows Raid Consumables and the Raid Ready count in Consumes.
+- Reminders uses closer crops for bundled boss portraits.
+- Reminders now shows larger, clearer boss portraits and two-line names in Hyjal Summit and The
+  Barrow Deeps.
+- Find Speedrun Splits under Raid Tools and Taunt Alerts under Raid Tools > Raid Cooldowns.
+- Top Bar: the Friends and Guild lists show up to 30 names instead of 40.
+- The Market's Farm page: Start Loop becomes Stop Loop on the zone whose loop is running.
+- The Market's Farm page: the map fades nodes you gathered for as long as Farm mode has learned they
+  stay empty, 10 minutes until then.
+
+### Fixed
+- Professions: profession tabs stay along the edge of the book instead of covering recipe controls.
+- Professions: opening the Skill-up Plan to 300, Crafting Queue or floating Shopping List brings it
+  in front of the book.
+- Professions: when using TSM crafting, click the crafting window, Crafting Queue or detached
+  Shopping List to bring it forward.
+- Slot overlays resize with icons and the bag bar clears the header.
+- Kreeg's shares Holiday Event with Mistletoe. Juju Ember and Chill have separate reminders and all
+  Jujus require a carried Cache of Mau'ari.
+- Changing bank settings after Buy Slots no longer leaves both bank windows hidden.
+- The Dungeon Quest Tracker waits for its first layout before saving its position when growing up or
+  down.
+- Buff Reminders respects the Cache of Mau'ari requirement even with Only If I Carry One turned off.
+- Professions: Buy from Vendor also offers the Shopping List materials the merchant sells that your
+  last scan has cheaper on the auction house, such as Deathweed at a poison vendor.
+- Searching for a setting inside a specific group opens that group alone.
+- The Dungeon Journal now lists 59 more boss drops across The Barrow Deeps and Hyjal Summit.
+- Raid List counts include bank and mail stock with Yellow When in Bank or Mail enabled, even when
+  you only have part of the amount you need.
+- Buffs & Consumables: the HUD Editor's sample icons no longer stay on screen after closing the
+  editor in a battleground.
+- Enemy attacks on dry ground no longer start Lava Jumps. The bar also recognizes repeated nature
+  damage while swimming in slime.
+- Disenchant Window: items in a gear set, on your BiS list or locked in Naowh Bags are now kept, so
+  Disenchant All no longer destroys them.
+- The Market: the tooltip's Best line now counts disenchanting for any character with Enchanting,
+  whatever their skill.
+- Quest Nameplates and Scan Players Nearby now include nameplates already on screen when they turn
+  on.
+- Raid Tools: reminders for whoever holds the boss now find it by its nameplate when it is not your
+  target.
+- Instance Tracker can now tell a dungeon copy from a nameplate, not only from your target or
+  mouseover.
+- Quest Reward Sell Price (QoL > Looting, Vendors & Mail) now shows the sell price on quest reward
+  tooltips. It showed nothing on Forever.
+- Upgrade Marks: the best-selling quest reward choice shows a gold coin instead of an empty dark
+  circle.
+- Consumable Bar: mage Scrolls of Imbue, familiar scrolls and Scroll of Comprehension can go on the
+  bar.
+- Buffs & Consumables: the Imbue Scroll reminder offers only scrolls you are high enough level to
+  use.
+- Glimmer: Reset on the Gathered on the Map card works again after you have opened Quality of Life's
+  Map & Pins tab.
+
+## 2.6.1
+
+### Added
+- Shamans can resize or hide the totem bar and show keybinds and active totem timers under Combat >
+  Your Class > Totem Bar.
+- With Undermine Reals on (/nf > Dungeon Journal > Journal), the Run Panel marks bosses whose Real
+  you already took today, and the Group Finder's picked group lists which of that dungeon's bosses
+  still drop a Real and which are done today.
+- Gear Set Bar: New Set Button (Visibility group) hides the bar's + button. New sets can still be
+  made from the Gear Sets window.
+- Profiles > Import > Choose Modules lets you keep personal settings when updating a profile or
+  applying a setup.
+
+### Fixed
+- Sound pickers now play shared media sounds that addons register by file ID, such as Shing! for
+  Loot Alert, instead of staying silent.
+- The custom RestedXP V2 skin no longer draws a dark strip beyond the Active Items border.
+- Dungeon Journal: a quest's prerequisite that has an Alliance and a Horde version (The Sunken
+  Temple, before Into the Depths) now names and points to your own side's quest giver.
+- The Market now credits gathering loot to the correct nodes when several sources share a loot
+  window. Hover a Farm pin or node value to see how the estimate is calculated.
+
+## 2.6.0
+
+### Added
+- Dungeon Journal: a Delete All Runs button on the Runs tab clears this character's runs at once.
+- Group Finder Roles: right-clicking a group or player in the Group Finder has Copy Name.
+- Zone Info: Biomes shows which biomes your zone and the spot you stand in count as, for biome
+  items. QoL > Map & Pins > Zone Info > Biomes
+- Raid List has an Add to Shopping List button below the item field so you can restock without
+  opening Smart Shopping.
+- Buff Reminders: Show Count in Bags (Buffs & Consumables card) puts how many of each consumable you
+  have left in your bags on its reminder icon.
+- Buff Reminders: Cast Group Versions (Raid Buffs rows) casts Arcane Brilliance, Prayer of
+  Fortitude, Gift of the Wild and the other group buffs when two or more are missing and you can
+  cast them.
+- Open Plan My Quests with /nf plan to group objectives, select goals and preview your trip.
+- Use /nf way list to import, save, reorder and share waypoint routes.
+
+### Changed
+- Dungeon Journal: its data is updated to WoW Forever build 1.60.2.71567.
+- Dungeon Journal: Where It Drops also shows the quest or reputation that rewards an item, or where
+  else it comes from (world drop, crafted, vendor), not only boss drops.
+- Customize the navigator in Map & Travel > Routes & Waypoints > Waypoint Pin.
+
+### Fixed
+- Professions: the profession tabs beside the profession window keep their normal size and stay on
+  its edge instead of covering the recipe details.
+- Professions: the Skill-up Plan and other windows opened from the profession window open in front
+  of it instead of behind it.
+- Journeys: while following a guide, the Journey card shows for each guide step again, not only when
+  the step needs a flight or boat.
+- /nf way places a waypoint in combat again.
+- Sharing a waypoint route with your party no longer stops partway through on longer routes or when
+  someone in the party changes role or zone.
+- Following quest progress no longer prints to chat each time the tracked quest changes in a dungeon
+  or for a quest with no known location.
+- Plan My Quests' Current zone filter finds the zone's objectives in every part of the zone.
+
+## 2.5.0
+
+### Added
+- Settings > EllesmereUI Palette: Clean Window Art hides the Blizzard art EllesmereUI leaves in the
+  Spellbook, Appearances and Progress Legacy windows.
+- Settings > EllesmereUI Palette: More Windows skins Guild Control, the guild bank, PvP, chat
+  settings, some addons' option windows and other windows EllesmereUI leaves alone.
+- Gear & Trinkets can skip individual swaps in battlegrounds, dungeons, raids or when triggered in
+  combat.
+- Choose sets for each talent group, your own crafting window and gathering mode. Toggle gathering
+  with /nfgear gather.
+- Preview slot changes and missing gear under More or check the selected rule in Swap Exclusions.
+- Today in Azeroth shows durability, missing main-hand enchants, BiS upgrades, raid packing
+  progress, saved mail, ready crafts and net session gold on Home.
+- Right-click a stat to move or hide it. Click the chevron to collapse the dashboard or right-click
+  it to restore defaults.
+
+### Changed
+- Module headers and Quick access cards now share Classic artwork with a softer fade behind the
+  controls.
+- Home shows module windows first. Search all windows to pin planning tools or open them in their
+  related sections.
+- Click a star on a Quick access card to unpin it. Dropdowns use a subtler tint.
+- Smart Home shows how many Raid List entries still need packing and opens Smart Shopping.
+- Module headers and Quick access cards now show artwork for your character's faction where
+  available.
+- Search now shows a faction map and magnifying glass. Crafting & Market and Profiles have new
+  artwork for both factions.
+- Horde players get a new Market banner and Mulgore scenery in Quests & Exploration. Alliance
+  players see the Eastern Kingdoms behind the gryphon in Map & Travel.
+
+### Fixed
+- EllesmereUI Palette: turning it off in Settings puts EllesmereUI's own colors back.
+- Professions: clicking the profession window brings it in front of the auction house, The Market,
+  Bags and other windows, with its profession tabs, instead of leaving it or its tabs under them.
+- The Market: clicking the auction house brings The Market's panel beside it to the front too, and
+  the other way round.
+- The Market: the character pane, spellbook and other game windows opened at the auction house no
+  longer go under The Market's panel. They open beside it, and clicking one brings it to the front.
+- BiS: the Raid page matches each spec's Wowhead guide again, and Holy Paladin, Discipline Priest,
+  Holy Priest and Restoration Shaman now get Wowhead's raid list.
+- Town Pins: with a map addon that puts a Search box in the world map's top right corner, the Town
+  Pins button moves to the map's left column instead of covering it.
+- BiS: raid items' sources name their raid, so the BiS planner groups them under it instead of
+  listing each boss as a place of its own.
+- Journeys: a Crates & Writs Route shows its Journey card again when the next stop is a walk away.
+- Automatic gear changes respect a queued manual choice when combat ends.
+
+## 2.4.0
+
+### Added
+- Raid Tools and Dungeon Journal: Umbrinoth, The Barrow Deeps' last boss, with his abilities for
+  reminders (/nf raid, Raids).
+- Gear & Trinkets: Wear in the Open World puts a set on outside dungeons, raids and battlegrounds
+  whenever no other automatic swap applies, such as after you dismount or a fight ends. /nf > Gear &
+  Trinkets > Settings > Wear in the Open World
+- The Market has optional Market Tools under Settings at the Auctioneer for price history, watch
+  targets, shopping carts, quantity planning and selling advice.
+- My Auctions can recheck undercuts every minute while open and keep a list of items to repost.
+- EllesmereUI: Settings > EllesmereUI Palette colors EllesmereUI from your Naowh theme (or Naowh's
+  default, a preset or Forever) and puts the colors back after a profile change or an installer,
+  with an Apply To choice (including "For NaowhUI users", which colors only the windows, tooltips,
+  menus and bags), Gradient Backgrounds, Richer Window Color and a Restore button; `/nf palette`
+  does it by hand (off to start, needs EllesmereUI).
+- The Market now offers Smart Restock under Buy > Watch List and Shopping List with Market Tools
+  enabled.
+
+### Changed
+- Dungeon Journal: drop chances updated from Wowhead's latest kill counts.
+- Scan Prices shows progress and the listing count. A tilde marks estimates during paged scans.
+- Disenchant Deals remembers its collapsed state. Clicking an open Market menu button again closes
+  it.
+
+### Fixed
+- Loot Feed: killing a mob you weren't targeting no longer causes a Lua error, and farm history
+  names it from its nameplate.
+- Raid List: hovering the list picker no longer raises a Lua error.
+- Top Bar: turning on Bag Slots with the Bags module enabled no longer throws a Lua error, and the
+  free slot count shows.
+- Raid Tools: Sonya Darkhallow lists every ability the boss mod warns for.
+- Journeys: a journey you were following carries on by itself after a reload or logout, with its
+  arrow and boat times, instead of waiting on the Journey card for the resume button.
+- Polestar: the Naowh Colors for Polestar switch and its skin's description now show in your
+  language.
+- Declining a cart quote now lets it expire locally to avoid an internal auction error.
+- Cart Options and its comparison menu close when you click elsewhere in the cart.
+
+## 2.3.0
+
+### Added
+- Mobs killed by name: the Loot Session window lists every mob you killed this session, most first.
+  Click the Gold per Hour box to open it.
+- Loot Alert can post a chat line with the item and its worth, and its on-screen alert can be turned
+  off. /nf > Bags, Loot & Mail > Loot > Loot Feed > Loot Alert
+- Farm history counts your kills by mob: the Loot Session window's History tab lists every mob
+  you've killed, most first. Click the Gold per Hour box to open it.
+- Polestar: Settings > Colors > Naowh Colors for Polestar puts your Naowh theme's colors on
+  Polestar's windows (also a skin called Naowh Forever in Polestar's skin picker).
+- Bags: NF's own bag window for your bags, reagent bag and keyring, opened by your bag keys, with
+  search, a bag bar, and items grouped into sections you can move, fold, rename, hide and pin to.
+  Off by default; turn it on in Bags, Loot & Mail.
+- Bags: NF's own Sort, which leaves locked items alone; right-click Sort to undo it.
+- Bags: your bank and guild bank in the same style, with deposit and withdraw tools.
+- Bags: a Characters window to look through and search every character's bags, bank, mail and gear.
+- Bags: NF, Blizzard-like and Flat Dark themes.
+- Bags: full gamepad support: move items between your bags, the bank, a vendor and the mailbox with
+  LT and RT.
+- Loot & Items: items locked in Bags are never junk, offered by Bag Space or picked by Destroy
+  Cheapest.
+- Journeys: a stopped journey stays on the Journey card with a resume button that carries on from
+  the stop you were on, also after a reload or logout.
+- Raid Ready (`/nf ready`) checks gear, supplies, buffs and attunements. Smart Shopping (`/nf
+  raidshop`) separates items to collect from items to buy.
+- Compare characters and lockouts with `/nf alts` and rank upgrades from your active BiS list with
+  `/nf upgrades`.
+- Check recent addon performance and memory use with `/nf perf`.
+- Raid List: Show Only Missing Items hides what you already have enough of. Turn it on in Raid Tools
+  > Raid List, or from the list menu at the top of the Raid List window.
+- Dungeon Journal: Hyjal Summit and The Barrow Deeps now have maps, by Santiago Reyes. Open a raid's
+  page and choose Map.
+- Raid List: drag an item onto another to move it on the list.
+- Raid List: Smart Shopping's Add to Shopping List button puts everything you still need to buy on
+  the Professions Shopping List. It replaces an amount you had set by hand for the same item.
+- Raid Ready has a shared readiness score, a Forever raid selector, and shortcuts for required
+  fixes. Onyxia checks for the Drakefire Amulet in your bags.
+- Smart Shopping can compare a spec-matched copy of your list and show what is packed, what to
+  collect and what to buy.
+- Home and character planning bring together gear gaps, upgrade sources, reputation, weekly goals,
+  alt progress and material search.
+
+### Changed
+- Dungeon Journal: its data is updated to WoW Forever build 1.60.2.71347.
+- Gear Score: refitted to the latest Forever items.
+- Dungeon Journal: boss loot updated from the latest Forever loot lists.
+- Setup: the module tiles get a fifth column when four would run past the footer.
+- Pin up to three windows on Home, filter launchers and see live summaries. Module windows and
+  pop-ups have clearer headers, hover feedback and selection cues.
+- Dungeon Journal: Blackmaw Hold's first map level is Santiago Reyes's updated version.
+- Home, module windows and dialogs have updated layouts, and more windows can be resized with their
+  corner grip.
+
+### Fixed
+- Lava Jumps no longer shows while poisoned or fighting casters: it now counts only fire damage
+  inside dungeons and raids, and waits for three steady ticks before it starts.
+- Professions: the profession window no longer goes under the auction house and The Market when you
+  drag it over them. Clicking it brings it to the front.
+- Pet Tracker no longer says Pet Missing after you sacrifice your demon in a battleground or
+  mid-fight.
+- Map: a waypoint placed on a quest giver now sits behind its pin on the world map, so you can still
+  click the quest.
+- Journeys now takes the Great Lift and the lifts at Freewind Post, Thunder Bluff and Undercity,
+  instead of walking the long way round or finding no way.
+- The Market > Farm: with Journeys on, a zone's loop is ordered by walking distance and drawn along
+  the walk, so it goes round mountains instead of over them, and its time and gold an hour count the
+  walk.
+- Buffs & Consumables: Windfury Totem's reminder now shows the totem's buff and timer when a shaman
+  drops it mid-fight, and comes back when it runs out.
+- Raid List: a list longer than 15 items now scrolls, so items past the 30th show up again.
+- Raid List: Use a Shared List keeps every item of a list longer than 30.
+- Forgetting a character removes the right inventory, and closing the bank quickly keeps the latest
+  update.
+- Profile imports preserve distinct action bar sets and respect invite and decline settings. Turning
+  off Fill In stops pending automatic fills.
+- Interrupt sharing respects its switch, shared assignments check the roster, and hidden auction
+  price views stop their timer.
+- Journeys: the Journey card no longer shows next to the waypoint tracker while the steps left are
+  all walking, such as a Farm loop.
+- Raid List: picking another list starts it at the top.
+
+## 2.2.0
+
+### Added
+- The Market: hide the tabs you don't use, under The Market > Settings > Tabs.
+- Raid List: set how many of each item you want when you add it (click a row to change it), and the
+  row turns green once you have that many. /nf > Raid Tools > Raid List > Raid List
+- Raid List: Yellow When in Bank or Mail counts only your bags and shows a line in yellow when your
+  bank and mail cover the rest. /nf > Raid Tools > Raid List > Raid List > Yellow When in Bank or
+  Mail
+- Raid List: keep several named lists, such as Full Consume and Pug Raid, and pick, make, rename or
+  delete them from the button at the top of the Raid List window. /nf raidlist
+- Raid List: Export and Import share a list and its name as a string, separate from your profile.
+  /nf > Raid Tools > Raid List > Raid List > Share This List / Use a Shared List
+- Speedrun Splits: a raid timer you start yourself. Each boss kill is a split against your best for
+  that boss, and the total is compared with your best full clear. /nf > Combat > Meters & Alerts >
+  Speedrun Splits
+- Raid Tools: abilities for Ravus and Darlissa, Del'lynar Songwood and Sonya Darkhallow. /nf >
+  Reminders > The Barrow Deeps
+- Glimmer's Chests card (/nf > Map & Travel > Object Highlights): Chest Spots puts every spot a
+  world chest can spawn on the world map and minimap, and Chest Alert shows a toast and plays a
+  sound when Glimmer finds a chest near you.
+- the Gold per Hour Box has a Card look (/nf > Bags, Loot & Mail > Loot > Loot Feed > Box Look) with
+  the session's clock, earnings, kills and play/pause and reset buttons; the Loot Session window
+  shows a breakdown of the session; and Keep Farm History keeps every finished session by day and
+  zone in its new History tab.
+- Lava Jumps: a bar counting down to the next lava tick, with a jump window and a PERFECT / OK /
+  MISS grade for each jump (/nf > Map & Travel > Routes & Waypoints > Lava Jumps)
+- a Per Hour button on the Gold per Hour card (hover the card) that switches every amount between
+  the session's total and its hourly rate.
+- Loot Alert: a toast, with an optional sound, when one loot is worth at least the amount you set
+  for its quality (Poor to Epic) or for money; 0g turns one off. /nf > Bags, Loot & Mail > Loot >
+  Loot Feed > Loot Alert
+- Start in Farm Zones: gold per hour starts or resumes when you enter a zone on your Farm Zones
+  list, and pauses when you leave it. /nf > Bags, Loot & Mail > Loot > Loot Feed > Start in Farm
+  Zones
+- the Loot Session window (click the Gold per Hour box) has Report, which posts the session's totals
+  and best items to party, raid, guild or a whisper, and Reset Instances, with this hour's instance
+  count on its tooltip. Reset Instances is also on the Instance Tracker's This Hour page.
+- item prices: right-click an item in the Loot Session window, or drop one on its new Prices tab, to
+  set your own price for it or to ignore it. A price you set replaces the auction and vendor price,
+  and an ignored item is left out of gold per hour.
+
+### Changed
+- Raid Tools: The Barrow Deeps abilities now match the boss mod's latest Forever release, so
+  reminders on them fire. Reminders already set on Ravish, Wicked Discharge, Time Stop or Open
+  Portal no longer fire.
+- the loot session splits item value into Vendor (greys and junk, at their vendor price) and
+  Potential AH (everything else, at the higher of its auction and vendor price), on the Gold per
+  Hour card and in the Loot Session window (click the box). Per Session / Per Hour tabs in the
+  window switch every amount between the session's total and its hourly rate. Greys now count even
+  when hidden from the feed.
+- the Gold per Hour card's big number shows the session's total or its rate, following its Per Hour
+  button, and its amounts line up in gold, silver and copper columns.
+
+### Fixed
+- The Market: with its panel docked, the auction house no longer goes under unit frames and action
+  bars when you drag it over them.
+- Raid Tools: Only While Tanking the Boss and Only While Off-Tanking the Boss now work in fights
+  with more than one boss or a mount, such as Sylvestris and Stormwraith.
+- Run Panel: it no longer opens inside raids, only in dungeons. /nf > Dungeons & Groups > Dungeon
+  Journal > Run Panel
+- Professions: dragging the recipe list's scroll bar no longer moves a short list (such as First
+  Aid) the opposite way to the mouse.
+- BiS: on narrow bag slots, a #4 or lower BiS rank no longer runs into the item level.
+- Raid Cooldowns: one Innervate or Power Infusion in a boss fight no longer puts every druid's or
+  priest's cooldown down at once. It goes to the caster when they buffed themselves or their
+  assigned target, otherwise to one best guess.
+- PvP: Enemy Team no longer shows a Lua error when you join a battleground, and asks for the
+  scoreboard every 10 seconds as intended.
+- quest gold now counts toward gold per hour and the Loot Session breakdown with Show Quest Rewards
+  off.
+
+## 2.1.6
+
+### Added
+- BiS: Hide Gear Needing Other Professions (/nf > Character & Gear > BiS List > Lists) drops gear
+  like Engineering goggles when you don't have the profession.
+- Loot Feed: Quest Border Color and Quest Border Brightness change the quest item border's look.
+  Find them under Quest Item Border in /nf > Bags, Loot & Mail > Loot > Loot Feed.
+- Loot Feed: click the Gold per Hour Box to see every item you looted this session, with Start/Stop
+  and Reset buttons. Turn the box on in /nf > Bags, Loot & Mail > Loot > Loot Feed.
+- Loot Feed: Start Manually makes gold per hour wait until you start it. Find it under Gold per Hour
+  Box in /nf > Bags, Loot & Mail > Loot > Loot Feed.
+- Loot Feed: Keep Session After Logout carries your gold per hour session over to your next login.
+  Find it under Gold per Hour Box in /nf > Bags, Loot & Mail > Loot > Loot Feed.
+
+### Changed
+- Loot Feed: the gold per hour session is no longer lost on a /reload.
+
+### Fixed
+- Raid Cooldowns: a cooldown another player shares now shows in combat even when their name is
+  hidden, their talent wasn't read, or they joined mid-fight, and the list stays up after a reload
+  in combat.
+
+## 2.1.5
+
+### Fixed
+- Raid Tools: Export All no longer comes up empty with a long reminder list. Long text in a copy box
+  now shows in parts: copy each part with Ctrl+A, Ctrl+C and use Next for the following one.
+- Raid Tools: Import skips reminders you already have, so pasting the same list twice no longer
+  doubles it.
+- Raid Cooldowns no longer throws a Lua error when someone leaves the group during combat.
+- Mouse Ring: no more Lua error in some instances when addon restrictions turn on.
+- Raid Cooldowns no longer puts the wrong player on cooldown for a shared buff after you zone into
+  the raid or reload, when two players of the same class are in the group.
+- Buff Reminders and Consumable Bar: clicking a Juju or other consumable uses it on you even with a
+  friendly target; scrolls and bandages still go on your target.
+- Raid Tools: the Boss Shield Bar does less work on each hit its shield takes.
+- Raid Cooldowns: less work when the raid roster changes.
+- Raid Tools: boss cast reminders now fire when the boss is your target, focus or nameplate.
+- Journeys: the minimap route no longer redraws itself many times a second while you stand still.
+- Town Map: minimap pins cost less while moving.
+- Minimap pins: with Rotate Minimap on, Glimmer, Quest List and transport pins no longer re-place
+  themselves many times a second while you stand still.
+- Co-Tank Frame: costs less in groups while you are not tanking.
+- Raid Tools: the Encounter Power Bar no longer redraws on mana, rage or energy changes.
+- Raid Tools: reminders on screen do less work each frame.
+- Trainer Popup: a new ability you never cast stops glowing after a day, so action bar changes no
+  longer keep checking for it.
+- Buffs & Consumables: in a raid, buff checks no longer scan the raid roster unless Windfury Totem
+  is picked.
+- Raid Cooldowns: less work in raids while shared buffs are being watched.
+- Raid Cooldowns: casting spells it does not track no longer makes it check your cooldowns to share.
+
+## 2.1.4
+
+### Added
+- Mute Sounds: Ghost Wolf silences the shaman's howl as they shift into Ghost Wolf and while they
+  stand in it (/nf > Interface > Declutter > Mute Sounds).
+- Raid Tools: bar reminders also fire from the game's encounter timeline, and can have backup times
+  from the pull (Reminder > Trigger > Backup: Seconds From Pull); each cast shows once.
+- Raid Tools: text reminders have an Icon Size (Raid Tools > Size & Edit > Text Reminders >
+  Settings).
+
+### Changed
+- Raid Tools: the fight probe logs what the reminders did each pull.
+
+### Fixed
+- Export All (Raid Tools) and other copy boxes show their text again on clients where it came up blank;
+  the text was there to copy but invisible. The Raid Tools Import box got the same fix.
+- Raid Tools: a reminder's sound now plays when Play Sound After is as long as the reminder is up.
+- Raid Tools: the spell icon on text reminders no longer pushes the words off the timer's line.
+- Raid Tools: reminders imported from Export All play their sound again, and sounds named with
+  colours survive Export and Import.
+
+## 2.1.3
+
+### Added
+- Raid Reminders: Only While Off-Tanking the Boss (reminder editor → Load) brings a reminder up only
+  for a tank whose boss is on someone else at that moment, so a tank-swap debuff can tell the other
+  tank to taunt.
+- Taunt Alerts can show in Groups, Raids or both (Raids by default) under Raid Tools → Taunt Alerts
+  → Show In.
+
+### Changed
+- Raid Cooldowns now shows only inside a raid by default; pick Any Group or Anywhere under Raid
+  Tools → Raid Cooldowns → Show In.
+
+### Fixed
+- Raid Reminders: Export All also fixes broken characters in a reminder's roles, classes and specs, so
+  they can't leave the box empty either.
+
+## 2.1.2
+
+### Added
+- Raid Reminders: text reminders with a spell show its icon before the words, sized to the text.
+  Turn it off with Spell Icon in the Text Reminders' settings (HUD Editor → Text Reminders → Settings).
+- Loot Feed: Quest Item Border marks quest items with the bags' quest border, and a ! on items that
+  start a quest. Turn it on in /nf > Bags, Loot & Mail > Loot > Loot Feed, or right-click the
+  preview there.
+- Loot Feed: Amount Before Name shows the looted amount before the item's name, so a narrow feed
+  cuts the name instead of the amount. Turn it on in /nf > Bags, Loot & Mail > Loot > Loot Feed.
+- Skip Bind on Pickup Confirmation (QoL > Loot & Items > Looting): answers the will-bind prompt for
+  you when you loot or roll on a Bind on Pickup item.
+- Buffs & Consumables: a Soulstone reminder for warlocks that shows while nobody in your group has
+  your Soulstone. With Show Timers on, its tooltip names who has it (off by default, /nf > Buffs &
+  Consumables > Personal Buffs to Remind).
+- Buffs & Consumables: a Feed Pet reminder for hunters that shows while your pet is below Happy.
+  Click it to feed the first food from your Pet Food list; drag a food onto it to put that food
+  first (off by default, /nf > Buffs & Consumables > Personal Buffs to Remind).
+- Raid Buff Reminders: Windfury Totem, for melee in your party when a shaman in that party could
+  give it (off by default, /nf > Combat > Buffs & Consumables > Raid Buffs to Remind).
+- Raid Cooldowns: Rebirth, Soulstone and Reincarnation, so you can see who has a combat res ready
+  (tick them in /nf > Raid Tools > Raid Cooldowns > Spells to Track).
+- Raid Tools: the Boss Shield Bar shows a raid boss's shield as a bar that starts full and empties
+  as you break it. Off by default; place it in the HUD Editor (/nf raid, Reminder Options, Boss
+  Shield Bar).
+
+### Changed
+- Professions: recipes that need a specialization you don't have (like Tribal Leatherworking's
+  Chimeric Vest) now show greyed under Needs a specialization, naming what they need, in Unlearned
+  Recipes and Recipes to Learn, instead of being left out. Recipes for a rival of the specialization
+  you took stay hidden.
+
+### Fixed
+- Raid Reminders: a text reminder's words stay still as its timer counts down; only the words are
+  centered, with the timer after them.
+- Raid Reminders: the Melee and Ranged load conditions go by the talent tree you've spent the most
+  points in, so Feral Druids and Enhancement Shamans count as melee, and Resto Druids, Resto Shamans
+  and Holy Paladins count as ranged even without the Healer role.
+- Raid List: a new character's list follows its talents too, so healers, tanks, Shadow Priests and
+  Fire or Frost Mages get their own consumables.
+- Raid Reminders: Export All no longer opens an empty box when a reminder holds a broken character;
+  the broken character exports as a ? instead.
+- Training Planner > Builds now remembers which build you follow on each spec and stops applying one
+  spec's build to the other.
+- The guide arrow no longer draws over the Market, the auction house and other windows.
+
+## 2.1.1
+
+### Fixed
+- Professions: the Skill-up Plan to 300 window no longer throws a Lua error when the Professions
+  Data addon is turned off; it says to turn it on instead.
+
+## 2.1.0
+
+### Added
+- Raid Reminders: Only While Tanking the Boss, in a reminder's Load tab, shows it only if you're
+  tanking the boss as it comes up, so tank reminders follow a tank swap.
+- Run Panel: hover a boss to see Naowh's tip for it.
+- Auction Prices: Page by Page Only skips the fast scan and reads the auction house page by page
+  straight away (/nf → QoL → Loot & Items → Auction Prices).
+- BiS: Pre-raid and Raid pages show your spec's list slot by slot, with Use This List to make it a
+  list of your own. Specs with no published raid list get one weighted from their stats.
+
+### Changed
+- Raid Reminders: Size & Edit, right under the Reminders switch, opens the reminders' size and
+  position.
+- BiS: lists follow the set at the top of each Wowhead guide where it differs from the tables below
+  it.
+
+### Fixed
+- Raid Reminders: a reminder's Settings in the HUD Editor no longer cover its X, Y and Anchor
+  controls (/nf move).
+- Raid Reminders: ticking a class in a reminder's Load tab no longer throws an error.
+- HUD Editor: Reminders Only now also hides the alerts (like Low Durability and Unspent Talent
+  Points) and blinking elements like the Undermine Real reminder (/nf move).
+- Enchant Text: head and shoulder enchants show beside their slots, in short like the rest (+8 SP),
+  on the character and inspect panels.
+- The Market: Accept and Hand In takes the camp's You're Hired! before handing in crates, so they
+  count toward its 3,000 reputation instead of going in without it.
+- Dungeon Journal: Barkskin Burrow is listed on the Reputation tab, with its Mount Hyjal reputation
+  quests.
+- Journeys: routes now reach Black Lotus and other spots on cut-off ridges instead of stopping with
+  "No way found", and in combat a route still moves on to the next stop.
+- Raid Tools: a reminder's Load tab no longer shows a Specs row that only repeated the class (/nf →
+  Reminders → a reminder → Load).
+- Raid Tools: Onyxia's abilities match what your boss mod warns for, with Blast Nova and Ignite
+  Weapon added and Breath as a message reminder (/nf > Reminders > Onyxia's Lair).
+
+## 2.0.1
+
+### Changed
+- HUD Editor: the boss reminders and the Encounter Power Bar are left out of the HUD and placed on
+  their own with Reminders Only, so the HUD Editor is less crowded (/nf move).
+
+## 2.0.0
+
+### Raid Reminders
+
+Boss reminders are rebuilt around your boss mod: a reminder goes off when the boss mod's bar for
+an ability reaches the seconds you set, or when the boss mod warns for it. You need a boss mod
+installed and turned on for them to fire. Find them under /nf > Reminders.
+- Open a raid, pick a boss and press + on an ability to add a reminder: Text, Bar, Icon or Circle,
+  with a sound or speech, and who it loads for. + Reminder makes a custom one that can go off on the
+  pull, a boss cast, or a boss emote or yell.
+- Place and size them in the HUD Editor (/nf move). Reminders Only there shows just the reminders,
+  and Place the Reminders on Reminder Options opens it that way.
+- Share them two ways: Import and Export All on All Reminders swap reminder lines with another
+  player, and Profiles > Share has a new Raid Reminders part, so a profile carries your boss
+  reminders with it.
+- Reminders that come with a profile are added next to your own and never replace them. Importing a
+  newer copy of the same profile updates the ones you haven't touched and removes the ones its maker
+  dropped. Ones you changed or deleted stay that way: when a newer version of one you changed
+  arrives, you're asked to Use New Versions or Keep Mine.
+- Changed your mind? Right-click a shared reminder you edited for Restore Shared Version, and Import
+  shows Restore Deleted for shared reminders you deleted.
+- Naowh is making a set of boss reminders, out in the next few days. They come with Naowh's
+  profile: when you import it, or update it with the installer, they're added next to your own.
+
+### Upgrading
+
+- Your profiles, settings and own reminders carry over. You only need a backup if one of the next
+  two points matters to you.
+- Reminders you made with pull timings and phases, debuff sounds, raid frame glows, or taunt or
+  list icons become reminders on the ability's boss mod bar or message, and those settings are
+  dropped. To keep a copy as they are now, back up
+  WTF\Account\(your account)\SavedVariables\NaowhForever.lua before updating.
+- Reminders that Naowh's old preset timers added are removed, even ones you edited.
+- After updating, check where your reminders sit in the HUD Editor (/nf move).
+- Before importing anyone's profile, you can keep a copy of your own: /nf > Profiles > Share, then
+  Export, and save the string.
+
+### Added
+- Inspect Panel: each enchanted slot shows its enchant beside it in green, as on your character
+  panel; on by default (/nf, Character & Gear, Character & Inspect, Inspect Panel, Enchant Text).
+- Group Finder Roles: right-click any listing to whisper its leader without opening chat. On a group
+  it also offers Apply or Ask to Join. (QoL > Questing & Group > Group Finder Roles)
+- Raid Tools: Game Dialog Volume and Only Speech on Dialog, so spoken reminders are loud enough (/nf
+  > Reminders > Reminder Options > Speech).
+- Raid Tools: background colour and opacity for bar and circle reminders, and an Icon on bars toggle
+  on a reminder's Display tab (/nf > Reminders > Reminder Options > Bar / Circle).
+- Sound dropdowns have a search box.
+- Professions: the Alts button opens a window of that alt's recipes (known, learnable now, needs
+  more skill, needs next rank) with their reagents, even while the alt is offline; log in to each
+  alt and open its professions once to fill it in (Settings, Professions, Buying and Selling, Your
+  Alts' Professions).
+- Buff Reminders: Consumables on Their Own Row puts consumable reminders on a second row, below your
+  buffs or above with Grow Upward (/nf > Combat > Buffs & Consumables > Size).
+- Raid Tools: + Reminder reminders can fire on the pull (with phases), a boss cast, or a boss emote
+  or yell again (/nf > Reminders > a raid > + Reminder > Trigger).
+- HUD Editor: Reminders Only shows just the Raid Tools elements, and Place the Reminders and Place
+  the Bar open the editor that way (/nf > Reminders > Reminder Options).
+
+### Changed
+- Raid Tools: boss reminders now fire on your boss mod's bars and messages: when a bar has the
+  seconds left you set, for as long as Stay Up For, with Play Sound After for the sound (/nf >
+  Reminders > a raid > + on an ability > Trigger).
+- Raid Tools: each boss lists the abilities your boss mod warns for, so every reminder you make on
+  one can fire.
+- Raid Tools: removed pull timing and phases, Test pull, the boss cast, emote and long cast
+  triggers, debuff sounds, raid frame glows, taunt and list icons, Boss Bars, Boss Debuffs and
+  Naowh's preset reminders. Your own reminders stay and fire from the ability's bar or message.
+- Raid Cooldowns' pages are now under Raid Tools: Raid Cooldowns, PI & Innervate, Taunt Alerts and
+  Interrupts (/nf > Raid Tools).
+- BiS List: each spec's level-60 picks now lead with Wowhead's Forever BiS guide for that spec, and
+  Pre-raid BiS starts from them (/nfbis).
+- Raid Tools: reminders are placed and sized in the HUD Editor. Click a reminder there, then
+  Settings, to change its look (/nf move).
+- Raid Tools: Tenths of a Second is now set on each reminder look (/nf move > a reminder >
+  Settings).
+- Raid Tools: Reminder Options opens first in Reminders, Speech has one Volume slider, and Raid Role
+  Check is removed (/nf > Reminders > Reminder Options).
+- Raid Cooldowns: the spells to track are one Cooldowns to Track card with a heading per class, and
+  the page says where Raid Cooldowns can't work (/nf > Raid Tools > Raid Cooldowns).
+- PI & Innervate: the page warns that in restricted areas any whisper brings up the popup (/nf >
+  Raid Tools > PI & Innervate).
+
+### Fixed
+- Group Finder: every group in a big search shows its members as class-coloured squares, and the
+  level range and Gear Score no longer run into the role counts on raid listings. (Utilities > Group
+  Finder)
+- Raid Tools: the gold strip on the left of every reminder bar is gone.
+- Group Finder Roles: Send Message and Group Invite work again with EllesmereUI's Group Finder on;
+  Group Finder Roles stands aside while EllesmereUI's list is on (QoL > Questing & Group > Group
+  Finder Roles).
+- Dungeon Journal: every Hyjal Summit boss now lists its loot, and The Barrow Deeps' bosses list
+  their full loot with drop chances (/nf, Dungeon Journal).
+- Professions: picking an alt's profession no longer says "did not open" when that alt is offline.
+- Training Planner: in the Trainable panel beside the spellbook, a long spell name and its rank no
+  longer overlap the price.
+- Dungeon Journal: the Hyjal Summit and The Barrow Deeps cards show a boss portrait instead of
+  standing blank (/nf > Dungeon Journal).
+- Raid Tools: bar reminders no longer flash gold in their last half second.
+- Raid Tools: the Raid Cooldowns, PI & Innervate, Taunt Alerts and Interrupts pages now say why they
+  are off when the separate raid cooldowns addon is enabled, instead of standing empty (/nf > Raid
+  Tools).
+- Group Finder Roles: Send Message whispers the selected group's leader again while its list is up.
+- Raid Tools: Onyxia's Breath and Engulfing Flames reminders use Forever's spells, and Bellowing
+  Roar is listed (/nf > Reminders > Onyxia's Lair).
+- BiS: MythicSim export: stats that round to a whole number no longer break the export with "not
+  valid JSON".
+
+## 1.9.7
+
+### Changed
+- Raid Tools: the Hyjal Summit and The Barrow Deeps boss timers and debuff sounds are taken out
+  while they are tuned; any you edited stay (/nf raid, Raids).
+
+### Fixed
+- Raid Tools: opening a boss with a reminder group, such as Hyjal Summit's or The Barrow Deeps'
+  shipped timers, no longer shows a Lua error (/nf raid, Raids).
+
+## 1.9.6
+
+### Added
+- Raid Tools: Boss Bars draw the game's boss timeline as bars in raids, and a bar moves to a bigger
+  Emphasized Boss Bars display in its last 10 seconds; off by default (/nf raid, Reminders, Boss Bars).
+- Dungeon Journal: a Runs Tab switch hides the Journal's Runs tab and keeps the Run Panel; its Open in
+  Journal button still shows a run (/nf, Dungeon Journal, Journal, Run Panel, Runs Tab).
+- Raid Tools: placing the reminders shows the screen grid, and each kind of reminder has X Offset and
+  Y Offset to set its spot exactly, counted from the middle of the screen (/nf raid, Reminder Options,
+  Text, Bar, Icon or Circle Reminders, Position).
+- Blessings: Hide in Combat hides the Blessing Bar while you are in combat; the Next Blessing key
+  bindings still work (/nf, Blessings, Settings, Visibility).
+- Raid Tools: Hyjal Summit ships boss timers for every boss with steady timings in logged kills: whole
+  fights for Bandalar, Priestess of the Eclipse, Tracker Stillwind (with its Berserk, said at 30 and 10
+  seconds) and Council of Thorns, each other boss's opening casts, and the Wild King's last phase and
+  Nythus's Unstable Dream timed from their long casts, as bars with tank hits shown only to tanks. Debuff
+  sounds say Move Out when Lunar Mark, Umbral Mark, Reeking Miasma, Fixate or Assimilation lands on you,
+  and tell tanks to use a defensive on Dire Laceration. Both are groups you can turn off (/nf raid,
+  Raids, Hyjal Summit).
+- Raid Tools: The Barrow Deeps ships boss timers from logged kills: whole fights for Well of Sorrow
+  (with its Berserk, said at 30 and 10 seconds), Amethrax and Khalith the Dreadspinner, and the opening
+  casts of Elder Tangleclaw and Chillhowl, as bars with tank hits shown only to tanks. Debuff sounds say
+  Move Out when Power Overwhelming, Unstable Amethyst, Fixate, Blizzard or Snowdrift lands on you (/nf
+  raid, Raids, The Barrow Deeps).
+- Raid Tools: a reminder can fire on a Boss Long Cast, any boss cast still going after the seconds you
+  set, and an emote reminder with no text fires on any boss emote or yell, even when the game hides
+  the words (/nf raid, Raids, a reminder, Trigger).
+- Raid Tools: the Encounter Power Bar shows a boss fight's extra power bar as a bar you can move, with
+  its value and max, in raids only; place it in Size and Move (/nf raid, Reminder Options, Encounter
+  Power Bar).
+- Raid Tools: the Raid Role Check says your raid role as you enter a raid, and warns you on screen when
+  you have none, so you can set it before the pull; it also shows the raid's difficulty on screen,
+  which Show Raid Difficulty turns off (/nf raid, Reminder Options, Raid Role Check).
+- Raid Tools: Boss Debuffs on Me shows icons for the boss debuffs on you in raids, and Tank Debuffs shows
+  a tank the boss debuffs on themselves and the other tanks side by side, to see when to swap; both are
+  off until turned on and placed with Size and Move (/nf raid, Raid Tools, Boss Debuffs).
+- Raid Tools: the Hyjal Summit and The Barrow Deeps boss cards show a portrait of each boss (/nf
+  raid, Raids).
+- Raid Tools: the Time-Lost Battalion card shows a portrait too (/nf raid, Raids, Hyjal Summit).
+- Raid Cooldowns - track the group's raid cooldowns, with per-class spell picks (/nf, Raid
+  Cooldowns, Cooldown List)
+- Power Infusion and Innervate request popups and macros (/nf, Raid Cooldowns, PI & Innervate)
+- AOE taunt countdown alerts (/nf, Raid Cooldowns, Taunt Alerts)
+- Interrupt rotation box from a note block, with cast bar, sound and practice mode (/nf, Raid
+  Cooldowns, Interrupts)
+- Text X and Y offsets for Bar, Icon and Circle reminders (/nf, Raid Tools, Bar, Icon or Circle
+  Reminders)
+- Tenths of a Second toggle to show reminder and taunt countdowns in whole seconds (/nf, Raid Tools,
+  Size and Move)
+
+### Changed
+- Dungeon Journal: raids have their own Raids tab, to the right of Dungeons, so the Dungeons tab lists
+  only dungeons.
+- Dungeon Journal: Onyxia's Lair, The Barrow Deeps and Hyjal Summit show their boss loot, with drop
+  chances where enough kills are counted.
+- Raid Tools: Chillhowl, Elder Tangleclaw, Khalith the Dreadspinner, Well of Sorrow and Amethrax list
+  the abilities they cast in logged pulls, so their reminders can be made from them, and every Barrow
+  Deeps boss now has its encounter ID, so its reminders fire in any game language (/nf raid, Raids,
+  The Barrow Deeps).
+- the reminder editor no longer has a Group field or a Boss Cast trigger, says TTS instead of Speak,
+  and stays on the open tab (/nf, Raid Tools, Raids)
+- Professions: Highest Profit and Highest ROI in the recipe list's Filter > Sort also order the
+  unlearned recipes inside each of their groups, the most profitable first.
+
+### Fixed
+- The Market: Route on Writs to Hand In goes round the writs you carry, and no longer sends you to
+  a writs plan's taker you have nothing for.
+- Raid Tools: Raid List items you don't carry no longer show as "Item 12451" instead of their name.
+- Raid Tools: reminders set to grow up no longer cover their mover while placing them; the mover sits
+  below them instead.
+- Dungeon Journal: inside a dungeon, its map on the world map opens again on the floor you last
+  looked at, instead of going back to the first floor each time you press M.
+- Profiles: an imported profile keeps the spot of Roll Bars, the Damage Meter and other frames you
+  moved.
+- Group Finder: a group's playstyle (Relaxed, Learning and the others) no longer sits on top of its
+  member squares.
+- the reminders' Edit panel opened behind the sample reminders (/nf, Raid Tools, Size and Move)
+- The Market: Upgrades leaves out gear with a requirement you do not meet, such as a profession
+  skill, reputation, class or race.
+- Run Panel: in compact mode, right-click a boss face for its loot, and click it to open it in the
+  Journal, as on the full panel.
+- Group Finder Roles: Group Invite works on the row you pick, and the list no longer runs into the
+  buttons below it. (QoL > Questing & Group > Group Finder Roles)
+
+## 1.9.5
+
+### Added
+- Raid Tools: Naowh's boss reminders can come with the addon and are added to yours. Change or delete
+  them as you like; a new version only updates the ones you left alone, and a deleted one stays gone
+  until you press Restore (/nf raid, Reminder Options, Naowh's Presets).
+
+### Changed
+- Raid Tools: ten Hyjal Summit bosses now list the abilities they cast in real pulls, so Bandalar,
+  Time-Lost Battalion and Ancient of Decay are no longer empty and the others drop journal spells the
+  fight never uses (/nf raid, Raids, Hyjal Summit).
+- Dungeon Journal: boss loot updated from the latest Forever loot lists.
+- Character window: the enchant beside a slot drops the game's "Enchanted:" and uses short stat
+  names, so an armor kit reads "+6 SP, +40 Armor" and "+6 Intellect, +5 Spirit" reads "+6 Int, +5 Spi".
+
+## 1.9.4
+
+### Added
+- Top Bar: the FPS / MS readout can show world latency in place of home latency. /nf → QoL →
+  Interface → Top Bar → FPS / MS → Latency.
+- Raid Tools: eight Hyjal Summit bosses now list their abilities, ready to turn into reminders (/nf
+  raid, Raids, Hyjal Summit).
+- Raid Tools: Hyjal Summit bosses now have their encounter IDs, so reminders fire at the right pull,
+  and three more bosses list their abilities (/nf raid, Raids, Hyjal Summit).
+- Raid Tools: Amethrax, Elder Tangleclaw and Sonya Darkhallow in the Barrow Deeps now have their
+  encounter IDs, so their reminders fire at the right pull (/nf raid, Raids, The Barrow Deeps).
+- Professions: Hide Merchant's Favor in the profession window's Filter menu, and a Merchant's Favor
+  switch in Recipes to Learn's Filter menu, to leave out the recipes the supply vendors sell for
+  Merchant's Favor.
+- The Market: Farm has a Loop every spot filter, so a loop runs through every herb, vein or camp in
+  the zone instead of only its richest 25. Market > Farm, filters under the zone list.
+- The Market: drag across a zone's map on Farm to loop only the spots inside that area, kept for
+  next time. Right-click the map to clear it. Market > Farm, the zone's map.
+- Group Finder: Search All Languages makes Refresh find groups listed in every language, not only
+  your game's. (Utilities > Group Finder > On the Group Finder)
+- Restock Reminder: right-click it to hide it until you next enter or leave a town (/nf > Bags, Loot
+  & Mail > Restock > Restock Reminder).
+
+### Changed
+- Raid Tools: Anara Chillwind is now Priestess of the Eclipse and Elder Minderel is The Restoration
+  of Ala'ro, as the game names those fights; reminders made for them move over.
+- Raid Tools: Hyjal Summit's bosses are listed in the order you meet them (/nf raid, Raids, Hyjal
+  Summit).
+- The Market: on Farm, clicking herb and vein pins picks several items to loop together, so you can
+  loop two ores and leave out a third. Click a picked one again to take it off. Market > Farm, click
+  a pin on the zone's map.
+- Raid Tools: the first Barrow Deeps boss is now Chillhowl, as the game names the fight, and its
+  reminders fire at the right pull; reminders made for Deepscar Matriarch move over (/nf raid,
+  Raids, The Barrow Deeps).
+
+### Fixed
+- Waypoint Pin: the pin and its arrow cost less to draw every frame.
+- Dungeon Quest Tracker: in a group it no longer redraws on every party quest change, roster change
+  or loot that leaves it the same.
+- Run Panel: money, XP, loot and trash kills in a run update its numbers without redrawing the whole
+  panel.
+- The character window now shows what armor kits and weapon chains do beside the slot, instead of
+  just "Enchanted", and shows the enchant on your legs (/nf, Character & Gear, Character & Inspect,
+  Enchant Text).
+
+## 1.9.3
+
+### Added
+- Raid Tools: the Raid List can open each time you enter a city or town (/nf > Raiding > Raid Tools
+  > Raid List > Open It > When I Enter a City or Town).
+- Run Panel: right-click a boss to see its loot at your mouse; right-click it again to close it
+  (/nf, Dungeon Journal, Journal, Run Panel).
+- Buff Reminders: choose which elixir, scroll and Other Buffs groups remind you (/nf > Buffs &
+  Consumables > Buff Reminders > Elixirs to Remind, Scrolls to Remind, Other Buffs to Remind).
+- Professions: Price History (Buying and Selling, off) shows the chosen recipe's item's average
+  price over the last 7 days, how much it moved, and a line of its price and craft cost over two
+  weeks; Alt-click the recipe's icon or a reagent opens its Price Graph.
+- The Market: Craft Cost Line (Bags & Tooltips, off) draws what an item you can craft cost to make
+  each day on Price Graph and the item charts, with the day's profit after the cut on hover.
+
+### Removed
+- Raid Tools: the Raid List's At a Day and Time choice is gone; a list set to it opens when you join a raid
+  instead.
+
+### Changed
+- Group Finder Roles: right-click a player's listing to invite them. Send Message and Report aren't
+  offered while the role tabs show, so the chat box stays safe. (QoL > Questing & Group > Group
+  Finder Roles)
+- Raid Tools: Share With the Raid is gone, and boss reminders a raid leader sent you are cleared.
+  Use Export and Import to share reminders (/nf > Raiding > Reminders).
+- Dungeon Journal: its data is updated to WoW Forever build 1.60.1.71346.
+
+### Fixed
+- Character panel: a spell power enchant beside a slot reads "+65 Spell Power" (a healing one, its
+  healing) instead of both numbers, and long enchant text is cut short to stay inside the window.
+- Raid Tools: Edit beside an unlocked display opens its settings instead of erroring.
+- Glimmer: with every Light Up option off, Enable Interact Key is no longer turned on at each login, and
+  Quest Item Sparkle keeps working (/nf > Map & Travel > Object Highlights > Objects).
+- Group Finder Roles: no more Group Finder Lua errors in battlegrounds. (QoL > Questing & Group >
+  Group Finder Roles)
+- Find Treasure and Find Minerals reminders no longer hide each other; Find Treasure can be on
+  alongside your other tracking.
+- Town Map: with the Gamepad interface style, clicking a zone exit or dock pin on the world map no
+  longer risks blocked-action errors from the controller's action bar.
+- Group Finder Roles: listing a group no longer gets the Group Finder's search blocked. Rows are
+  compact again. (QoL > Questing & Group > Group Finder Roles)
+- The Market's Farm tab no longer rates zones with Black Lotus spawns, such as Burning Steppes and
+  Silithus, far above what they earn an hour.
+- Boat and Zeppelin Timers: the Moonspray, Powderfuse Port - Steamwheedle Port and Zephras Isle -
+  Dalaran countdowns no longer drift away from the ship.
+- Raids and parties no longer stutter when other players change specialization.
+- Boat and Zeppelin Timers: the Stormwind Harbor - Auberdine boat no longer shows "Arrives in" while
+  it is docked at Stormwind, and its countdown no longer drifts.
+
+## 1.9.2
+
+### Added
+- Dungeon Journal: the Runs tab shows each run's loot value (coins plus your loot at its vendor or
+  auction price), with an average, a per-hour rate, an all-runs total and each item's price. /nf,
+  Dungeon Journal, Journal, Run Panel, then the Journal's Runs tab.
+- Group Finder Roles: class picks on the Players tab show only, or hide, players of a class.
+- Raid Tools: boss reminders as text, bars, icons or circles, timed from the pull and spoken or with
+  a sound, with Export and Import (/nf > Raiding > Reminders).
+- Raid Tools: with BigWigs loaded, reminders set for a later phase start when the boss reaches that
+  stage (/nf > Raiding > Reminders > a reminder > Basics > Phases).
+- Raid Tools: a Marker Bar with raid markers, Ready Check and Pull Timer, and the Raid List of raid
+  consumables counted in your bags and bank (/nf > Raiding > Raid Tools).
+- Raid Tools: Share With the Raid sends the raid leader's boss reminders to everyone on a ready
+  check or pull timer, and to raiders who join later (/nf > Reminders > Reminder Options > Share
+  With the Raid).
+- Raid Tools: boss reminders can fire on a boss's cast (every cast, or picked ones such as 1,3 or
+  odd) or on a boss emote or yell (/nf > Reminders > a raid > a reminder > Trigger).
+- Raid Tools: a boss reminder can play its sound when its debuff lands on you or fades (/nf >
+  Reminders > a raid > a reminder > Sound).
+- Auction Prices: Guild Price Data uses prices your guild shares when your own scan is over an hour
+  old (QoL > Loot & Items > Auction Prices > Guild Price Data).
+
+### Changed
+- The Auctionator Prices and TSM Prices tooltips say they can also read another addon answering the
+  same price API.
+- Group Finder Roles: Groups and Players tabs replace the collapsible headers, and rows are more
+  compact.
+
+### Fixed
+- Enemy Team: entering a battleground no longer throws an error. The list fills in as the game sends
+  the scoreboard.
+- Junk Marker: grey items now sell at the vendor without marking them first. A new Grey Items rule,
+  on by default, counts every grey item with a sell price as junk; Alt-click one to keep it
+  (/nf > QoL > Loot & Items > Junk Marker > Rules).
+- The Market: the Sniper's Buy button now shows what it will buy and for how much. It was blank,
+  so it was easy to miss.
+- Badges: scrolling the guild roster no longer throws a secret-value error on rows with a badge.
+- The Market: Upgrades now weighs each "of the" version of an item on its own and names the best one
+  under your price, and in the full window a click lists only that version (Market > Buy >
+  Upgrades).
+- PvP: the PvP switch now sits above every section of the PvP category and on each of its pages,
+  since it turns every PvP feature on or off (/nf pvp).
+- Auctionator Prices is offered whenever an addon answers Auctionator's price API, not only when
+  Auctionator itself is enabled.
+- Consumable Bar: Manual Crowd Pummeler can go on the Consumable Bar, under Other Consumables.
+- Shopping List: Add to List only adds the materials you still need, leaving out what is already in
+  your bags.
+- Group Finder Roles: players who signed up for more than one role show under each role you pick.
+- Group Finder Roles: "Groups need" counts UBRS as holding 2 tanks and 2 healers, and 5-player
+  dungeons 1 of each.
+- Group Finder Roles: refreshing removes delisted groups.
+- Mute Sounds: Mechanostrider now also silences the mount's footsteps (/nf > Interface > Declutter >
+  Mute Sounds).
+- BiS List: rankings, Pre-raid BiS, generated lists and the Quests tab no longer offer quest rewards
+  or quests only the other faction can get.
+
+## 1.9.1
+
+### Added
+- Dungeon Journal: Run Sharing. Export a run as a string, import someone else's, and pick which run
+  the Run Panel compares against, from a run's right-click menu and Import Run on the Runs tab. Turn
+  it on in /nf, Dungeon Journal, Journal, Run Panel.
+- Dungeon Journal: Follow the Group Leader's Run. Your run starts with the party leader's first pull
+  and ends when they reset the dungeon. Turn it on in /nf, Dungeon Journal, Journal, Run Panel.
+- The Market: clicking an auction on My Auctions, or an item on Disenchant Deals, now searches the
+  auction house for it.
+
+### Fixed
+- Professions: Link's tooltip now says to open a chat box first, such as a whisper or /g, to put
+  your profession's link in it.
+- The Market: when one craft makes more than one item, the tooltip's Materials line now says how
+  many it makes, so its price no longer looks doubled.
+- Professions: recipes with no reagents, like Reagent Economy poisons, craft one per click. The game
+  makes only one at a time, so Create All no longer promises a full batch.
+- Minimap Buttons now gathers addon minimap buttons that don't use the usual minimap button library,
+  which stayed on the minimap before (/nf > QoL > Interface > Minimap Buttons).
+- Glimmer: NPCs you walk past no longer get the speech-bubble interact icon. Ore, herbs and chests
+  keep theirs.
+- Dungeon Journal: Wintersaber Trainers is on the Reputation tab, with Rivern Frostwind's quests.
+
+## 1.9.0
+
+### Added
+- The Market: click a writ in a picked zone on the Writs tab to leave it out of plans; click it
+  again to put it back.
+- The Market: writs whose customer isn't known get their own Customer Unknown zone on the Writs tab.
+- The Market: the writ hand-in panel shows the rank your carried writs will reach.
+- The Market: a Buy button under a Crates & Writs plan's shopping list checks live prices and buys
+  what's left one press at a time, asking for a second press when a price looks wrong (/nf > The
+  Market > Crates & Writs > Buy Up To and Ask Above Usual).
+- Character Panel: each enchanted slot shows its enchant beside it in green, such as +4 Stats, and
+  Missing Enchants (off by default) shows No enchant in red beside a slot that could be enchanted
+  (/nf > Character & Gear > Character & Inspect > Slot Marks > Enchant Text, Missing Enchants).
+- Dungeon Journal: Group Quests by Zone on the Quest Tracker's Quests card lists the tracker's
+  quests under the zone where each one is picked up.
+- Professions: Shift-click an item in Disenchant Deals or Search Favorites AH to put its name in the
+  auction house search box (or link it in an open chat box), or to search the auction house for it
+  with Shift-Click Searches AH on; Ctrl-click to try it on.
+- Professions: with your chat box open, the Link button puts your profession's link in your message
+  so you can type around it; with chat closed it still opens the Post in chat menu.
+- Buffs & Consumables: hover the Mage Armor reminder to pick Mage Armor or Ice Armor (/nf > Buffs &
+  Consumables > Buff Reminders > Personal Buffs to Remind).
+- Mute Sounds: silence the auction house bell, the spell fizzle, the mechanostrider and the /chicken
+  emote, each off by default (/nf > Interface > Declutter > Mute Sounds).
+- Mail & Alts: Quick Attach can attach all your unbound consumables (/nf > Bags, Loot & Mail > Loot
+  > Looting, Vendors & Mail > Mail & Alts > Quick Attach).
+- Buffs & Consumables: Shadow Protection can be picked as a raid buff reminder, off by default (/nf
+  > Buffs & Consumables > Buff Reminders > Raid Buffs to Remind).
+- Mana Efficiency: Power Word: Shield shows its absorb per mana, as healing per mana.
+- Auto Accept: accept summons (once you leave combat) and resurrections (from your group, or
+  anyone), and release in battlegrounds, each off by default (/nf > Dungeons & Groups > Group Tools
+  > Auto Accept).
+- Profiles: Forget a Character removes a deleted or unused character from the profile list and
+  clears everything saved for it (/nf > Profiles).
+- Battleground Timers: bars for the spirit healer's next resurrection, the flags returning in
+  Warsong Gulch, the time left to enter a ready battleground and the time until the gates open. Turn
+  it on in /nf under PvP > Battlegrounds > Battleground Timers.
+- Crosshair: Only Out of Melee Range, and Show in the World, Dungeons and Raids, and Battlegrounds
+  (/nf > Combat > Cursor & Crosshair > Crosshair > When).
+- Dungeon Journal: the search finds a dungeon by its name or a short name such as bfd, sm cath, brd
+  or ubrs, and a quest's reward by the item's name. /nfdj <dungeon> opens that dungeon.
+- Skill-up Plan to 300: plans any crafting profession through every rank to 300, with "train the
+  next rank" steps and their level, and works with the profession window closed or for a profession
+  you don't have. Turn it on in /nf > Professions > Settings, then open it with /nf skillup
+  <profession> or Plan to 300 on the Skill-up Plan.
+- Plan Recipes You Can Buy (Skill-up Plan to 300's Options): also plans vendor recipes of your
+  faction and recipes on the auction house, at their price.
+- Dungeon Journal: a quest you have not picked up shows what it asks for on its hover card and in
+  its details, in your language (/nf > Dungeon Journal).
+- Decline Requests: turns down duels and party invites, with friends, guild and Group Finder invites
+  let through (/nf > Dungeons & Groups > Group Tools > Decline Requests).
+- Dungeon Journal: Undermine Reals marks the bosses that still drop a Tarnished Undermine Real today
+  on their cards and in the Run Panel, lists what the Undermine Trader sells on Booty Bay's page,
+  and adds his price to item tooltips. Turn it on in /nf, Dungeon Journal, Journal, Undermine Reals.
+- Task List: a small window of ready profession cooldowns and mail waiting across your characters,
+  and optionally your Shopping List (/nf > Bags, Loot & Mail > Loot > Task List).
+- Watch List: Opacity for the window's background, and Solid on Hover to make it solid while you
+  point at it (/nf > Leveling & Training > Experience > Watch List).
+- Ledger: an Items tab with each item's average buy and sell price, the profit on what you resold,
+  and how much of what you posted sold, expired or was cancelled (/market > Ledger > Items, with
+  Record Gold on in /nf > The Market > Ledger).
+- Item tooltips can show your average buy price, your sell rate, and how many of your auctions sold
+  and expired (/nf > The Market > Bags & Tooltips).
+- Gathering Plan: a Gather tab in the Crafting Queue lists where each missing material is (bags,
+  bank, your other characters, a vendor or the auction house), with a Take button at the bank and a
+  waypoint to the nearest vendor (/nf > Professions > Crafting Queue > Gathering Plan).
+- Sniper: keeps reading the auction house for listings under a share of their median price or below
+  what a vendor pays, and buys one with a press (/market > Buy > Sniper, settings in /nf > The
+  Market > Sniper).
+- Item groups in The Market with floor, normal and ceiling prices, keep and post limits per group, a
+  Post Group button, and Cancel Undercut that never reposts below a group's floor (/market >
+  Groups).
+- Mail by Group: send your Market item groups to your alts from the mailbox, one letter per press of
+  Send Groups, keeping as many of each item as you choose (/nf > Bags, Loot & Mail > Loot > Looting,
+  Vendors & Mail > Mail by Group, then Group Rules).
+- Bank by Group: restock your bags from the bank, store items by Market group, and empty and restore
+  your bags at the bank (/nf > Bags, Loot & Mail > Bags & Junk > Bank by Group).
+- The Market: Fills Crates and Writs names the Waylaid Crates and Craftsman's Writs a material fills
+  on its tooltip (/nf The Market > Tooltip Lines).
+- The Market: Search All runs every search on a saved list and shows each item found once, at its
+  cheapest price, with how many are listed; a search's Max Price applies there (Buy > Searches, pick
+  a list).
+- Run Panel: End This Run at the bottom of the panel stops the run and starts a new one from your
+  next pull.
+- Run Panel: Lock Window keeps the panel from being dragged. /nf > Dungeons & Groups > Dungeon
+  Journal > Run Panel.
+- Run Panel: a key binding to show or hide it, under Naowh Forever in Key Bindings, or on the Run
+  Panel card in /nf > Dungeons & Groups > Dungeon Journal.
+- Pet Tracker: Warn While Unhappy warns while your hunter pet is unhappy. Off by default. (QoL >
+  Combat > Pet Tracker > Warn While Unhappy)
+- Restock Reminder: Hunter Ammo can also remind you outside towns, out of combat. Off by default.
+  (QoL > Loot & Items > Restock Reminder > Also Outside Towns)
+- Restock Reminder: Soul Shard Reminder warns a warlock anywhere, out of combat, when Soul Shards
+  run low. Off by default. (QoL > Loot & Items > Restock Reminder > Soul Shard Reminder)
+- Gear Reminders: Missing Weapon Reminder shows an icon while you have no weapon equipped, or no
+  ranged weapon as a hunter. Off by default. (QoL > Loot & Items > Gear Reminders > Missing Weapon
+  Reminder)
+- Buff Reminders: a Paladin Aura reminder shows while none of your own auras is up. A click casts
+  the aura you last had up, and hovering lets you pick another. Off by default. (AuraBuffs > Buffs &
+  Consumables > Personal Buffs to Remind > Paladin Aura)
+- Trainer Popup and the Action Bars Bar Check list macros on your bars that name a lower rank, such
+  as Heal(Rank 1), so you can edit them (Update Bars leaves macros alone). Find it in /nf > QoL > XP
+  > Trainer Popup, and /nf bars.
+- Guild Crafters: guildmates running Naowh Forever share their recipes, item tooltips say who in
+  your guild can make it, and a Guild button on the profession window lists them (/nf > Crafting &
+  Market > Crafting > Guild Crafters).
+- Alts on Recipe Tooltips: a recipe item's tooltip lists which of your alts know the recipe, can
+  learn it now, or need more skill or the next rank first. Turn it on in /nf > Professions >
+  Settings, under Your Alts' Professions.
+- Map: Full Color Map shows the parts of the world map you haven't explored in full color, as if you
+  had (/nf > Map & Travel > World Map > Unexplored Areas).
+- Saved Quest Rewards: Confirm All confirms every reward marked Not confirmed for your class at
+  once, after asking (/nf > QoL > Questing & Group > Open Saved Rewards).
+- Dungeon Journal: PvP Guide (off by default) adds to the PvP Rank page your class's Premier PvP
+  gear with its Honor and Mark costs and the epic each piece becomes, Field of Honor, Legacy Points
+  from PvP, Gurubashi Arena and each battleground's level brackets. Turn it on in /nf > Dungeon
+  Journal > Dungeon Pages > PvP Guide.
+- Action Bars: Spells on No Bar (off by default) names the spells you know that are on none of your
+  bars in one chat line, once a login. Turn it on in /nf > Action Bars & Macros > Bar Options >
+  Spells on No Bar.
+- Buff Reminders: Personal Buff Timers keep your class buff icons on screen with their time left, so
+  a buff that drops in combat shows again (/nfbuffs > Personal Buffs > Personal Buff Timers).
+- Battleground History: keeps each battleground you finish with your killing blows, honorable kills,
+  deaths, honor, damage, healing and the battleground's own stats, and shows your win rate and honor
+  per hour in each, plus your recent matches (PvP > Battlegrounds > Battleground History).
+- Top Bar: data texts for Gold across your characters on the realm, free Bag Slots, Durability and
+  XP per Hour, each switched on by itself, with their details in the tooltip (/nf > Interface > Top
+  Bar > Buttons).
+- Game Windows: drag the character, spellbook, merchant, bags, mail, trainer and other game windows
+  by their title bar, and Ctrl+scroll over it to resize them; kept per account, reset with /nf
+  windows reset (/nf > Interface > Advanced > Game Windows).
+- `/nf way` (and `/way`, when no other addon has it) takes a zone name, a `#mapID` or `here`, and
+  several pasted `/way` lines become one route.
+- Dungeon Journal: Party Quest Grid, which shows which of a dungeon's quests each group member has,
+  has done or can pick up. Members with Naowh Forever share their state with each other. Turn it on
+  in /nf, Dungeon Journal, Quest Tracker, Quests.
+- Dungeon Journal: Pick Up All on Dungeon Quests, a waypoint route to every quest giver for the
+  dungeon, nearest first. Turn it on in /nf, Dungeon Journal, Quest Tracker, Quests.
+- Battleground Timers: Captures counts down each base, tower or graveyard under attack in Arathi
+  Basin, Alterac Valley and the Darkspear Islands, from the second capture you see there on. (/nf >
+  PvP > Battlegrounds > Battleground Timers > Captures)
+- Battleground Timers: Win Estimate shows which side wins Arathi Basin and how soon at the current
+  pace. (/nf > PvP > Battlegrounds > Battleground Timers > Win Estimate)
+- Dungeon Journal: each dungeon quest shows the experience it gives you, and a dungeon's quest list
+  the level you would reach by handing them in (/nf > Dungeon Journal).
+- Dungeon Journal: Fold Shared Loot lists the random drops several bosses share (the leather helms
+  and their patterns, Linken's Boots of Iron) once per dungeon under Shared Loot, not under every
+  boss. Turn it on in the Journal's Filters menu, or /nf > Dungeon Journal > What it lists.
+- Gear Sets: a set can have a spec (Gear Sets window > More > Spec). Stat Weights tooltips weigh
+  that spec against the set instead of what you wear, off-specs included.
+- Gear & Trinkets: Weigh by the Set's Spec makes putting on a set with a spec switch the spec Stat
+  Weights uses (Settings > Gear & Trinkets > Equipping).
+- BiS List: Gear Set Marks puts a hanger on bag items that are in one of your gear sets (Settings >
+  BiS List > Marks on Items).
+- BiS List: Planned Enchants gives each pick an enchant (the best for it, or one you pick by
+  clicking it), counted in the Gear Score card's stats (Settings > BiS List > Lists > Planned
+  Enchants).
+- Training Planner: a Beasts tab for hunters lists which beasts teach each rank of a pet ability,
+  their level and zone, with a waypoint to each. Turn it on in /nf > Training Planner > Settings >
+  On the Way > Beasts Tab.
+- Flag Carriers: see who carries each flag in Warsong Gulch and click a name to target them (English
+  clients). Turn it on in /nf under PvP > Battlegrounds > Flag Carriers.
+- Enemy Team: a compact list of the enemy team from the battleground scoreboard; click a name to
+  target them. Turn it on in /nf under PvP > Battlegrounds > Enemy Team.
+- Mail & Alts: Mark Items for the Mail adds Mail to the Junk Marker's Alt-click cycle; marked items
+  are attached when you open the mailbox's Send tab (/nf > Bags, Loot & Mail > Loot > Looting,
+  Vendors & Mail > Mail & Alts > Mark Items for the Mail).
+- Writ Zones: an arrow on each zone shows its writs with what each costs, and a switch on each writ
+  leaves it out of plans (The Market > Writs).
+
+### Changed
+- Dungeon Journal: the Show Chain menu marks finished steps with a green check.
+- Dungeon Journal: Item Sets lists each Tier 0.5 set once per role (tank, healer, caster, melee), as
+  Forever has them, each with its own pieces. Turn on Item Sets in /nf > Dungeon Journal, then open
+  it from the Journal's title bar or with /nf sets.
+- Crates & Writs: when a buy fails because the auction was already gone, a higher price now asks you
+  to confirm before buying, and a dearer quote shows in the item's row (The Market > Buy > Orders,
+  Buy button).
+
+### Fixed
+- Racial and Class Tracking and the Professions Tracking Reminder no longer ask for each other's
+  tracking in turn; neither shows while you are tracking something.
+- The Market: Craftsman's Writ: Big Bronze Knife now has its customer, "Plucky" Johnson in the
+  Shimmering Flats, so Crates & Writs plans and routes include it (/nf > The Market > Crates &
+  Writs).
+- Run Panel: the full panel and the end-of-run summary now show Loot value (gold plus your items at
+  the better of vendor or auction price) beside Gold, and each item in the summary lists its price.
+- Buff Reminders: Elixir of the Mongoose and Greater Agility are one elixir reminder, Juju Power
+  shares the Strength elixirs' and Juju Might the Firewaters' (Buffs & Consumables).
+- Blessings: the Blessing Bar's class buttons now update in combat for blessings cast from the bar,
+  your action bars or macros.
+- Dungeon Journal: a chained quest's count shows how far into its chain you have got (0/29 before
+  you start), not where the dungeon quest sits in it.
+- Consumable Bar: Crystal Charge can go on the bar, as an Explosive.
+- Professions: the Create number box counts down as a batch crafts and returns to 1 when it is done.
+- Stat Weights: Automatic follows a dual spec switch at once, with the gear upgrades, instead of
+  after a /reload.
+- Settings: a card's pinned preview no longer lets the settings scrolling under it show through
+  around its tabs on the Forever skin (/nf > Combat > Meters & Alerts, Threat Meter).
+- Discovery: the Attunement Quests map pins no longer throw Lua errors every time the world map
+  opens when the Discovery Data addon is turned off.
+- Map: Zone Exits now has arrows between Redridge Mountains and Duskwood, and Redridge's arrow to
+  Elwynn Forest is on the road that goes there.
+- Buff Reminders: a First Aid Kit, Incense Candle, Faction Banner or Enchanted Lute buff from your
+  camp now counts as Fortitude, Arcane Intellect, Divine Spirit or Mark of the Wild, so Raid Buff
+  Reminders stop asking for them. (AuraBuffs > Buffs & Consumables > Raid Buff Reminders)
+- Tooltips: Spell and Item IDs now show when you hover a macro on your action bars.
+- Consumable Bar: a stone or oil set to Hide After Use is no longer hidden by Windfury or a poison
+  on the same weapon.
+- The Market: clicking an empty bag slot at the auction house no longer causes a Lua error.
+- Dungeon Journal: inside Dire Maul - West (or East), the world map shows that wing's map and page
+  once you see one of its bosses, not North's.
+- Threat Meter: the Font Size slider changes the row text again when the meter is narrow (/nf >
+  Threat Meter > Text).
+- Buff Reminders: the Elemental Attractor reminder no longer shows while you are dead or a ghost.
+- BiS List: rankings, Pre-raid BiS and generated lists no longer offer gear only the other faction
+  can buy or earn.
+- Journeys: a journey to a map pin now ends at the Waypoint Pin's Arrival Distance instead of only
+  when you stand on the spot (/nf > QoL > Interface > Waypoint Pin).
+- Journeys: boats and zeppelins are planned from the Boat and Zeppelin Timers' real departures when
+  the ship is timed, and the Journey card shows when it leaves (Map & Travel > Boat and Zeppelin
+  Timers must be on).
+- Settings: a card's preview scrolls with its settings instead of staying at the top and covering
+  them (/nf > Combat > Meters & Alerts).
+- Professions: Create All and Create now work for recipes with no reagents, such as poisons with the
+  Reagent Economy trait, instead of showing (0) or stopping after one.
+- The Market: a writs plan's Buy no longer buys a writ's goods while the writ is not on the auction
+  house, or the writ while its goods are not; the row says what it waits for (Buy > Orders > Plan).
+- Action Bars: spells on your stance bar and in flyouts are no longer listed as spells on no bar.
+- Journeys: flights are timed from the times the Flight Timer has learned on your flights, not only
+  from their length.
+- Flight Timer: a /reload or relog mid-flight keeps the flight's route and time left instead of an
+  empty bar (Map & Travel > Flight Timer).
+- Ledger: a sold auction's Avg Sell and Profit no longer include the deposit you get back, which now
+  shows in Other as Auction Fees; Profit counts only as many items as you bought, and forgetting a
+  character on the Profiles page updates the tooltip lines.
+- Task List: cooldowns that were ready together are a row each instead of one "and 3 more" row; only
+  cooldowns that share a timer are grouped.
+- Task List: mail counts only letters that are unread or have items or gold attached, not old read
+  letters.
+- Task List: clicking your mail row opens Find on a mailbox search, nearest first, instead of
+  whatever you searched last.
+- Market > Groups: % of Market Value floors and ceilings now use the auction house's median price,
+  so a single cheap listing, or your own search, can no longer pull the floor down to it.
+- Market > Sell: grouped items never post under their floor through Post at Normal, over the
+  ceiling, or with nobody selling.
+- Market > Sell: a grouped item whose % floor has no price yet is held as "No price for its floor"
+  instead of posting with no floor. My Auctions no longer offers it for cancel.
+- Market > Groups: renaming or deleting a group during Post Group no longer leaves Post Group on the
+  old name.
+- Bank by Group: Empty Bags no longer banks your Hearthstone, profession tools (Mining Pick, Fishing
+  Pole, Blacksmith Hammer and the like) or ammo.
+- Bank by Group and Bank Marker: a button pressed while another bank move is running now waits its
+  turn and says so, and Bank Marker's automatic deposit waits quietly, instead of doing nothing.
+- Bank by Group: Restock, Empty and Restore now say why they can't start (combat, an item on your
+  cursor, or the bank can't be used).
+- Market > Buy > Sniper: no longer searches the same listings over and over, and stays well under
+  the auction house's limit on searches.
+- Market > Buy > Sniper: no longer stops on "reading" or "checking" after buying something from
+  Browse while it runs.
+- Market > Buy > Sniper: a failed or slow auction house read no longer empties the list of finds.
+- Market > Buy > Sniper: waits while Blizzard's own buy screen is open instead of searching
+  underneath it.
+- Crafting Queue Gather tab: the Take button now shows at every kind of banker, not only some.
+- Crafting Queue Gather tab: intermediates already in your bank or on your characters (such as bars)
+  are listed to take, instead of the materials to craft them again.
+- Crafting Queue Gather tab: when the bank or your characters cover part of a material, a line under
+  Buy on the Auction House warns that the Shopping List counts only your bags.
+- Crafting Queue Gather tab: item names no longer stay as "Item 12345" until your bags change.
+- Crafting Queue Gather tab: bank counts and Take include the warband bank.
+- The Market: Sell holds a grouped item whose "% of Market Value" rules would use a Market Value
+  over a week old, and says how old it is. Scan Prices to update it. The Groups page shows the
+  Market Value's age under the group's rules.
+
+## 1.8.3
+
+### Added
+- Buff Reminders: Elixir of Giant Growth, the hit foods and Bogling Root remind while carried.
+- The Market: shift-click an item on Items, the Watch List, Buy, Shopping List or the Ledger to link
+  it in chat.
+- The Market: a Writs page lists every zone with Craftsman's Writs, priced from your last scan, on a
+  map you can pick zones from; Plan Zones plans every open writ in them and draws the route. Turn on
+  Crates & Writs in /nf > The Market > Crates & Writs, then open /market > Writs.
+- The Market: Writs to Hand In, a small panel while you carry writs with what each still needs, its
+  time left, your reputation, Open Next (with a key binding) and Route. Turn it on in /nf > The
+  Market > Crates & Writs > Writs to Hand In.
+- Buff Reminders: Hide in Combat hides the reminder row while you are in combat (in Buffs &
+  Consumables).
+- Campfire: Show in Dungeons and Raids keeps the Campfire on screen in dungeons and raids while Camp
+  Benefits is up (Campfire, in Buffs & Consumables).
+- Reputation Bar: Replace XP Bar at Max Level shows your watched faction in the XP Bar's place at
+  max level and leaves the XP Bar on characters still leveling. Turn it on in /nf > Leveling &
+  Training > Experience > Reputation Bar > Replace XP Bar at Max Level.
+- Blessings: Hide Blessed Classes hides a class's button while the whole class is blessed, until
+  someone's blessing runs out (Blessing Bar, Visibility).
+- Healer Mana: Show In can now be set to Dungeons or Raids alone, as well as Dungeons & Raids or Any
+  Group (/nf > QoL > Combat > Healer Mana > Show In).
+- Professions: Favorites at the Top (Settings, Professions, Recipe Window) lists your favourite
+  recipes in their own group at the top of the recipe list.
+
+### Changed
+- Buff Reminders: every consumable group you carry gets its own icon, with no limit, so Elixir of
+  the Mongoose and each Juju show beside your other elixirs (Other Buffs Reminder for the Jujus, in
+  Buffs & Consumables).
+- Buff Reminders: middle-clicking an elixir, scroll or Other Buffs icon hides only that group.
+- The Market: goods bought for a plan count as bought while they wait in the mailbox, and Buy's
+  quantity starts at what the plan still needs.
+
+### Fixed
+- Glimmer: objects stopped lighting up when Enable Interact Key had been turned off in the game's
+  Controls settings; Glimmer now turns it back on at login while it is on. Glimmer is in /nf > Map &
+  Travel > Object Highlights.
+- The Market: Crates & Writs plans take every open writ again, not one per customer a day.
+- Blessings: blessings cast from the Blessing Bar in combat update its class buttons again.
+- Gear & Trinkets: Wear While Mounted and the other automatic swaps no longer leave their set on
+  when the game refuses the swap back or you dismount very quickly.
+- Map Window: after leaving the full screen map, a map you never moved, or a right-click on its
+  title bar, puts it back where the game opens it instead of at the top of the screen.
+
+## 1.8.2
+
+### Added
+- Waypoint Pin can follow another guide addon from the Guide Addons settings.
+- Dungeon Journal: Hide Unconfirmed Quests, in the Journal's filters, leaves those quests out of
+  each dungeon's quests and progress.
+- Map Pins: a new option in QoL > Map & Pins shows pins across every visible zone when a full-map
+  addon is loaded, including when zoomed out. The option starts off.
+- The Market: an Orders view on Buy lists every Waylaid Crate and Craftsman's Writ, least gold per
+  Favor or reputation first, with what you hold and a goal estimate. Turn it on in /nf > The Market
+  > Crates & Writs.
+- Auction Prices: crate and writ tooltip lines show how many of each item you have, bags and bank.
+- Dungeon Journal: right-click a quest and pick Hide Quest to leave it out of the dungeon's quests
+  and progress; turn on Show Hidden Quests in the Journal's filters to see them again and unhide
+  them.
+- The Market: Plan, on Buy's Orders view, picks the Waylaid Crates or Craftsman's Writs that earn
+  the Favor or reputation you set, cheapest or fastest, lists what is left to buy and marks who
+  takes each one on your map. Turn on Crates & Writs in /nf > The Market > Crates & Writs.
+- The Market: Runs, beside Plan, logs what each finished plan cost and what each Coin Pouch paid.
+- The Market: Accept and Hand In accepts a writ when you open it and hands writs and sealed crates
+  in. Turn it on in /nf > The Market > Crates & Writs.
+- The Market: Route, beside a Crates & Writs plan on Buy's Orders view, takes you round who takes
+  each crate or writ, nearest first, rerouting after each hand-in, and names the flight paths near
+  them you have not learned. Turn on Crates & Writs in /nf > The Market > Crates & Writs.
+
+### Changed
+- Buff Reminders: the Mage Armor reminder casts the armor you last had up, Frost, Ice or Mage, at
+  your best rank. /nf > Buffs & Consumables > Buff Reminders > Personal Buffs to Remind
+- Credits and the Stat Weights Import hint have shorter wording.
+
+### Fixed
+- The Market: a Watch List alert in chat shows once for each price instead of repeating every second
+  during a scan.
+- The Market: the Watch List shows a new price for a watched item as soon as a search sees it,
+  instead of after the next scan.
+- Professions: with an item that already has an enchant in Item to enchant, the count and Create All
+  show 1, since the game enchants it only once per Create.
+- Waypoints: the Waypoint Pin no longer throws errors every frame while the game reports no distance
+  to the waypoint.
+- Professions: the window no longer repeats a Lua error after several enchants through trade.
+- Roll Bars: with the rolls moved, an invisible box no longer stays in the middle of the screen
+  blocking clicks on corpses.
+- Professions: recipes Forever doesn't have, with vendors who aren't in the game (like Jornah and
+  Apothecary Quinard), no longer show in the Recipe Finder; Pattern: Phoenix Bindings now shows as a
+  drop from Burning Blade Augur in Desolace.
+- Professions: more recipes Forever doesn't teach, like the old Ahn'Qiraj plan copies, no longer
+  show in the Recipe Finder; Scarlet Quiver shows as the Pin Cushion quest reward.
+- Recipe Finder: plans, patterns and schematics that need a specialization (Armorsmith, Weaponsmith,
+  Dragonscale Leatherworking, Gnomish Engineering and the rest) only show for characters who have
+  it.
+- BiS List and Dungeon Journal: druids count polearms as usable, as on Forever, and Upgrades and BiS
+  Auto picks no longer suggest a polearm before level 20.
+- Dungeon Journal: Dire Maul - North's Gordok Tribute lists all 20 items it can hold with their real
+  chances, and the six of them it listed as trash are only on the chest now.
+- The Run Panel's timer waits at 0:00 when you enter a dungeon and starts on your first pull, so
+  waiting for the group no longer counts.
+- Dungeon Journal: quests only found in the game's data now say (unconfirmed) on their row and hover
+  card.
+- Quest List: Bodley's Components of Importance and Lord Valthalak's Amulet quests that are for two
+  classes show only for those classes, and More Components of Importance no longer counts as closed
+  by The Right Piece of Lord Valthalak's Amulet.
+- Quest List: Covert Extraction shows for both factions and Sisters In Duty for the Alliance only;
+  Rotgath Stonebeard and A Quick Craft show their quest givers and A Quick Craft its objectives,
+  Divine Grace is listed under Ironforge, and Going Home asks for Saving Our Own and Bone Burying
+  first.
+- Professions: the Recipe Finder now lists Formula: Enchant Boots - Speed, sold by Beneris in The
+  Barrens and Alynsia in Redridge Mountains.
+- Professions: the recipe pane no longer goes blank after several enchants through trade.
+- The Market: a Waylaid Crate or Craftsman's Writ you do not carry now includes its own auction
+  price in the Orders view.
+
+## 1.8.1
+
+### Added
+- Training Planner: with Pet Abilities on, a level's view and the search list pet abilities with
+  your class spells, and the level's total counts them (/nftraining, click a level or type in
+  Search).
+- Bulk Buy - Shift-click a vendor item to buy more than one stack (/nf > QoL > Loot & Items >
+  Vendors)
+- UI Clutter: Remove Drunk Blur turns off the blurry screen while you are drunk (/nf > Interface >
+  Declutter).
+- PT Sans font: pick it in any font setting, in Naowh Forever or another addon that uses shared
+  fonts.
+- Vendor Prices Only in the Professions Filter menu prices crafting profit at merchants alone, to
+  find crafts that sell to a vendor at a profit. /nf > Professions window > Filter (needs Crafting
+  Profit on).
+- Flight Point Reminder: Color Flight Masters on the Map shows learned flight masters green and
+  unlearned ones grey on the world map (/nf → QoL → Flights & Boats).
+
+### Changed
+- Dungeon Journal: its data is updated to WoW Forever build 1.60.1.71309.
+- Blessings bar: in combat the class buttons keep counting down and turn red when a blessing runs
+  out, and a blessing you cast mid-fight shows straight away (/nf > Blessings).
+- Recipe, BiS List and skinning data load the first time something needs them, instead of at every
+  login.
+
+### Fixed
+- Roll Bars: after you pick Need or Greed, the roll's result row stays until the roll ends, so you
+  still see the rolls of players who pick later.
+- Buff Reminders: a flask, elixir or other consumable you use in combat clears its reminder straight
+  away instead of after combat (/nf > Buff Reminders).
+- Professions: poison reagents such as Dust of Decay count as vendor items, so the Shopping List
+  buys them at the poison vendor instead of listing them for the auction house.
+- The Market: Upgrades uses TSM's or Auctionator's prices when TSM Prices or Auctionator Prices is
+  on, the same as tooltips (/nf > The Market > Buy > Upgrades).
+- Boat timers: the Southshore - Auberdine boat's countdown no longer drifts behind the ship over a
+  few days.
+- The Market: clicking an item on the Buy tab's Watch List beside Blizzard's auction house now
+  searches for it there, so you can buy it without typing its name.
+- Buff Reminders: a raid buff no longer reminds you about someone whose scroll of that stat is
+  stronger than the rank you can cast.
+
+## 1.8.0
+
+### Added
+- Consumable Timers (Buffs & Consumables > Consumables) keeps food, flask, elixir and scroll icons
+  on screen with their time left, in combat too.
+- Loot Feed: hover the Gold per Hour box for your session at auction and vendor prices, the money
+  you got and your most valuable items; Shift+Right-click it to pause or resume. Under QoL > Loot &
+  Items > Loot Feed, Gold per Hour Box.
+- Weapon Skills: druids see Feral Combat, shown as Equipped while you are in a form.
+- Group Finder: a Players tab lists who you grouped with lately; mark players Liked or Avoid with a
+  note, and see it on the group finder's rows, applicants and whispers (Group Finder side panel >
+  Players).
+- Group Finder: Hide players I marked Avoid filter, and an optional chat warning when an avoided
+  player joins your group (Group Finder side panel > Filters; Settings > Group Finder > Players).
+- Group Finder: Reply to Whispers While Listed sends your reply, with who you still need and your
+  loot rules, once to each player who whispers you, and Post Loot Rules sends your loot rules to
+  your group (Group Finder side panel > Your Group).
+- Training Planner: a quest-taught spell's tooltip says which zone its quest starts in for your
+  race, and clicking it puts a waypoint on the quest giver when Discovery is on (/nftraining, hover
+  or click a spell marked Quest).
+- Recipes to Learn, one list of every recipe you can still learn across all your professions,
+  grouped by how close each is, with where it comes from (turn it on in Options > Crafting & Market
+  > Crafting > Recipe Window, then click To Learn on the profession window).
+- Pet Abilities lists the abilities a hunter buys at a pet trainer by level in the Training
+  Planner's Spells tab, with what each costs at your trainer and which you know, read when you open
+  Beast Training or visit a pet trainer (Training Planner > Settings > On the Way > Pet Abilities).
+
+### Fixed
+- Flight Timer: The Sepulcher to Tarren Mill shows its real flight time, 1:14, before you have flown
+  it, and Journeys plans with it.
+- Journeys: flights in Mount Hyjal are planned at their real speed, so routes through Hyjal are
+  timed right.
+- Weapon masters' prices in the Training Planner's Weapon Skills panel now take 10% off only from
+  Honored with the master's city (Friendly pays full price), and Polearms cost 1 gold.
+- Group Finder: 10, 20 and 40-player listings count their open tank, healer and damage spots for
+  their size, so Open Spot For works on raids, and listing a raid sets Looking For to a raid (Group
+  Finder > Your Group).
+
+## 1.7.2
+
+### Added
+- Buffs & Consumables: Show in Battlegrounds for consumables, raid buffs and personal buffs, so you
+  can hide them in battlegrounds. Under Buffs & Consumables > Consumables, Raid Buffs and Personal
+  Buffs.
+- Dungeon Journal: Stratholme's optional bosses Crimson Hammersmith and Black Guard Swordsmith, with
+  their loot.
+- Dungeon Journal: quest tips for Lonebrow's Journal and An'she's Radiance.
+- Dungeon Journal: a dungeon with no quests gets the done check once you finish a run of it, and
+  Hide Completed Dungeons leaves it off the list (Dungeon Journal > Settings).
+- /nf way 45.2 67.8 places a waypoint at those coordinates on the map you are on, with an optional
+  name after them, and routes you there like clicking a map pin.
+- The Market: the Price Graph has a Watch List tab with every watched item, the ones at or under
+  your price first, so your watches show without the auction house open. Watched rows in Items,
+  Dropped and Rose also get the x to stop watching.
+
+### Changed
+- Stat Weights: new default weights simmed for 25 specs, healers included (BiS List, the scales on
+  its title bar).
+- On Chinese realms, Gear Score is your own only: other players' scores, Gear Score and BiS on Group
+  Finder cards, minimum scores, and BiS stars on the Inspect Panel are off, to follow the region's
+  new raid rules.
+
+### Fixed
+- Professions: a long recipe (an Enchanting recipe's item slot, its sellers, many reagents) scrolls
+  instead of drawing its reagents under Buy for and Add to List over Create.
+- Group Finder: players listed alone, your own listing and the Players / Groups need buttons get the
+  same square role and class icons as group rows, instead of the game's round ones.
+- Roll Bars: under Master Loot, an item the leader hands out no longer keeps its bar up for the
+  whole roll timer; it shows "Given to" that player.
+- Professions: Artisan Leatherworking points Alliance players to Drakk Stonehand in Aerie Peak, The
+  Hinterlands, instead of "No teacher recorded for your faction."
+- Professions: Instant Poison IV (and any recipe whose item has charges) shows the item's charges,
+  130, instead of 1,800.
+- Group Finder: no more "attempt to index local 'roles'" error when the game has no saved roles for
+  you yet.
+- Roll Bars: under someone else's Master Loot, a roll disappears as soon as you pick instead of
+  waiting in the stack.
+- Quest List: 38 quests show for the races, faction or spot QuestieDB now gives them, among them the
+  Alliance shamans' Call of Earth, Fire and Water, the racial Camping 101 and The Great Outdoors
+  quests, and Khan Jehn, Ravaging Ravagers and other quests that are the Horde's only.
+- Dungeon Journal: Stratholme, Krol'dok Stronghold and Dire Maul map pins moved to where those
+  bosses and quest givers stand, and Ezra Grimm, Malor the Zealous and Crimson Hammersmith have
+  pins.
+- Consumable Bars: Best Food and Best Drink now use Blessed Sunfruit and Blessed Sunfruit Juice from
+  the Argent Dawn.
+- The Market: with Full Window on, shift-clicking an item or its link searches for it in Buy, as it
+  does in Blizzard's auction house.
+- Quest List: with Quests on Minimap on, a quest giver or hand-in near you is no longer marked
+  twice; the game's own mark shows there, and ours further out.
+- Weapon Skills: Unarmed is listed, and shows as Equipped while you have no weapon in your main
+  hand.
+
+## 1.7.1
+
+### Added
+- The Market: clicking an item on Sell also shows it in Blizzard's Sell tab, and clicking it again
+  refreshes the listings there.
+- The Market, My Auctions: an item someone else lists at your price reads Last in green when yours
+  was posted after theirs, or Matched in orange when theirs came after yours; Cancel Undercut and
+  its key now cancel the Matched ones so you can post again.
+- Roll Bars: hovering Need, Greed or Pass shows each player's roll, highest first, with the winner
+  ticked (/nf > QoL > Loot & Items > Roll Bars > Who Rolled on Hover).
+- Dungeon Journal: Rare Alert plays the Gruntling Horn instead of the map ping, and has a Sound
+  choice (Dungeon Journal settings, Rare Alert).
+- /who results show the zone beside a subzone, such as Lakeshire (Redridge Mountains), in chat and
+  in the Who list. Turn it off in Settings > Dungeons & Groups > Group Finder > Who Zones.
+
+### Changed
+- Discovery: Rare Alerts no longer play their sound inside dungeons and raids. Turn on Sound in
+  Dungeons and Raids to bring it back (Discovery settings, Rares, Rare Alerts).
+- Town Pins: Reagents, Ammunition and Food & Drink each have their own switch on the map's Town Pins
+  drawer, instead of one for all three.
+
+### Fixed
+- Professions: Shift-click on the made item's icon links it in chat, and Ctrl-click on it, a recipe
+  or a reagent opens the Dressing Room.
+- Options window: the wide dark shadow round /nf is gone; it keeps the thin 1px edge the other
+  windows have.
+- Macros: NF Health and NF Health Potion now use Major Discolored Healing Potions, after Major
+  Healing Potions.
+- Find and the Quest List: search finds quests, quest givers and rares by their names in your game's
+  language, and the rows show those names. Typing accented capitals (Ä, Ö, É) matches too.
+- Raid Debuffs: In a Raid now shows the bar only inside a raid, never in a battleground, and it goes
+  when you leave. Find it under /nf > Dungeons & Groups > Group Tools.
+- Find and the Quest List: on a German client, search finds every quest, quest giver and rare by its
+  German name, and the rows show it, not only the quests your game has already seen.
+- Town Pins: Bowyers and gunsmiths show under Ammunition instead of Repairs, so every capital has an
+  ammunition pin.
+- Loot Rolls: items the master looter hands out no longer open the window and keep it up (/nf > QoL
+  > Loot & Items > Loot Rolls).
+
+## 1.7.0
+
+### Added
+- Shopping List: the Consumables picker offers more raid consumables: Jujus, Dark Rune, Kreeg's
+  Stout Beatdown, Rumsey Rum Black Label, Dragonbreath Chili, Major Frenzy, slaying and greater
+  protection potions, Free Action, Limited Invulnerability, Dragonfire Potion, Oil of Immolation,
+  Dense Dynamite and Goblin Sapper Charge, under new Explosives and Other groups. Shopping List
+  window > Consumables (turn the list on in /nf > Crafting & Market > Materials & Profit > Buying
+  and Selling > Shopping List).
+- Blessings: Share with PallyPower lets paladins running PallyPower see your blessings and plan
+  them, and lets the leader plan theirs from the Blessings window. Turn it on in /nf > Blessings >
+  Settings > Rules.
+- Quest List and Journeys: turn-in spots for 29 more quests, including the Craftsman's Writs, Your
+  First Horse and Swift as the Wind, and quest givers for 7 more quests.
+- Dungeon Journal: Formula: Frozen Heart of the Mountain on Mor Grayhoof, and Manual: Surgical
+  Tourniquet on the Scarlet Monastery Armory trash.
+- Dungeon Journal: quest tips for Gnomer-gooooone!, A Taste of Flame, Aurius' Reckoning and A
+  Reliquary of Purity.
+- Unexplored Areas: pick a color and an opacity for the unexplored parts of the world map. In /nf >
+  Map & Travel > World Map > Map Options.
+- Click Casting Button: a button under the spellbook that opens the game's Click Casting window, out
+  of combat. Turn it on in /nf > Leveling & Training > Spells & Talents.
+- Minimap Buttons: your addons' minimap buttons gathered into one button beside the minimap, with a
+  flyout that closes on its own. Turn it on in /nf > Interface > Declutter.
+- Dungeon Journal: a quest that needs a profession names the skill it needs on its hover card, such
+  as Mining 230 for The Spectral Chalice.
+- The Market: right-click a pin on Farm to hide that herb or vein from the map, the loop and the
+  zone list. Bring it back from Hidden under Farm's filters (/market, Farm tab).
+- Dungeon Journal: Item Sets lists every item set in Forever, with each piece, where it drops or who
+  sells it, the pieces you have (bank included) and the set bonuses. Open it with /nf sets or the
+  hanger on the Journal's title bar (turn it on in /nf > Dungeons & Groups > Dungeon Journal >
+  Dungeon Pages > Item Sets).
+- Bag Marks: the item level, BiS star, Forever mark and upgrade arrow now show in Bagnon's bags too.
+  /nf > Character & Gear > BiS List > Marks on Items > Bag Marks
+- Skill-up Plan: right-click a step to leave that recipe out of the plan, and put it back from the
+  Left Out button above the plan (/nf > Crafting & Market > Crafting > Skill-up Plan, then
+  right-click a step in the profession window's plan).
+- Key Bindings: Skip to Next Stop moves a waypoint route or a journey on to its next stop, like the
+  skip button on the Navigator Bar (Esc > Options > Keybindings > Naowh Forever).
+- Restock Reminder: keep any item stocked. Add items and how many to keep per character, and Buy at
+  Vendors tops them up at any vendor who sells them. Find it in /nf > Bags, Loot & Mail > Restock >
+  Your Items.
+- The Market: a star on the Listings head (Sell, Shopping List, and Buy in the Full Window) adds the
+  item to the auction house's Favorites, the same list as Blizzard's Favorites search.
+- Destroy Cheapest Item labels quest loot Make Room for Quest, and its AH comparison shows how old
+  the auction scans are.
+- Destroy Cheapest Item's Ignore List takes item names, IDs, links and dropped items, and each entry
+  has its own Remove button (/nf > Bags, Loot & Mail > Bags & Junk > Destroy Cheapest Item > Ignore
+  List).
+- BiS List: Other Specs on Tooltips shows where an item ranks on every other class's and spec's
+  pre-raid BiS, by class icon and star. Off by default. /nf > Character & Gear > BiS List > Marks on
+  Items > Other Specs on Tooltips
+- Quest Items: Leftover Quest Items lists quest items whose quests are all handed in, and deletes
+  them one at a time after you confirm. Needs Quest Item Info. Find it in /nf > Bags, Loot & Mail >
+  Loot > Looting, Vendors & Mail > Quest Items.
+- Top Bar: a Professions button whose tooltip shows your professions' skill and their cooldowns; a
+  click opens your main profession (/nf > Interface > Top Bar, then a side's + in the preview).
+- Stat Weights: several named weight profiles per spec, picked from the Profile link over the
+  weights. /nf > Character & Gear > BiS List > Stat Weights, or the scales on the BiS List's title
+  bar
+- Stat Weights: Export as a Pawn Scale copies your weights for Pawn, and Use a Pawn Scale turns any
+  of Pawn's scales into a profile while Pawn is loaded. Stat Weights window > Profile
+- Characters: one window with every character on your account: level, rested, gold, professions and
+  cooldowns, item level and Gear Score, reputations, bags and bank. /nf characters, or /nf > Bags,
+  Loot & Mail > Loot > Characters.
+- Plan for Other Characters: pick one of your other characters on the BiS List, Stat Weights or the
+  Market's Upgrades to plan its gear and upgrades. /nf > Character & Gear > BiS List > Stat Weights
+  > Plan for Other Characters.
+
+### Changed
+- Character Panel: the best score under your Gear Score is now optional and off by default, so your
+  stats start higher; your average item level stays. Turn it back on in /nf > Character & Gear >
+  Character & Inspect > Character Panel > Best Score.
+- Windows on the Naowh skin now have a dark-grey edge with a shadow, and round their corners like
+  EllesmereUI's windows when its Blizzard Skin is on (set in EllesmereUI's Blizzard Skin options,
+  Corner Radius).
+- Find, the town map, Zone Info and Training routes show town NPCs' names and titles in your game's
+  language, and Find searches them in it.
+- Dungeon Journal: Item Sets no longer lists Season of Discovery's PvP and Scarlet Enclave sets, or
+  the classic PvP sets Forever replaced with its own (/nf > Dungeons & Groups > Dungeon Journal >
+  Dungeon Pages > Item Sets).
+- The Market: Farm's loop starts over at its first stop after the last one, until you clear the
+  waypoint (/market, Farm tab, Start Loop).
+- Map: Unexplored Areas' help says the areas show in your color, dimmed by the darkness (/nf > Map &
+  Travel > World Map > Unexplored Areas).
+
+### Fixed
+- Professions: enchanting an item that already has an enchant now casts once per Create instead of
+  stalling on the replace prompt.
+- Crafting Queue: a queued enchant on an item slot now starts and counts its casts, instead of
+  stalling on that entry.
+- Consumable Bar: Jujus can be added, and bombs, dynamite and grenades show under Explosives instead
+  of Other Consumables.
+- Profession Cooldown Reminders: Dedicated Study no longer shows as ready after you unlearn it.
+- Professions: Instant Poison IV's description shows 130 charges the first time you open it, instead
+  of 1,800.
+- Professions: the profession tabs on the side of the profession window can always be clicked to
+  switch profession, even when another addon moves them over the window.
+- Roll Bars shows the item tooltip on a roll after you have picked Need, Greed or Pass.
+- NPC Gossip no longer stops picking for the rest of the session after you leave a vendor, flight
+  map or other NPC window.
+- Quest List: To Serve The Draenei, Forlorn Necklace, Eye of Mugg, Step One: Rock, Smuggler's
+  Paradise and State Secrets sit in their quest chains; the Darkspear Islands' Care Packages show
+  for their own faction only, Darkspear's for the Horde and Theramore's for the Alliance.
+- Dungeon Journal: Attunement to the Core and Blackhand's Command are greyed as not offered on
+  Forever yet, and no longer count toward a dungeon's quests.
+- Training Planner: Lightwell is no longer listed for priests: Forever took it out of the talent
+  tree and no trainer teaches it.
+- Dungeon Journal: Blackfathom Deeps' map shows Lorgus Jett's fourth spawn spot, halfway up the
+  northern channel.
+- Destroy Cheapest Item compares the whole stacks before destroying in every Rank Quantity mode;
+  Individual only sets the order.
+- Destroy Cheapest Item offers Destroy Anyway for loot with no known value, and offers specialty-bag
+  items only when the loot fits that bag.
+- Auction Prices: with TSM Prices or Auctionator Prices on, a scan you ran in the last hour now sets
+  the price on tooltips and in The Market, Watch List included, instead of TSM's or Auctionator's
+  older one.
+- Shopping List: a leather (or any reagent) priced after a longer crafting chain is no longer bought
+  when making it is cheaper (/nf > Crafting & Market > Materials & Profit > Shopping List).
+- Dungeon Journal: in Scarlet Monastery the map panel, Run Panel and Quest Tracker show the wing you
+  are in, not the Graveyard, from the first mob you see there.
+- Minimap Buttons: turning it off no longer shows minimap buttons their addon had hidden, an addon's
+  tooltip no longer stays up after the mouse leaves its button, and the flyout no longer closes
+  under the mouse or opens empty. /nf > Interface > Declutter > Minimap Buttons
+- Click Casting Button: in a client without the game's Click Casting command, the button no longer
+  shows and does nothing; its setting says it is not available. /nf > Leveling & Training > Spells &
+  Talents > Click Casting Button
+- Dungeon Journal: the Item Sets page lists the right pieces for the Dungeon Set 2 sets, so the
+  pieces you have, their bonuses and where they come from show (/nf sets).
+- Dungeon Journal: clicking a recipe on the Crafting page no longer jumps to an unrelated dungeon.
+- Quest List: Darkspear's Care Packages are the Horde's and need Friendly with the Darkspear;
+  Theramore's Basic Care Package needs Friendly with Theramore and is offered up to level 39 (/nf >
+  Discovery > Quest List).
+- Discovery: Attunement to the Core and Blackhand's Command say "Not offered on Forever yet", with
+  no map pin, and Molten Core is off the Attunements tracker (/nf > Discovery > Attunements).
+- Dungeon Journal: a boss's quest that Forever does not offer yet (Blackhand's Command on General
+  Drakkisath) says "Not offered on Forever yet" instead of "No longer offered" (/nf > Dungeon
+  Journal).
+- Professions: the Skill-up Plan's Left Out list keeps the trainer recipes you left out with the
+  Recipe Finder off, so you can put them back (/nf > Crafting & Market > Crafting > Skill-up Plan).
+- Professions: a Skill-up Plan that stops short says when recipes under Left Out are what holds it
+  back (/nf > Crafting & Market > Crafting > Skill-up Plan).
+- BiS: Bag Marks no longer repaint Bagnon item buttons that are not in an open bag window (/nf > BiS
+  List > Bag Marks).
+
+## 1.6.2
+
+### Added
+- Leave Bind on Pickup Items: Faster Auto Loot and Hide Blizzard Loot Window leave Bind on Pickup
+  items in the loot window for you to take (/nf > Bags, Loot & Mail > Loot > Looting, Vendors & Mail
+  > Leave Bind on Pickup Items).
+- Glimmer: Every Spawn Point shows every spot herbs and ore grow on the world map, with a waypoint
+  on click (/nf > Map & Travel > Object Highlights > Gathered on the Map > Every Spawn Point).
+- Block Drop, a falling-blocks flight game with Hold and a three-piece queue; its button replaces
+  Hexakill's on the Flight Timer, and Hexakill stays in the Aim Trainer's Mode switch (/nf > Map &
+  Travel > Flight Games > Block Drop).
+- Destroy Cheapest: an optional reagent-bag fallback for incoming crafting reagents when ordinary
+  bags are full (/nf > Bags, Loot & Mail > Bags & Junk > Destroy Cheapest Item > Reagent Bag When
+  Full).
+- Loot Feed: a Gold per Hour Box keeps your gold per hour on screen in its own line;
+  Ctrl+Right-click it to start again, and move it in Unlock Mode (/nf > Bags, Loot & Mail > Loot >
+  Loot Feed > Gold per Hour Box).
+- XP Bar: Hunter Pet XP shows your hunter pet's experience as a line under the bar, with a Pet XP
+  text and color (/nf > Leveling & Training > Experience > XP Bar > Hunter Pet XP).
+- Shopping List: the Consumables picker lists every enchant by slot, so you can buy an enchant's
+  materials at the auction house without knowing it, to bring to an enchanter. Open it from the
+  Shopping List's Consumables button (turn the list on in /nf > Crafting & Market > Materials &
+  Profit > Buying and Selling > Shopping List).
+- Reputation Bar: your watched faction on a bar that looks like the XP Bar (/nf > Leveling &
+  Training > Experience > Reputation Bar).
+- The Market: Craft Costs puts each recipe's material cost, the crafted item's price and the profit
+  on recipe and crafted item tooltips, for any recipe, even one nobody on your account knows (/nf >
+  Crafting & Market > Prices & Tooltips > Bags & Tooltips > Craft Costs).
+- Professions: a Create Selected Recipe key presses Create in the profession window, and answers Yes
+  when the game asks to replace an enchant, so one key enchants the same item again and again. Set
+  it in Key Bindings under Naowh Forever, or in /nf > Crafting & Market > Crafting > Recipe Window >
+  Create Selected Recipe.
+
+### Changed
+- The Market: Price Graph's Items list also shows your bank's items when Bag Worth's Include Bank is
+  on.
+- Run Panel: compact mode shows Time and Loot value over a grid of bigger boss faces; Loot value
+  counts the gold and items you loot at the better of vendor or auction price. Switch it with the
+  arrow next to the panel's close button, or in /nf > Dungeons & Groups > Dungeon Journal > Run
+  Panel > Compact.
+- XP Bar: the Hunter Pet XP line and Pet XP text hide once your pet reaches max level.
+- Dungeon Journal: boss loot updated from the latest Forever loot lists.
+- Dungeon Journal: drop chances updated from Wowhead's latest kill counts.
+- Character Panel: with the Forever skin, the game's frame and model stay, on Naowh's window art,
+  with Naowh's Gear Score, spec stats and BiS List under the game's headings; your badge sits by
+  your level. Pick the skin in /nf > Settings > Skin, and turn the panel on in /nf > Character &
+  Gear > Character & Inspect > Character Panel.
+- Inspect Panel: with the Forever skin, the game's window and model stay, on Naowh's window art,
+  with Naowh's pane and its sections under the game's headings (/nf > Character & Gear > Character &
+  Inspect > Inspect Panel).
+
+### Fixed
+- RestedXP: an Active Items macro you dragged to an action bar no longer changes when you drag
+  another one.
+- Destroy Cheapest checks that incoming loot is still available before discarding a stack.
+- Gear Sets: the More button on a set opens its helm, cloak and bank menu again instead of erroring.
+- Professions: Minimap Node Tooltips no longer show the wrong Mining skill on ores that share spawn
+  spots (Tin through Rich Thorium); those ores now show no line. Settings: Crafting & Market >
+  Gathering & Fishing > Minimap Node Tooltips.
+- Run Panel: the run summary no longer says you lost your own loot on Need; items won on Greed have
+  no roll note.
+- Gear & Trinkets: a set swap refused because a fight had just started (dismounted by a mob's aggro,
+  for example) now goes on when the fight ends instead of leaving the mounted set on.
+
+## 1.6.1
+
+### Added
+- Professions: each overview card shows the next rank under its skill bar, with what it takes and
+  the nearest teacher; click it for a waypoint.
+- Character Panel and Inspect Panel: drag the windows by their title bar; each stays where you left
+  it.
+- Destroy Cheapest: optional zero-vendor, bound-equipment, durability, and rank-quantity controls.
+
+### Changed
+- Professions: a next rank you aren't high enough level for yet now says "unlocks at level N"
+  instead of not showing.
+
+### Fixed
+- Professions: Minimap Node Tooltips no longer lists every ore that can grow on a shared spawn (Iron,
+  Gold and Silver) when you hover one. The game hides which one is up, so those spots get no line.
+- Professions: a recipe's description shows its item's own Use: text, so Instant Poison IV says 130
+  charges, as its tooltip does, instead of 1,800.
+- Professions: one-button Enchanting macros that click the game's Create button work again with the
+  Naowh window on, as long as an item is chosen in Item to enchant.
+- Roll Bars: a roll no longer stays stuck on screen after you hearth or leave the group before it is
+  rolled.
+- Destroy Cheapest shows the incoming loot item on Forever when bags are full.
+- Instance Tracker: the hourly cap is 5 instances, matching Blizzard's change, so the count, the
+  This Hour page and the chat warning count toward 5 instead of 10.
+
+## 1.6.0
+
+### Fixed
+- The Market: buying a commodity no longer shows "Internal auction error" after the purchase goes
+  through.
+- Stat Weights: a druid's spec switch names Feral DPS and Feral Tank instead of showing "Feral"
+  twice.
+- Stat Weights: gear in a lighter armor type your class can still wear (a druid's cloth, a hunter's
+  leather) gets its upgrade line again, so a healing druid in cloth sees its upgrades.
+- Buff Reminders: an Intellect or Spirit elixir no longer reminds while a stronger Arcane Intellect
+  or Divine Spirit is up, and Other Buffs counts Forever's Rumsey Rum Dark.
+- Training: druid Balance talents match the latest hotfixes (Improved Starfire has 2 ranks;
+  Dreamstate replaced Moonfury).
+- Profiles: talent builds imported with a profile no longer lose points after a talent hotfix.
+- Discovery's Library Books now counts the level 60 books handed to the mage trainer, and the last
+  reward shows 35 books, not 30
+- Discovery's Library Books names the mage trainer next to the librarian while the last reward is
+  next, since the level 60 books and that reward go to the trainer
+- Consumable Bar: the Scan Bags, Remove Empty and Remove All buttons in Edit Items no longer overlap
+  in other languages.
+- Consumable Bar: the hint above the bar in Edit Items wraps inside the window instead of running
+  past its edge in other languages.
+- Professions: the Clear, Add Missing and Start Queue buttons in the Crafting Queue no longer
+  overlap in other languages.
+- Professions: the Crafting Queue window widens to show its whole subtitle in other languages.
+- Dungeon Journal: the Run Panel now shows as soon as you enter a dungeon, without turning it off
+  and on first.
+- Stat Weights: a one-hander's bag partner no longer counts hit past the hit cap.
+- BiS List: the Gear Score card no longer counts hit and spell hit against the cap twice, and
+  updates after a talent or weights change.
+- The Market: the Upgrades view updates after your stat weights change.
+- Stat Weights: a one-hander is no longer marked as an upgrade for the empty off hand of a character
+  who can't dual wield.
+- BiS List: a weapon in a list's off hand is no longer shown as an upgrade to a character who can't
+  dual wield.
+- Quest List: Ruins of Lordaeron's Bloodied Insignia no longer sends Alliance players to General
+  Marcus Jonathan to pick it up (it starts from an insignia inside the dungeon), and Abominable
+  Creatures names Captain Truman as its giver.
+- Dungeon Journal: Run Panel: after you reset a dungeon and go back in, the new run starts at the
+  door, so its time, gold and XP are no longer cut short at the first boss.
+- BiS List: a Warrior, Rogue or Hunter who hasn't trained Dual Wield is no longer offered an
+  off-hand weapon, and a list's off-hand weapon is left out of its totals until you can dual wield.
+- Dungeon Journal: Hurley Blackbreath's and Plugger Spazzring's pins on the Blackrock Depths map
+  stand where they are in the Grim Guzzler.
+- Dungeon Journal: Golem Lord Argelmach lists the Golem Heart.
+- Dungeon Journal: A Binding Contract, no longer offered on Forever, is gone from Blackrock Depths.
+- Dungeon Journal: Remember That I Love You in Ruins of Lordaeron counts its second part, from
+  Orphan Matron Nightingale.
+- Quest List: Seeking Caitlin shows as the breadcrumb to Lost in the Thicket Things.
+
+### Added
+- Stat Weights: Percent of Item Replaced (BiS List > Settings > Stat Weights, off by default) shows
+  upgrade percents against the item you'd replace instead of your whole character.
+- Professions: the recipe list shows each craft's ROI beside its profit when Show ROI is on.
+- Professions: a Highest ROI sort in the recipe list's Filter menu.
+- Destroy Cheapest: incoming and bag-item cards now show vendor and auction prices with a profit or
+  deficit comparison.
+- Discovery > Attunements: click a chain's heading to fold it; chains above your level wait folded
+  under Later, and finished ones under Finished.
+- Discovery > Attunements: a step's tooltip shows its level, the level and quest it needs, and its
+  rewards where known.
+- Dungeon Journal: on the Run Panel, a boss that drops one of your Favourites you do not have yet is
+  starred, and its tooltip names the items.
+- Dungeon Journal: the Runs tab's dungeon picker has Best times, showing only your fastest finished
+  run of each dungeon. Find it in the Journal's Runs tab.
+- Dungeon Journal: a run's details show XP per hour next to Gold per hour. Find it in the Journal's
+  Runs tab.
+- Dungeon Journal: with All dungeons picked, the Runs tab shows your character's totals: runs, time,
+  XP, gold and Need rolls. Find it in the Journal's Runs tab.
+- Stat Weights: with the Market's Include Bank on, an item weighed against your two-hander can pair
+  with a one-hander or off-hand item in your bank, and the tooltip says it is in your bank.
+- Auction Prices: a Prices From choice picks whose price comes first when Auctionator Prices and TSM
+  Prices are both on: TSM First, Auctionator First, or Auto (Auctionator for an hour after its
+  scan). Settings > Loot & Items > Auction Prices.
+- Professions: with TradeSkillMaster loaded, the Shopping List has a Copy for TSM button that gives
+  its materials as one TSM search to paste. Shopping List window, next to Clear.
+- Professions: a Trainers button on the profession window lists each rank (skill, level, cost, book
+  or quest) and every trainer of your faction by the highest rank they teach; click one for a
+  waypoint. Open a profession and click Trainers on its title bar.
+- Professions: Centaur Hoofwarmers (Leatherworking) in the Recipe Finder, with its sellers and
+  reagents.
+- Dungeon Journal: Abandoned Hope in Blackrock Depths, and the Horde paladins' Seeking the Kor Gem
+  in Blackfathom Deeps.
+- Dungeon Journal: tips for The Heart of the Mountain, Overmaster Pyron, The Love Potion, the Onyxia
+  attunement's last steps, Blackmaw Hold's Legashi chain, the Sunnyglade cave quests and Seeking the
+  Kor Gem.
+- Quest List: the Legashi quests in Azshara and Felwood that lead to Blackmaw Reclamation.
+- Scout: hunters see which beasts teach Forever's new pet abilities (Savage Rend, Swipe, Web, Pinch,
+  Tendon Rip, Mine!, Dismember, Dust Cloud, Sonic Blast, Trickster's Dance, Thunderstomp 4), and the
+  Higher Rank Alert includes them.
+- Dungeon Journal: Breadcrumb Quests lists the optional quests that lead to a dungeon's quests, at
+  the bottom of its quest list and before step 1 in a quest's chain, greyed once the quest they lead
+  to is taken. Turn it on in Settings > Dungeons & Groups > Dungeon Journal > Dungeon Pages >
+  Breadcrumb Quests.
+
+### Changed
+- Stat Weights: on a spec that is not the one your tooltips use, the window says which spec they use,
+  with a link to switch to the one you are editing.
+- A Luddite's Guide to Caring for Your Demonic Pet is left off the Library Books map and count,
+  since its cage key does not drop on Forever
+- RestedXP: with the Naowh window on, RestedXP's own flight timer is turned off once for each
+  character, as Naowh has its own, and Show Flight Timers in the window's settings turns it on
+  again.
+- Dungeon Journal: a quest you have picked up says "In log" (or "Complete") under its name, in the
+  Quest Tracker and on the dungeon's page.
+- Dungeon Journal: New Layout's dungeon page puts the map on the left and the boss portraits with
+  levels on the right; pick a boss to see only its loot and abilities, pick it again to see every
+  boss's loot.
+- Dungeon Journal: New Layout is on by default, so this is the dungeon page everyone sees unless
+  they turned New Layout off; a dungeon now opens with no boss picked.
+- Dungeon Journal: the kill log opens as a panel beside the window from the skull counter, and Map
+  Size no longer makes the window taller.
+- Dungeon Journal: Dire Maul is split into East, West and North, each with its own entrance in
+  Feralas, bosses, quests and map; your saved Dire Maul runs, loot, trash totals, moved map pins and
+  BiS route steps move to their wing, and the Group Finder recognises each wing's listings.
+- Discovery > Attunements > Class: Tier 0.5 is listed by level with your class chains instead of
+  first.
+- Auction Prices: TSM Prices uses TSM's market value for an item TSM has no lowest buyout for.
+- Professions: with an item in the Enchanting window's Item to enchant slot, Create All (and Create
+  with a quantity) keeps enchanting that item instead of stopping after one.
+
 ## 1.5.1
 
 ### Added

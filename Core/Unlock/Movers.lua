@@ -8,7 +8,7 @@ local placement = H.placement
 local Grouped, Bounds, IsLocked = H.Grouped, H.Bounds, H.IsLocked
 local Queue, Moved, ReapplyAll = H.Queue, H.Moved, H.ReapplyAll
 local StopDrag, Refresh, PickTarget = H.StopDrag, H.Refresh, H.PickTarget
-local AnchorOf, Capture = H.AnchorOf, H.Capture
+local AnchorOf, Capture, Filtered = H.AnchorOf, H.Capture, H.Filtered
 
 local C = H.C
 local LOCK_BADGE, LOCK_INSET = 12, 4
@@ -45,9 +45,86 @@ local function PaintMarks(item)
     end
 end
 
+-- A faded element keeps the alpha its module last asked for, per frame, to give back when it shows again. Which
+-- frames are faded is kept apart from their alphas: an alpha can be a secret value (Pet Tracker's is the pet's
+-- health), only ever handed back to SetAlpha, never compared.
+local function HoldFade(item, frame, alpha)
+    if item.fadeAlpha and item.faded[frame] and not item.fading then
+        item.fadeAlpha[frame] = alpha
+        item.fading = true
+        frame:SetAlpha(0)
+        item.fading = nil
+    end
+end
+
+-- Alpha animations don't go through SetAlpha, so a blink would show through: one playing as it fades is paused,
+-- and one its module starts while it is faded is paused again, both played on when it shows.
+local function Pause(item, group)
+    if not group:IsPlaying() then return end
+    group:Pause()
+    for _, held in ipairs(item.paused) do
+        if held == group then return end
+    end
+    item.paused[#item.paused + 1] = group
+end
+
+local function HoldPlay(item, group)
+    if item.fadeAlpha and not item.fading then Pause(item, group) end
+end
+
+local function Hook(item, frame)
+    item.hooked = item.hooked or {}
+    local hooked = item.hooked
+    if not hooked[frame] then
+        hooked[frame] = true
+        hooksecurefunc(frame, "SetAlpha", function(_, alpha) HoldFade(item, frame, alpha) end)
+    end
+    for _, group in ipairs({ frame:GetAnimationGroups() }) do
+        if not hooked[group] then
+            hooked[group] = true
+            hooksecurefunc(group, "Play", function() HoldPlay(item, group) end)
+        end
+    end
+end
+
+local function FadeFrame(item, frame)
+    if item.faded[frame] then return end
+    Hook(item, frame)
+    item.faded[frame] = true
+    item.fadeAlpha[frame] = frame:GetAlpha()
+    item.fading = true
+    for _, group in ipairs({ frame:GetAnimationGroups() }) do Pause(item, group) end
+    frame:SetAlpha(0)
+    item.fading = nil
+end
+
+local function FadeExtras(item)
+    if not item.faded or not item.extras then return end
+    for _, frame in ipairs(item.extras()) do FadeFrame(item, frame) end
+end
+
+local function Fade(item, faded)
+    if faded == (item.fadeAlpha ~= nil) then return end
+    if not faded then
+        local kept, frames = item.fadeAlpha, item.faded
+        item.fadeAlpha, item.faded = nil, nil
+        for frame in pairs(frames) do frame:SetAlpha(kept[frame]) end
+        for _, group in ipairs(item.paused) do
+            if group:IsPaused() then group:Play() end
+        end
+        item.paused = nil
+        return
+    end
+    item.fadeAlpha, item.faded, item.paused = {}, {}, {}
+    FadeFrame(item, item.frame)
+    FadeExtras(item)
+    if item.onFaded then item.onFaded() end
+end
+
 local function Register(item)
     local old = placement.byLabel[item.label]
     if old then
+        Fade(old, false)
         for i, other in ipairs(placement.items) do
             if other == old then table.remove(placement.items, i); break end
         end
@@ -70,8 +147,8 @@ local function WatchFrame(item, frame, handle, label)
 end
 
 local function Clicked(item, handle, button)
-    if not placement.active or InCombatLockdown() or item.dragging or item.dragged then return end
-    if button ~= "LeftButton" then return end
+    if not placement.active or InCombatLockdown() or item.dragging or item.dragged or Filtered(item) then return end
+    if button ~= "LeftButton" or not handle:IsVisible() then return end
     if placement.picking then
         PickTarget(item)
     elseif IsShiftKeyDown() then
@@ -83,11 +160,30 @@ local function Clicked(item, handle, button)
     end
 end
 
+local STRATA = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6,
+    FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
+
+local function PressTarget(item)
+    if not placement.active or InCombatLockdown() then return end
+    if not placement.sessionHidden[item.label] then return item end
+    local best, strata, level = nil, 0, 0
+    for _, other in ipairs(placement.items) do
+        local h = other.handle
+        if not Filtered(other) and h:IsVisible() and h:IsMouseOver() then
+            local rank, height = STRATA[h:GetFrameStrata()] or STRATA.MEDIUM, h:GetFrameLevel()
+            if rank > strata or (rank == strata and height >= level) then
+                best, strata, level = other, rank, height
+            end
+        end
+    end
+    return best
+end
+
 local function HandleScripts(item, handle)
     handle:EnableMouse(true)
     handle:RegisterForDrag("LeftButton")
     handle:SetScript("OnEnter", function()
-        if not placement.active then return end
+        if not placement.active or Filtered(item) then return end
         item.hovered = true
         Refresh(item)
     end)
@@ -95,12 +191,33 @@ local function HandleScripts(item, handle)
         item.hovered = false
         Refresh(item)
     end)
-    handle:SetScript("OnMouseDown", function() item.dragged = nil end)
-    handle:SetScript("OnMouseUp", function(_, button) Clicked(item, handle, button) end)
-    handle:SetScript("OnDragStart", function() UI.StartMoverDrag(handle) end)
-    handle:SetScript("OnDragStop", function() UI.StopMoverDrag(handle) end)
+    handle:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then return end
+        item.pressed = PressTarget(item)
+        if item.pressed then item.pressed.dragged = nil end
+    end)
+    handle:SetScript("OnMouseUp", function(_, button)
+        if button ~= "LeftButton" then return end
+        local target = item.pressed
+        item.pressed = nil
+        if target and placement.byLabel[target.label] == target then
+            Clicked(target, target.handle, button)
+        end
+    end)
+    handle:SetScript("OnDragStart", function()
+        local target = item.pressed
+        if not target or placement.byLabel[target.label] ~= target then return end
+        item.dragTarget = target
+        UI.StartMoverDrag(target.handle)
+    end)
+    handle:SetScript("OnDragStop", function()
+        local target = item.dragTarget or item
+        item.dragTarget = nil
+        UI.StopMoverDrag(target.handle)
+    end)
     handle:HookScript("OnHide", function()
-        StopDrag(item)
+        StopDrag(item.dragTarget or item)
+        item.pressed, item.dragTarget = nil, nil
         item.hovered = false
         if placement.selected == item then UI.ClearMoverSelection() end
         H.RefreshPanel()
@@ -118,6 +235,7 @@ function UI.BindMover(handle, frame, label, onMoved, page, feature, ownAnchor)
     Queue(label, "size")
     HandleScripts(item, handle)
     Refresh(item)
+    Fade(item, Filtered(item))
 end
 
 function UI.AttachMover(frame, label, onMoved, page, feature, ownAnchor)
@@ -147,6 +265,23 @@ end
 
 function UI.SetMoverChoices(mover, choices)
     mover._placement.choices = choices
+end
+
+function UI.SetMoverSettings(mover, open)
+    mover._placement.openSettings = open
+end
+
+-- Frames shown with an element but not inside it (the alerts beside the Alerts mover) fade with it.
+function UI.SetMoverExtras(mover, extras)
+    local item = mover._placement
+    item.extras = extras
+    FadeExtras(item)
+end
+
+function UI.SetMoverReminder(mover, onFaded)
+    local item = mover._placement
+    item.reminder, item.onFaded = true, onFaded
+    Fade(item, Filtered(item))
 end
 
 function UI.SetMoverFollows(mover, follows)
@@ -186,7 +321,7 @@ local function OnWatchEvent(_, event)
     end
 end
 
-H.PaintMarks, H.PaintEditMode = PaintMarks, PaintEditMode
+H.PaintMarks, H.PaintEditMode, H.Fade = PaintMarks, PaintEditMode, Fade
 
 local watch = CreateFrame("Frame")
 watch:RegisterEvent("PLAYER_LOGIN")
