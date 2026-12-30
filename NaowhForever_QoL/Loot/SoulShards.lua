@@ -17,8 +17,7 @@ local DEFAULT_Y = -270
 local SIZE_RANGE = { 20, 70, 1 }
 local DIALOGS = { "DELETE_ITEM", "DELETE_QUEST_ITEM", "DELETE_GOOD_ITEM", "DELETE_GOOD_QUEST_ITEM" }
 local NONE = {}
-local TEXT_HELP = "A movable button that deletes one Soul Shard past the number you keep in Bag Space, for each click. "
-    .. "Shards in a Soul Bag count first and are never touched."
+local TEXT_HELP = "A movable button that deletes one Soul Shard past the number you keep in Bag Space, for each click."
 local TEXT = {
     TITLE = ns.L("Soul Shards"),
     CARRIED = ns.L("%d carried, keeping %d."),

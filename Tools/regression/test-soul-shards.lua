@@ -494,8 +494,8 @@ do
     Check("the card is on Loot & Items", t.Page(), "QoL/Loot & Items")
     Check("its own card, switched by soulShards, in the Bags & Junk order",
         card and card.name == "Soul Shards Button" and card.switch == "soulShards" and card.order == 63, true)
-    Check("its help says what it does and where the number is", card.help and card.help:find("Soul Bag", 1, true) ~= nil
-        and card.help:find("Bag Space", 1, true) ~= nil, true)
+    Check("its help is one sentence that says what it does and where the number is", card.help and card.help:find("deletes one Soul Shard", 1, true) ~= nil
+        and card.help:find("Bag Space", 1, true) ~= nil and select(2, card.help:gsub("%. ", "")) == 0, true)
     local rows = {}
     for _, row in ipairs(card.rows) do
         if row.key then rows[row.key] = row end
