@@ -299,9 +299,10 @@ end
 -- What it shows: hidden until a shard is past the number, then how many, dim when none.
 do
     local t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(3)) } })
-    local bar, button = t.frames[1], t.buttons[1]
+    local bar = t.frames[1]
     Check("nothing past the number: it is hidden", bar.shown, false)
     t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), bags = { [0] = Bag(16, Shards(5)) } })
+    local button
     bar, button = t.frames[1], t.buttons[1]
     Check("two past the number: it is shown with the shard icon and a 2", tostring(bar.shown) .. " " .. tostring(button.texture)
         .. " " .. tostring(button.count) .. " " .. tostring(button.desaturated), "true 12345 2 false")
