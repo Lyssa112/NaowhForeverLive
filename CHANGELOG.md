@@ -1,6 +1,46 @@
 # Changelog
 
-## Unreleased
+## 3.6.0
+
+### Added
+- Bags: Items You Can't Use (/nf > Bags, Loot & Mail > Bag Window, under Item Marks): a red icon on
+  recipes you can't learn or already know, and on items you lack the level or skill for. Off by
+  default.
+- Bags: Mark Corners (/nf > Bags, Loot & Mail > Bag Window, under Mark Corners): pick the corner or
+  side each item mark sits in. Marks in the same place stack.
+- Bags: Separate From Your Bags (/nf > Bags, Loot & Mail > Bag Window, under Bank View): the bank
+  gets its own grouping, columns and section layout, and a By Type button. Off by default.
+- Bags: Search Your Bags (/nf > Bags, Loot & Mail > Bag Window, under Bag Window): a key that opens
+  your bags with the search box ready to type in.
+- Bags: Masque Skins (/nf > Bags, Loot & Mail > Bag Window, under Look): lets Masque skin the items
+  in your bags, bank and guild bank. Needs Masque. Off by default.
+- Bags: Combine Ammo Separately puts a + or - beside Ammo that splits or combines just your ammo
+  (/nf > Bags).
+- Bags: in By Bag, a soul bag has its own area with a count, like an ammo bag; Show Soul Bag hides
+  it (/nf > Bags).
+- Bags: in By Type, soul shards have a section of their own.
+- Bags: Combine Soul Shards Separately puts a + or - beside Soul Shards that splits or combines just
+  them (/nf > Bags).
+
+### Changed
+- Bags: in By Bag, clicking the Ammo title folds your ammo away, and Combine Stacks now applies to
+  it.
+- Bags: a folded By Type section counts the different items in it, with Combine Stacks on or off.
+- Bags: Sort needs far fewer steps, and draws your bags and bank once at the end instead of after
+  every step.
+
+### Fixed
+- Run Panel: after a finished run, your next pull starts the next one, so it shows Stratholme's
+  other side, the rest of Blackrock Depths or the next Scarlet Monastery wing instead of the
+  finished run.
+- Run Panel: walking out after the last boss no longer adds to a finished run's time outside.
+- Bags: the padlock no longer covers the BiS star, and BoE no longer covers the Forever mark.
+- Profiles: New Profile switches only the character you're on, instead of moving every character to
+  the new, empty profile (/nf > Profiles).
+- Profiles: deleting the account's default profile moves the characters using it to the profile
+  you're on, instead of a random one.
+- Run Panel: it now expands down from its top edge instead of from its middle when you switch
+  between compact and full, and its list scrolls when there is no room below it.
 
 ## 3.5.0
 
