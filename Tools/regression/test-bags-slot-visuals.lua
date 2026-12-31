@@ -32,10 +32,11 @@ local bound, looks = false, { reads = 0 }
 local itemID, kind, sub, required, loc = 1, 7, 0, 0, ""
 local red = { r = 0.97, g = 0.44, b = 0.44 }
 local unusable = {}
-local B = { Unusable = unusable, C = { TOOLS = {}, FISHING_POLE = 20, SLOT = 37, MARK_IN = 2, ICON_ZOOM = 0.08, DIM_ALPHA = 0.25, REAGENT_BAG = 5 }, Themes = { Slot = function() return {} end, Dim = noop },
-    Settings = { Get = function(key) return settings[key] end }, Lock = { Is = noop }, News = { Is = noop } }
+local listeners, applied = {}, nil
+local B = { Unusable = unusable, On = function() return true end, C = { TOOLS = {}, FISHING_POLE = 20, SLOT = 37, MARK_IN = 2, ICON_ZOOM = 0.08, DIM_ALPHA = 0.25, REAGENT_BAG = 5 }, Themes = { Slot = function() return {} end, Dim = noop },
+    Settings = { Get = function(key) return settings[key] end, OnChange = function(fn) listeners[#listeners + 1] = fn end }, Lock = { Is = noop }, News = { Is = noop } }
 local env = setmetatable({
-    NaowhForever = { Bags = B, THEME = {}, L = tostring, Font = Region,
+    NaowhForever = { Bags = B, THEME = {}, L = tostring, Font = Region, OnApply = function(fn) applied = fn end,
         UI = { FontPath = tostring }, Shared = { Items = {}, ClassLocks = {}, Style = { RED_RGB = red, FOREVER_GOLD_RGB = { r = 6 } }, Parts = { HudFont = function(fs, _, size) fs.size = size end } },
         Border = function() return { SetColor = function(_, value) color = value end } end },
     UnitClass = function() return class, class, classID end, UnitLevel = function() return level end,
@@ -86,6 +87,7 @@ setfenv(assert(loadfile("Shared/Game/Search.lua")), env)()
 setfenv(assert(loadfile("Shared/Game/Bags.lua")), env)()
 setfenv(assert(loadfile("Shared/Game/Gear.lua")), env)()
 setfenv(assert(loadfile("NaowhForever_Bags/Rules/Items.lua")), env)()
+setfenv(assert(loadfile("NaowhForever_Bags/View/Skins.lua")), env)()
 setfenv(assert(loadfile("NaowhForever_Bags/View/Button.lua")), env)()
 
 -- Whether gear is an upgrade: the Stat Weights' word for it, and an upgrade when they can't say.
@@ -148,9 +150,11 @@ for _, info in ipairs({ { isQuestItem = true }, { isQuestItem = false, questID =
     assert(color == 6)
 end
 settings.squareIcons = false
+B.Button.Size(b)
 B.Button.Draw(b)
 assert(color == 0)
 settings.squareIcons, quest = true, { isQuestItem = false }
+B.Button.Size(b)
 
 settings.specialtyColors = true
 B.Button.Draw(b)
@@ -361,5 +365,118 @@ do
     Place(slot, "junkMark", coin)
     assert(At(coin, "TOPRIGHT", -2, -2) and At(set.lock, "LEFT", 2, 0), "hidden ones take no room; the Junk Marker's coin moves as ours does")
     for key in pairs(corners) do settings[key] = nil end
+end
+
+-- Masque: asked for only while the setting is on; then it draws the art, and the look the module gives it stands down.
+-- The stand-in does as Masque does: ReSkin crops every icon and calls nobody, an empty slot's icon is hidden while a skin is
+-- on, and a switch of Masque's profile swaps the group's db without its callback.
+do
+    local asked, added, reskinned, laid, banks, called, reloads, skin = 0, 0, 0, 0, 0, nil, 0, 0.2
+    local function Skin(button)
+        button.icon.crop = skin
+        button.icon.GetTexCoord = function(icon) return icon.crop end
+    end
+    local buttons = {}
+    local Group = {}
+    function Group:AddButton(button, regions, as)
+        assert(regions == nil and as == "Item" and not self.db.Disabled)
+        added, buttons[button] = added + 1, true
+        Skin(button)
+    end
+    function Group:ReSkin(button)
+        if self.db.Disabled then return end
+        reskinned = reskinned + 1
+        for each in pairs(button and { [button] = true } or buttons) do Skin(each) end
+    end
+    function Group:RegisterCallback(fn) called = fn end
+    local group = setmetatable({ db = { Disabled = false } }, { __index = Group })
+    env.hooksecurefunc = function(object, name, after)
+        local before = object[name]
+        object[name] = function(...) before(...) after(...) end
+    end
+    local texture = env.SetItemButtonTexture
+    env.SetItemButtonTexture = function(button, art)
+        texture(button, art)
+        if buttons[button] and not group.db.Disabled then button.icon:SetAlpha(art and 1 or 0) end
+    end
+    env.LibStub = function(name, silent)
+        assert(name == "Masque" and silent)
+        asked = asked + 1
+        return env.masque
+    end
+    env.NaowhForever.ConfirmReload = function() reloads = reloads + 1 end
+    local slot, other = B.Button.New({}, bag, 1), B.Button.New({}, bag, 2)
+    B.Grid = { Resize = function() B.Button.Size(slot) B.Button.Size(other) end }
+    B.Window.Relayout = function() laid = laid + 1 end
+    B.GuildBank = { Searched = function() banks = banks + 1 end }
+    local function Set(on) settings.masque = on for _, fn in ipairs(listeners) do fn("masque") end end
+    local function Draw(isEmpty) empty = isEmpty B.Button.Draw(slot) empty = false end
+
+    settings.squareIcons, settings.slotSize, settings.markLevel = true, 37, false
+    B.Grid.Resize()
+    applied()
+    assert(asked == 0 and slot.square, "off, Masque isn't looked for")
+    Set(true)
+    assert(asked == 1 and added == 0 and slot.square, "without Masque nothing changes")
+    env.masque = { Group = function(_, addon, name)
+        assert(addon == "Naowh Forever" and name == "Bags")
+        return group
+    end }
+    applied()
+    assert(added == 2 and laid == 1 and banks == 1 and not slot.square and slot.bg.hidden and slot.icon.masked == false,
+        "with it, the skin takes the buttons over in every window")
+    Draw()
+    assert(slot.icon.crop == 0.2 and not slot.IconBorder.hidden, "its crop outlives a new texture, and the quality border is its own")
+    Draw(true)
+    assert(slot.icon.crop == 0, "an empty slot's art keeps its own crop")
+    applied()
+    B.Grid.Resize()
+    assert(added == 2 and reskinned == 0, "they are skinned once")
+
+    called(group, "Gloss", true)
+    Draw()
+    assert(slot.icon.crop == 0.2, "an option that skins nothing again leaves the crop, though the slot was empty")
+    other.icon.crop, settings.slotSize = 0, 44
+    B.Button.Size(slot)
+    B.Button.Draw(slot)
+    assert(added == 2 and reskinned == 1 and slot.icon.crop == 0.2, "a new size skins a button again, and its own crop is read")
+    skin = 0.3
+    Draw(true)
+    group:ReSkin()
+    Draw(true)
+    Draw()
+    assert(slot.icon.crop == 0.3 and reloads == 0, "another skin or profile brings its own crop, without a word from Masque")
+
+    Draw(true)
+    assert(slot.icon.alpha == 0)
+    group.db.Disabled = true
+    called(group, "Disabled", true)
+    Draw()
+    assert(reloads == 1 and slot.icon.alpha == 1 and slot.icon.crop == 0, "disabled in Masque it asks for a reload, and new items show")
+    group.db.Disabled = false
+    group:ReSkin()
+    called(group, "Disabled", false)
+    assert(laid == 2 and banks == 2 and reloads == 1 and not slot.square, "enabled again, it goes back on")
+
+    Draw(true)
+    group.db = { Disabled = true }
+    B.Grid.Resize()
+    assert(slot.square)
+    Draw()
+    Draw()
+    assert(reloads == 2 and slot.icon.alpha == 1, "a Masque profile with it off is noticed at the next draw, once")
+    group.db = { Disabled = false }
+    group:ReSkin()
+    assert(laid == 3 and reloads == 2, "and one with it on puts it back")
+
+    settings.masque = false
+    applied()
+    applied()
+    assert(reloads == 3 and asked == 2, "a profile of ours with the setting off asks for a reload once")
+    Set(true)
+    assert(reloads == 3)
+    Set(false)
+    assert(reloads == 4, "and so does turning it off")
+    settings.squareIcons, settings.markLevel, env.SetItemButtonTexture = false, nil, texture
 end
 print("PASS bag slot visuals")
