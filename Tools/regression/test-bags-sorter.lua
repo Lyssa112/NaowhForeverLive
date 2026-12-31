@@ -1,12 +1,18 @@
 -- Loads the Bags module's sorter (NaowhForever_Bags/Rules/Sorter.lua) against fake bags whose pickups move items at
 -- once (two part stacks too big to join trade places, as in game), and checks: part stacks merge or fill; a herb bag
 -- takes herbs first and never anything it refuses; the rest lands in order with empty slots last; the reagent bag
--- only takes crafting reagents, and a herb bag in its slot only herbs, never a spare herb bag; ignored bags and locked items are left alone, as is an item the game holds locked;
+-- only takes crafting reagents, and a herb bag in its slot only herbs, never a spare herb bag; ignored bags and
+-- locked items are left alone, as is an item the game holds locked;
 -- Start From the Last Bag fills from the last slot back; ties in an order fall back to type then name; a move the game keeps refusing stops it with the item named; it
--- refuses in combat; Undo puts it back.
+-- refuses in combat; Undo puts it back. Then random bags, each sorted in at most two rounds of trades once its stacks
+-- are merged, a few more with a herb bag in the way, with nothing lost and Undo
+-- putting it all back; and bags that change as it runs.
 -- Run from the repo root: lua Tools/regression/test-bags-sorter.lua
 local checks = 0
-local function Check(label, ok) assert(ok, label); checks = checks + 1 end
+local function Check(label, ok, detail)
+    assert(ok, label .. (detail and " (" .. detail .. ")" or ""))
+    checks = checks + 1
+end
 
 local HERB_FAMILY = 32
 local ITEMS = {
@@ -22,12 +28,14 @@ local REAGENT_BAG = 3
 local bags = { [0] = { size = 4, family = 0 }, [1] = { size = 4, family = 0 }, [2] = { size = 2, family = HERB_FAMILY },
     [REAGENT_BAG] = { size = 2, family = 0 } }
 local cursor, combat, charData, account = nil, false, {}, {}
+local picked, rounds, asked, now = false, 0, 0, 0
 local function Link(id) return "item:" .. id end
 local function IdOf(link) return tonumber(link:match("item:(%d+)")) end
 local function Put(bag, slot, id, count) bags[bag][slot] = id and { id = id, count = count } or nil end
 
 local function Pickup(bag, slot)
     local here = bags[bag][slot]
+    picked = true
     if not cursor then
         if here and not bags[bag].refuse then cursor, bags[bag][slot] = { id = here.id, count = here.count, bag = bag, slot = slot }, nil end
         return
@@ -105,7 +113,10 @@ local env = setmetatable({
             return item.name, link, item.quality, 1, 1, "", "", item.stack, "", 0, 1, 0, 0, 0, 0, nil, item.reagent == true
         end,
         GetItemInfoInstant = function(id) return id, "", "", "", 0, ITEMS[id].class, 0 end,
-        GetItemFamily = function(id) return ITEMS[id].family end,
+        GetItemFamily = function(id)
+            asked = asked + 1
+            return ITEMS[id].family
+        end,
         GetDetailedItemLevelInfo = function() return 1 end,
     },
     C_Timer = { NewTicker = function(_, fn)
@@ -122,7 +133,7 @@ local env = setmetatable({
     ClearCursor = function() cursor = nil end,
     geterrorhandler = function() return error end,
     Enum = { BagIndex = { ReagentBag = REAGENT_BAG }, ItemClass = { Container = 1, Weapon = 2, Armor = 4, Quiver = 11 } },
-    GetTime = function() return 0 end,
+    GetTime = function() return now end,
 }, { __index = _G })
 local function Load(path)
     local chunk = assert(loadfile(path))
@@ -140,11 +151,14 @@ local Sorter
 Load("NaowhForever_Bags/Rules/Sorter.lua")
 Sorter = ns.Bags.Sorter
 
-local function Run()
-    for _ = 1, 200 do
+local function Run(between)
+    for pass = 1, 200 do
         if not ticker or ticker.cancelled then return end
+        now, picked = now + 0.05, false
         ticker.fn()
+        if picked then rounds = rounds + 1 end
         frame.onEvent(frame, "BAG_UPDATE_DELAYED")
+        if between then between(pass) end
     end
 end
 local function At(bag, slot)
@@ -284,6 +298,22 @@ Check("an item the game holds locked is left alone, and the rest still sort", no
     and At(0, 1) == 2488 and At(0, 2) == 118 and bags[0][2].count == 2 and At(0, 4) == nil)
 
 for bag = 0, REAGENT_BAG do for slot = 1, bags[bag].size do Put(bag, slot, nil) end end
+Put(0, 1, 118, 5); Put(0, 2, 2488, 1); Put(0, 3, 4865, 10)
+bags[0][2].stuck = true
+Sorter.Run("bags", { 0, 1 })
+local landed
+local function Lands(pass)
+    if pass and pass < 2 or landed then return end
+    landed = true
+    Put(1, 3, 2488, 1)
+    Put(0, 2, nil)
+end
+Run(Lands)
+Lands()
+Check("an item still landing when the sort starts is waited for, and leaves no gap", At(0, 1) == 118 and At(0, 2) == 2488
+    and At(0, 3) == 4865 and At(1, 3) == nil)
+
+for bag = 0, REAGENT_BAG do for slot = 1, bags[bag].size do Put(bag, slot, nil) end end
 bags[0].refuse = true
 Put(1, 1, 2488, 1)
 Sorter.Run("bags", { 0, 1 })
@@ -343,5 +373,119 @@ Put(0, 4, 118, 1)
 Sorter.Run("bags", { 0 })
 Run()
 Check("pinned quest stacks stay separate", At(0, 1) == 118 and At(0, 4) == 118)
+
+Lock.Pin(118, false)
+
+values.questLast, values.sortFromEnd, values.sortOrder = nil, nil, nil
+bags[0].size, bags[1].size = 16, 30
+local ALL, LOOSE = { 0, 1, 2, REAGENT_BAG }, { 0, 1 }
+local IDS = { 2447, 2449, 118, 2488, 6265, 4865 }
+local function Fill(list, chance, full)
+    for bag = 0, REAGENT_BAG do for slot = 1, bags[bag].size do Put(bag, slot, nil) end end
+    for _, bag in ipairs(list) do
+        for slot = 1, bags[bag].size do
+            local id = IDS[math.random(bags[bag].family == HERB_FAMILY and 2 or #IDS)]
+            if math.random() < chance then Put(bag, slot, id, full and ITEMS[id].stack or math.random(ITEMS[id].stack)) end
+        end
+    end
+end
+local function Held(list)
+    local at, totals = {}, {}
+    for _, bag in ipairs(list) do
+        for slot = 1, bags[bag].size do
+            local id, count = At(bag, slot)
+            at[#at + 1] = id and id .. "x" .. count or "-"
+            if id then totals[id] = (totals[id] or 0) + count end
+        end
+    end
+    local sums = {}
+    for _, id in ipairs(IDS) do sums[#sums + 1] = id .. "x" .. (totals[id] or 0) end
+    return table.concat(at, " "), table.concat(sums, " ")
+end
+math.randomseed(7)
+local worst, most = 0, 0
+for _ = 1, 200 do
+    Fill(LOOSE, 0.9, true)
+    local was, had = Held(LOOSE)
+    rounds = 0
+    Sorter.Run("bags", LOOSE)
+    Run()
+    worst = math.max(worst, rounds)
+    local sorted, have = Held(LOOSE)
+    Check("nothing is lost", have == had and not Sorter.Running() and cursor == nil)
+    Sorter.Undo("bags")
+    Run()
+    Check("Undo puts random bags back", (Held(LOOSE)) == was)
+    Sorter.Run("bags", LOOSE)
+    Run()
+    rounds = 0
+    Sorter.Run("bags", LOOSE)
+    Run()
+    Check("sorted bags are left alone", rounds == 0 and (Held(LOOSE)) == sorted)
+end
+-- The bags change under a sort: an item you pinned is looted, or a bag is gone.
+for _, undo in ipairs({ false, true }) do
+    for try = 1, 100 do
+        Fill(LOOSE, 0.8, true)
+        for _, bag in ipairs(LOOSE) do
+            for slot = 1, bags[bag].size do
+                if At(bag, slot) == 2447 then Put(bag, slot, nil) end
+            end
+        end
+        if undo then
+            Sorter.Run("bags", LOOSE)
+            Run()
+        end
+        local _, had = Held(LOOSE)
+        Lock.Pin(2447, true)
+        if undo then Sorter.Undo("bags") else Sorter.Run("bags", LOOSE) end
+        local put, size
+        Run(function(pass)
+            if pass ~= 1 then return end
+            for slot = 1, bags[0].size do
+                if try % 2 == 0 and not put and not At(0, slot) then
+                    Put(0, slot, 2447, 20)
+                    put = slot
+                end
+            end
+            if try % 2 == 1 then size, bags[1].size = bags[1].size, 0 end
+        end)
+        bags[1].size = size or bags[1].size
+        Check("the sort still ends", not Sorter.Running() and cursor == nil)
+        if put then
+            Check("a pinned item looted as it runs stays where it landed", At(0, put) == 2447)
+            Put(0, put, nil)
+        end
+        Check("and nothing is lost", select(2, Held(LOOSE)) == had)
+        Lock.Pin(2447, false)
+    end
+end
+Check("full stacks are in order after two rounds of trades", worst == 2, worst)
+bags[2].size, bags[REAGENT_BAG].size = 8, 8
+for _ = 1, 200 do
+    Fill(ALL, 0.8)
+    bags[REAGENT_BAG][1] = nil
+    local _, had = Held(ALL)
+    rounds, printed = 0, nil
+    Sorter.Run("bags", ALL)
+    Run()
+    local sorted, have = Held(ALL)
+    most = math.max(most, rounds)
+    Check("nothing is lost with special bags", have == had and not Sorter.Running() and cursor == nil and printed == nil)
+    for slot = 1, bags[2].size do
+        local id = At(2, slot)
+        Check("a herb bag only holds herbs", not id or ITEMS[id].family == HERB_FAMILY)
+    end
+    Sorter.Run("bags", ALL)
+    Run()
+    Check("a second sort has nothing to do", (Held(ALL)) == sorted)
+end
+Check("and special bags take a few rounds more", most <= 12, most)
+Fill(LOOSE, 0.9, true)
+bags[2].size = 28
+asked = 0
+Sorter.Run("bags", { 0, 1, 2 })
+Run()
+Check("each item is asked for its family once", asked <= #IDS)
 
 print(("PASS bags sorter: %d checks"):format(checks))
