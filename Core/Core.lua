@@ -1778,8 +1778,6 @@ function ns.CreateProfile(name, overwrite)
     if not name then return false, err end
     local sv = DB()
     sv.profiles[name] = {}
-    sv.defaultProfile = name
-    for char in pairs(sv.charActive) do sv.charActive[char] = name end
     activeRoot = nil
     ns.QueueReapply()
     return true
@@ -1827,7 +1825,8 @@ end
 local function FallbackProfile(sv)
     local fallback = sv.defaultProfile or DEFAULT_PROFILE
     if type(sv.profiles[fallback]) ~= "table" then
-        fallback = next(sv.profiles)
+        fallback = sv.charActive[CharKey()]
+        if type(sv.profiles[fallback]) ~= "table" then fallback = ns.ListProfiles()[1] end
         sv.defaultProfile = fallback
     end
     return fallback
