@@ -71,7 +71,8 @@ Section controls where the item appears in a grouped view. Existing locks start 
   `!upgrade` leaves it out. The ready-made rule **Soulbound, Not an Upgrade** collects old gear to sell.
 - Items you pick up stay in **New** until you close your bags, or for as long as **Keep New Items** says. **Clear**
   beside the New title empties it now, Clear New Items in the More menu does it in any view, and Not New in an item's
-  Alt-right-click menu takes out one.
+  Alt-right-click menu takes out one. **Show New Section** off, or Hide in the title's right-click menu, does without
+  the section: new items go straight to their usual one.
 - **Only New Kinds** (off by default) keeps more of an item you already carry out of New, whether it joins a stack or, as a
   soul shard does, takes a slot of its own. Gear always counts as new.
 - Hover a section's title to read its rule in words. Alt-right-click an item to see why it is in its section;
