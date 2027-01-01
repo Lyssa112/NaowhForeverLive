@@ -42,7 +42,7 @@ end
 local frames, timers, draws, money, settles, loads = {}, {}, 0, 0, 0, 0
 local newsChanged
 local B
-local Layout = { New = Region, Reset = noop, Dim = noop, Forget = noop, Rerank = noop, Catch = noop, DimAll = noop, IsAmmoBag = noop, Placed = function() return {} end,
+local Layout = { New = Region, Reset = noop, Dim = noop, Forget = noop, Rerank = noop, Catch = noop, DimAll = noop, PouchOf = noop, AnyJoined = noop, Placed = function() return {} end,
     Categories = function() for slot = 1, #SLOTS do B.Items.Facts(BAG, slot) end return 100 end,
     Done = function() draws = draws + 1 end,
     Settle = function() settles = settles + 1 end, Loaded = function() loads = loads + 1 end }
@@ -51,7 +51,7 @@ B = { On = function() return true end, C = setmetatable({ BAGS = { 0, 1 }, BAG_P
     Grid = { Size = function(bag) return bag == BAG and #SLOTS or 0 end, Width = function() return 300 end, Hide = noop,
         Free = function() return 0 end },
     News = { Is = function() return false end, Age = noop, OnChange = function(fn) newsChanged = fn end },
-    Button = {}, Categories = { SetsChanged = noop }, Layout = Layout, Sorter = {}, Lock = { OnChange = noop, Is = noop }, Themes = { Paint = noop, OnChange = noop, FooterColors = noop, Gold = function() return { r = 1, g = 1, b = 1 } end },
+    Button = {}, Tray = { Avoid = noop }, Categories = { SetsChanged = noop }, Layout = Layout, Sorter = { Running = noop }, Lock = { OnChange = noop, Is = noop }, Themes = { Paint = noop, OnChange = noop, FooterColors = noop, Gold = function() return { r = 1, g = 1, b = 1 } end },
     BagBar = { New = function()
         local bar = Region()
         bars[#bars + 1] = bar

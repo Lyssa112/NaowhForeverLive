@@ -63,6 +63,8 @@ function Frame:SetPoint(_, relative, _, x, y) self.relative, self.x, self.y = re
 function Frame:SetShown(v) self.shown = v end
 function Frame:SetText(text) self.text = text end
 function Frame:SetHeight(height) self.height = height end
+function Frame:SetAlpha(alpha) self.alpha = alpha end
+function Frame:GetFrameLevel() return 1 end
 function Frame:GetUnboundedStringWidth() return 0 end
 local function NewFrame() return setmetatable({}, Frame) end
 
@@ -84,10 +86,22 @@ local ns = {
         return S
     end },
     FEATURES = { bags = { enabled = true } },
-    Shared = { Bags = {}, Style = { SMALL_SIZE = 11, TEXT_SIZE = 12 }, CharacterData = function() return charData end },
+    Shared = { Bags = {}, Style = { SMALL_SIZE = 11, TEXT_SIZE = 12 }, CharacterData = function() return charData end,
+        Parts = { Link = function(parent, click)
+            local f = NewFrame()
+            f.scripts, f.click, f.underline = {}, click, NewFrame()
+            function f.GetParent() return parent end
+            function f.SetPoint(self, _, left) self.left = left end
+            function f.SetHitRectInsets(self, left) self.reach = left end
+            function f.HookScript(self, name, fn) self.scripts[name] = fn end
+            return f
+        end, SetLink = function(link, text) link.sign = text end } },
 }
 local env = setmetatable({
     _G = { NaowhForever = ns },
+    GameTooltip = { SetOwner = function(self, owner) self.owner, self.shown = owner, false end,
+        SetText = function(self, text) self.text = text end, AddLine = function() end,
+        Show = function(self) self.shown = self.owner ~= nil end, Hide = function(self) self.owner, self.shown = nil, false end },
     wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
     bit = { band = function(a, b) return (a % (2 * b) >= b) and b or 0 end },
     C_Container = {
@@ -432,16 +446,15 @@ local ammo = bagView.headers.ammoBag
 Check("ammo row uses real slots", ammo and #Layout.Placed(bagView) == 13)
 ammo.scripts.OnClick(ammo, "LeftButton")
 After(bagView, 4)
-Check("ammo folds to one tile for each kind and one for its empty slots, and keeps normal and reagent slots",
-    values.ammoFolded and #Layout.Placed(bagView) == 11)
+Check("ammo folds away, and keeps normal and reagent slots", values.ammoFolded and #Layout.Placed(bagView) == 9)
 ammo.scripts.OnClick(ammo, "LeftButton")
 After(bagView, 4)
 Check("ammo expands", not values.ammoFolded and #Layout.Placed(bagView) == 13)
 bags[1].family, bags[REAGENT_BAG].family = 32, 2
 values.ammoFolded = true
 After(bagView, 4)
-Check("ammo in reagent slot folds, herb bag remains", #Layout.Placed(bagView) == 13
-    and Label(ammo) == "+ Ammo (2/3)")
+Check("ammo in reagent slot folds, herb bag remains", #Layout.Placed(bagView) == 10
+    and Label(ammo) == "Ammo (2/3)")
 values.ammoBag, bags[1].family = false, 1
 After(bagView, 4)
 Check("a hidden ammo bag is left out of what a title moves, but still takes ammo you drop",
@@ -678,7 +691,7 @@ do
     B.Grid.Free, B.Button.Free = GridFree, ButtonFree
 end
 
--- An ammo bag shown apart: under the main grid, folded or open as one, with or without Combine Stacks.
+-- An ammo bag shown apart: under the main grid, open or folded away, with or without Combine Stacks.
 do
     local ARROW, BULLET, QUIVER = 2512, 2516, 2
     ITEMS[ARROW] = { name = "Rough Arrow", stack = 200, class = 6, family = 1, quality = 1 }
@@ -695,7 +708,8 @@ do
         if c == 3 then return a % 4 end
         return band(a, c)
     end
-    bags[QUIVER].family, values.ammoBag, values.ammoFolded = 1, true, true
+    bags[QUIVER].family, values.ammoBag, values.ammoFolded = 1, true, nil
+    local slots, name
     local function Draw(combine)
         Layout.Reset(view)
         for _, list in pairs(buttons) do for _, button in pairs(list) do button.shown = false end end
@@ -708,19 +722,76 @@ do
         for slot = 1, 8 do if buttons[QUIVER][slot].shown then n = n + 1 end end
         return n
     end
-    local folded = Draw()
-    local slots, name = buttons[QUIVER], view.headers.ammoBag
-    Check("a folded ammo bag has its slots used and + in its name", Label(name) == "+ Ammo (4/8)")
-    Check("folded, each kind of ammo shows once with its total", totals[slots[1]] == 350 and totals[slots[2]] == 150
-        and not slots[3].shown and not slots[5].shown)
-    Check("and its empty slots are one tile with a count", Shown() == 3 and slots[4].shown and free[slots[4]] == 4)
+    local function Tiles() return totals[slots[1]] == 350 and totals[slots[2]] == 150 and not slots[3].shown and not slots[5].shown end
+    local open = Draw()
+    slots, name = buttons[QUIVER], view.headers.ammoBag
+    Check("an ammo bag's name has its slots used, and no sign, like any other title", Label(name) == "Ammo (4/8)")
+    Check("with Combine Stacks off, every slot shows", Shown() == 8 and free[slots[4]] == nil)
     Check("it sits under the main grid", Top(name) > buttons[0][4].y and slots[1].y > Top(name))
     Check("ammo in another bag stays there, uncounted", buttons[0][2].shown and buttons[0][2].y == buttons[0][1].y)
-    name.scripts.OnClick(name, "LeftButton")
-    Check("a click on its name opens it", values.ammoFolded == false)
-    local open = Draw(true)
-    Check("open, every slot shows, even with Combine Stacks on", Shown() == 8 and Label(name) == "- Ammo (4/8)"
-        and open > folded and free[slots[4]] == nil)
+    Draw(true)
+    Check("with it on, each kind shows once with its total, and every empty slot", Tiles() and Shown() == 6 and slots[4].shown
+        and free[slots[4]] == nil and Label(name) == "Ammo (4/8)")
+    Put(QUIVER, 1, nil)
+    Draw(true)
+    Check("when the tile's stack is used up, the next one stands in its place, and nothing moves", slots[3].shown
+        and totals[slots[3]] == 150 and slots[3].x < slots[2].x and slots[3].y == slots[2].y)
+    Put(QUIVER, 1, ARROW, 200)
+    Layout.Forget(view)
+    for _, combine in ipairs({ false, true }) do
+        local how = combine and ", Combine Stacks on" or ", Combine Stacks off"
+        Draw(combine)
+        name.scripts.OnClick(name, "LeftButton")
+        local shut = Draw(combine)
+        Check("a click on its name folds it away" .. how, values.ammoFolded == true and Shown() == 0 and shut < open)
+        Check("and leaves its name as it was" .. how, name.shown and Label(name) == "Ammo (4/8)")
+        name.scripts.OnClick(name, "LeftButton")
+        Draw(combine)
+        Check("another brings it back" .. how, values.ammoFolded == false and Shown() == (combine and 6 or 8))
+    end
+    Check("there is no sign until you ask for one", name.sign == nil)
+    values.ammoSign = true
+    for _, combine in ipairs({ false, true }) do
+        local how = combine and ", Combine Stacks on" or ", Combine Stacks off"
+        local function Ammo(what, joined)
+            Draw(combine)
+            Check(what .. how, Shown() == (joined and 6 or 8) and Tiles() == joined and name.sign.shown
+                and name.sign.sign == (joined and "+" or "-") and Label(name) == "Ammo (4/8)")
+        end
+        values.ammoStacks = ""
+        Ammo("your ammo starts as Combine Stacks is", combine)
+        name.sign.scripts.OnEnter(name.sign)
+        name.sign.click(name.sign)
+        Ammo("the sign turns just your ammo the other way", not combine)
+        local tip = env.GameTooltip
+        Check("the sign's tip goes when you click it" .. how, not tip.shown)
+        name.sign.underline.shown = true
+        name.sign.scripts.OnEnter(name.sign)
+        Check("pointed at, it has no line under it" .. how, not name.sign.underline.shown)
+        Check("pointed at, it says what it does" .. how, tip.shown and tip.owner == name.sign
+            and tip.text == (combine and "Show each kind of ammo once" or "Show every stack of ammo"))
+        name.sign.scripts.OnLeave(name.sign)
+        Check("until you leave it" .. how, not tip.shown)
+        Check("it stands after the name, and is easy to hit" .. how, name.sign.left == 8 and name.sign.reach < 0)
+        name.scripts.OnClick(name, "LeftButton")
+        Draw(combine)
+        Check("folded, it has no sign" .. how, Shown() == 0 and not name.sign.shown)
+        name.scripts.OnClick(name, "LeftButton")
+        Ammo("unfolded, it is as you left it", not combine)
+        name.sign.click(name.sign)
+        Ammo("and the sign turns it back", combine)
+        Pickup(0, 1)
+        name.sign.click(name.sign)
+        Check("a click with an item in hand drops it, and turns nothing" .. how, values.ammoStacks == (combine and "joined" or "apart"))
+        Pickup(0, 1)
+        values.ammoSign = false
+        name.sign.click(name.sign)
+        Draw(combine)
+        Check("turned off, your ammo is as Combine Stacks is, with no sign" .. how, Shown() == (combine and 6 or 8)
+            and not name.sign.shown)
+        values.ammoSign = true
+    end
+    values.ammoSign, values.ammoStacks = nil, nil
     values.ammoBag = false
     local without = Draw()
     Check("turned off, the ammo bag is hidden and leaves no gap", Shown() == 0 and without < open
@@ -728,8 +799,6 @@ do
     values.ammoBag = true
     Draw()
     Check("turned on, it is back", Shown() == 8)
-    name.scripts.OnClick(name, "LeftButton")
-    Check("and another folds it", values.ammoFolded == true)
     Draw()
     Pickup(0, 1)
     name.scripts.OnReceiveDrag(name)
@@ -756,12 +825,66 @@ do
     Draw()
     Check("filled from the bottom, the area fills the same way", Shown() == 8 and slots[1].y > slots[8].y
         and slots[1].x > slots[2].x)
-    values.fillTopDown, values.ammoFolded = nil, true
+    values.fillTopDown, values.ammoFolded = nil, nil
 
     for slot = 1, 8 do Put(QUIVER, slot, nil) end
     Draw()
-    Check("an empty ammo bag still shows its free slots", Label(name) == "+ Ammo (0/8)" and Shown() == 1)
+    Check("an empty ammo bag still shows its free slots", Label(name) == "Ammo (0/8)" and Shown() == 8)
+    values.ammoSign = true
+    Draw()
+    Check("and has nothing to combine, so no sign", not name.sign.shown)
+    values.ammoSign = nil
     values.ammoBag, values.ammoFolded, bags[QUIVER].family, env.bit.band = nil, nil, nil, band
+
+    -- A soul bag has an area of its own under the ammo, with its own sign.
+    local SOUL, SHARD = 3, 6265
+    ITEMS[SHARD] = { name = "Soul Shard", stack = 1, class = 15, family = 4, quality = 1 }
+    bags[QUIVER].family, bags[SOUL].size, bags[SOUL].family = 1, 6, 4
+    env.bit.band = function(a, c)
+        if c == 3 then return a % 4 end
+        if c == 4 then return a % 8 - a % 4 end
+        return band(a, c)
+    end
+    Put(QUIVER, 1, ARROW, 200); Put(QUIVER, 2, ARROW, 200); Put(0, 2, SHARD)
+    for slot = 1, 4 do Put(SOUL, slot, SHARD) end
+    local whole = Draw()
+    local souls = view.headers.soulBag
+    local function Shards()
+        local n = 0
+        for slot = 1, 6 do if buttons[SOUL][slot].shown then n = n + 1 end end
+        return n
+    end
+    Check("a soul bag has its own area, under the ammo, with its slots used", Label(souls) == "Soul Shards (4/6)"
+        and Top(souls) > buttons[QUIVER][8].y and buttons[SOUL][1].y > Top(souls) and Shards() == 6)
+    Check("a shard in another bag stays there, uncounted", buttons[0][2].shown and buttons[0][2].y == buttons[0][1].y)
+    Check("and it has no sign until you ask for one", souls.sign == nil)
+    values.soulSign = true
+    Draw()
+    souls.sign.click(souls.sign)
+    Draw()
+    Check("its sign shows your shards as one, and leaves your ammo", Shards() == 3 and totals[buttons[SOUL][1]] == 4
+        and Shown() == 8 and souls.sign.sign == "+")
+    Check("and is what Layout.AnyJoined says", Layout.AnyJoined())
+    values.soulSign, values.soulStacks = nil, nil
+    Check("off, nothing is joined", not Layout.AnyJoined())
+    souls.scripts.OnClick(souls, "LeftButton")
+    Check("a click on its name folds it away, and not your ammo", values.soulFolded and Draw() < whole and Shards() == 0
+        and Shown() == 8)
+    souls.scripts.OnClick(souls, "LeftButton")
+    Draw()
+    Pickup(0, 1)
+    souls.scripts.OnReceiveDrag(souls)
+    Check("a sword stays on the cursor", cursor and cursor.id == 2488)
+    Pickup(0, 1)
+    Pickup(0, 2)
+    souls.scripts.OnReceiveDrag(souls)
+    Check("a shard dropped on its name goes in the soul bag, not the quiver", cursor == nil and At(SOUL, 5) == SHARD
+        and At(0, 2) == nil and At(QUIVER, 3) == nil)
+    values.soulBag = false
+    Check("turned off, the soul bag is hidden", Draw() < whole and Shards() == 0 and Shown() == 8)
+    values.soulBag, values.soulFolded, bags[QUIVER].family, env.bit.band = nil, nil, nil, band
+    for slot = 1, 6 do Put(SOUL, slot, nil) end
+    bags[SOUL].size, bags[SOUL].family = 0, nil
     B.Button.Free, B.Button.Total = ButtonFree, ButtonTotal
 end
 
@@ -822,6 +945,8 @@ env.C_Bank = { CanViewBank = function() return false end, CloseBankFrame = funct
 env.C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
 env.GameTooltip_Hide = function() end
 B.News = { OnChange = function() end }
+local avoided = 0
+B.Tray = { Avoid = function() avoided = avoided + 1 end }
 Load("NaowhForever_Bags/UI/BankWindow.lua")
 
 values.bagSections, values.bagPins, values.categories = nil, nil, false
@@ -831,6 +956,7 @@ Sec.Add("bank", "Heals", "healing")
 B.BankWindow.Apply(true)
 local listener = made[#made]
 listener.scripts.OnEvent(listener, "BANKFRAME_OPENED")
+Check("the strip of empty sections keeps clear of the bank", avoided == 1)
 local bankEvents
 for _, f in ipairs(made) do
     if f ~= listener and f.scripts and f.scripts.OnEvent then bankEvents = f end
@@ -951,16 +1077,94 @@ local function InBagOrder()
     end
     return true
 end
+do
+    local strip, follow = 0, nil
+    bankEvents.RegisterEvent = function(_, event) if event == "CURSOR_CHANGED" then follow = true end end
+    bankEvents.UnregisterEvent = function(_, event) if event == "CURSOR_CHANGED" then follow = nil end end
+    B.Tray = { Update = function() strip = strip + 1 end }
+    local leave, waits = Layout.Leave, 0
+    Layout.Leave = function() waits = waits + 1 end
+    local spare = Sec.Add("bank", "Spare", "gladius")
+    Put(BANK_1, 2, nil)
+    B.BankWindow.Relayout()
+    local bank = B.BankWindow.View()
+    local header = bank.headers["bag:" .. spare]
+    Check("off, the bank follows no cursor and shows an empty section", not follow and strip == 0 and waits == 0
+        and header:IsShown())
+    values.hideEmpty = true
+    B.BankWindow.Relayout()
+    Check("on, it does, and hides it", follow and strip == 1 and waits == 1 and not header:IsShown()
+        and Layout.Out(bank)[1] == spare)
+    bankEvents.scripts.OnEvent(bankEvents, "CURSOR_CHANGED")
+    Check("an item picked up shows the strip", strip == 2)
+    Update(BANK_1)
+    Check("and an update that moves nothing checks both", strip == 3 and waits == 2)
+    bank.Redraw()
+    Flush()
+    Check("the wait ends in one update", strip == 4 and waits == 3)
+    strip = 3
+    Put(BANK_1, 2, 2488)
+    Update(BANK_1)
+    Check("an item it takes brings the section back", header:IsShown())
+    values.hideEmpty = nil
+    B.BankWindow.Relayout()
+    Check("off again, it lets go of the cursor", not follow and strip == 4)
+    Layout.Leave = leave
+    Sec.Remove("bank", spare)
+    B.BankWindow.Relayout()
+end
+-- Bank View: off, one button and one set of choices for both windows; on, the bank's follow the bags' until changed.
+do
+    local flip, sortTitle, columns, mode = buttonsBy["By Type"], buttonsBy["Sort"], nil, nil
+    local byBagWas, byTypeWas = Layout.ByBag, Layout.Categories
+    Layout.ByBag = function(_, _, wide) columns, mode = wide, "bag" return 0 end
+    Layout.Categories = function(_, _, wide) columns, mode = wide, "type" return 0 end
+    values.columns, values.bankColumns, values.bankCategories = 12, 8, true
+    B.BankWindow.Relayout()
+    Check("off, the bank shows what your bags do", mode == "bag" and columns == 12 and not flip.shown)
+    values.bankView, values.bankColumns, values.bankCategories = true, nil, nil
+    B.BankWindow.Relayout()
+    Check("on, it still does until you change it, and has its own button", mode == "bag" and columns == 12 and flip.shown
+        and flip.label.text == "By Type" and buttonsBy["Account"].relative == flip)
+    flip.click()
+    Check("the button is the bank's alone", mode == "type" and values.categories == false and values.bankCategories == true
+        and flip.label.text == "By Bag")
+    values.categories = true
+    flip.click()
+    Check("and works the other way round", mode == "bag" and values.categories == true and values.bankCategories == false)
+    values.bankColumns, values.layout, values.bankLayout = 8, "flow", "rows"
+    B.BankWindow.Relayout()
+    Check("its columns and sections are its own too", columns == 8 and B.ViewSetting("bank", "layout") == "rows"
+        and B.ViewSetting("bags", "layout") == "flow" and B.ViewSetting("bags", "columns") == 12)
+    Layout.ByBag, Layout.Categories = byBagWas, byTypeWas
+    for _, key in ipairs({ "columns", "bankColumns", "bankCategories", "bankView", "layout", "bankLayout" }) do values[key] = nil end
+    values.categories = false
+    B.BankWindow.Relayout()
+    Check("off again, Account sits by Sort", not flip.shown and buttonsBy["Account"].relative == sortTitle)
+end
 values.fillTopDown = true
 local sort = buttonsBy["Sort"]
-sort.scripts.OnClick(sort, "LeftButton")
-for _ = 1, 200 do
-    if ticker.cancelled then break end
-    ticker.fn()
-    sortEvents.onEvent(sortEvents, "BAG_UPDATE_DELAYED")
-    Update(BANK_1)
+do
+    local bank, byBagWas, draws = B.BankWindow.View(), Layout.ByBag, 0
+    Layout.ByBag = function(...)
+        draws = draws + 1
+        return byBagWas(...)
+    end
+    sort.scripts.OnClick(sort, "LeftButton")
+    Check("a sort dims the bank and keeps the mouse off its items", bank.cover:IsShown() and bank.content.alpha < 1
+        and bank.content.padSkip)
+    for _ = 1, 200 do
+        if ticker.cancelled then break end
+        Check("nothing is drawn while it runs", draws == 0)
+        ticker.fn()
+        sortEvents.onEvent(sortEvents, "BAG_UPDATE_DELAYED")
+        Update(BANK_1)
+    end
+    Check("a sort ends with the main grid in bag order", ticker.cancelled and InBagOrder())
+    Check("drawn once", draws == 1)
+    Check("and lit again", not bank.cover:IsShown() and bank.content.alpha == 1 and not bank.content.padSkip)
+    Layout.ByBag = byBagWas
 end
-Check("a sort ends with the main grid in bag order", ticker.cancelled and InBagOrder())
 
 values.sorter = "blizzard"
 Reset({ [BANK_1] = 8, [BANK_2] = 0 })

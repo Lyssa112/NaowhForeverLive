@@ -145,6 +145,7 @@ NaowhForever_QoL/
     QuestSellPrice.lua  Quest Reward Sell Price on quest reward tooltips
     Durability.lua      the low durability warning
     LootConfirm.lua     Skip Bind on Pickup Confirmation
+    AutoGreed.lua       Auto Greed Green Items, Greed rolled for you on the green items a dungeon drops
     WaylaidCratesData.lua what each Waylaid Crate can be filled with (ns.WaylaidCrates), generated
     WritRequestsData.lua the item each Craftsman's Writ asks for (ns.WritRequests), generated
     VendorSoldData.lua  the items vendors sell for copper and what one costs there (ns.VendorSold, ns.VendorSoldLimited, ns.VendorSoldSide), generated
@@ -170,6 +171,7 @@ NaowhForever_QoL/
     LootRolls.lua       Loot Rolls: the group's choices, rolls and winner for each drop, in a small window
     RollBars.lua        Roll Bars: Blizzard's Need / Greed / Pass popups restyled, with roll counts, who rolled and a BiS glow (ns.RollBars)
     RollBarsSettings.lua the Roll Bars settings card and the preview it edits
+    AlertPopups.lua     Move Alert Pop-ups: the game's pop-ups for loot, achievements and the like stacked up from a spot set in the HUD Editor
     Restock.lua         the Restock Reminder, Auto Repair and Auto Sell Junk
     RestockItems.lua    the Restock Reminder's own item list window (ns.ShowRestockItems)
     BulkBuy.lua         Bulk Buy: a Shift-click on a vendor item asks how many to buy, past one stack
@@ -256,7 +258,7 @@ NaowhForever_QoL/
 - Under Forever's Gamepad interface style (`ns.GamepadStandDown()`) the features that hook, move or
   add to the game's own windows stay off and their settings say why: Zone Info and the Town Pins
   button on the world map, the Map Window, Type DELETE For You, Auto-Accept Layer Swap, Decline Requests,
-  Accept Summons, Saved Quest Rewards, Hide Blizzard Loot Window, the Alts, Quick Attach and Send Groups buttons on the
+  Auto Greed Green Items, Accept Summons, Saved Quest Rewards, Hide Blizzard Loot Window, the Alts, Quick Attach and Send Groups buttons on the
   mailbox, the Scan Prices button, Group Finder Roles, Zones in Group Finder, Land Early Button, Glow New
   Abilities and the Click Casting Button. That
   style opens and navigates those windows, popups and action bars from secure code, and our work on
@@ -455,6 +457,15 @@ NaowhForever_QoL/
 - Skip Bind on Pickup Confirmation saves as `lootBindConfirm`, not the retired `lootConfirm`, so a
   profile that had the old all-prompts skip on does not start skipping again by itself. It answers the
   loot and roll bind prompts only, not the disenchant roll.
+- Auto Greed Green Items rolls a frame after `START_LOOT_ROLL`: the game closes a roll popup on
+  `CANCEL_LOOT_ROLL`, which can fire inside `RollOnLoot`, so the popup has to be up by then.
+- The game shows four roll popups and queues the rest in `GroupLootContainer.waitingRolls`, and a
+  cancel does not take a roll out of that queue: rolled on there, its popup could still open later.
+  Such a roll is held until its popup opens (`GroupLootContainer_AddRoll`). No event says so: a popup
+  you picked Need on closes from a timer.
+- It leaves a Bind on Pickup item to the player unless Skip Bind on Pickup Confirmation is on, as
+  Greed on one opens the will-bind prompt, and an item on either BiS list, as Greed cannot be taken back.
+  One the game offers Transmog on is left too: its popup has no Greed button then.
 - Type DELETE For You drops the second paragraph of `DELETE_GOOD_ITEM` (the "type DELETE"
   instruction), which no longer applies once the box is filled in.
 - Filling the delete box from code left Yes greyed out on Forever, so the dialog's own
@@ -794,7 +805,9 @@ NaowhForever_QoL/
   added through LibAHTab (Auctionator's Shopping, Selling, Cancelling and Auctionator), read from the
   library's `internalState.Tabs`, which is not public API; without either it sits next to Auctions.
   Those tabs can be made on the same AUCTION_HOUSE_SHOW, after us, so the button is placed again
-  a frame later.
+  a frame later. The Market also gives the first tab of its last row: when the button would pass the window's
+  right edge it starts a row under that one. It says when it places its tabs (`ns.AuctionTabsPlaced`), and the
+  button is placed again.
 - Blizzard allows one full replication scan every 15 minutes (`SCAN_COOLDOWN` 900s). The
   listings arrive all at once and are read 1000 a frame (`CHUNK`), so a large auction house does
   not stall; bid-only listings are skipped. The profession window's crafting profit reads these
@@ -1620,6 +1633,7 @@ NaowhForever_QoL/
 - A quest that asks for gold to hand in (`GetQuestMoneyToGet`) is left on its reward step for the player: the gold is taken by `GetQuestReward`, and Blizzard's Complete button asks to confirm the payment first (`CONFIRM_COMPLETE_EXPENSIVE_QUEST`), which handing it in for them would skip. The progress step before it still continues.
 - An NPC with several quests: the first finished one is handed in, else the first on offer is opened. A choice of rewards waits for the player unless this class has a pick for it.
 - Skip Grey Quests reads the same grey flag the game's quest windows grey a title by: `isTrivial` on a gossip quest, `GetAvailableQuestInfo`'s first answer in a quest greeting, and `C_QuestLog.IsQuestTrivial` as a quest's text opens. A grey quest is neither opened nor accepted for you, the first one on offer that is not grey is opened instead, and hand-ins are not changed. Accept Shared Dungeon Quests leaves a quest to Accept Quests while that is on, so a grey one shared with you is left too.
+- Skip Repeatable Quests (on by default) asks `C_QuestLog.IsRepeatableQuest`, and the list's own flag where it has one, as the first can answer no for a quest the game has not loaded yet: `repeatable` on a gossip quest, `GetAvailableQuestInfo`'s third answer for a quest greeting's offers. A repeatable quest is passed over in an NPC's list, finished or on offer, and stays on its progress and reward steps until the player hands it in: a donation would otherwise take the items each time the NPC is spoken to. Most have no accept step, so opening one from the offers would land on that same step and hide the NPC's other choices. Accept Quests still accepts one the player opens, and with Hand In Quests off the switch does nothing.
 - A quest you dropped from Discovery's Breadcrumb Warnings (`ns.DroppedForBreadcrumb`, there only while Discovery is loaded) is left for you the same way while it would still close the breadcrumb: Accept Quests would otherwise take it straight back.
 - The quest Modifier key keeps its saved key `questSkipModifier`; `questModifierMode` says whether holding it skips the quest steps (the default) or is what triggers them.
 - Auto Gossip picks a lone option only when its icon is one of `GOSSIP_ICON_PATHS` (vendor, trainer, banker, auctioneer, stable master), resolved with GetFileIDFromPath on first use. The binder (hearthstone), the generic gossip icon and the rest are never picked, so nothing that costs money or moves you. A lone taxi option is picked only at a flight master: some lone flight options fly you straight off, so it needs a flight point within `MASTER_REACH` (50 yards) of you, the reach FlightPoint already takes as having spoken to that point's master (`ns.AtFlightMaster`, in `Travel/FlightPoint.lua`, read with the Flight Point Reminder off too). Quest Path and retired nodes do not count. Without GetFileIDFromPath it does nothing.
@@ -2474,6 +2488,15 @@ NaowhForever_QoL/
 - On the bar, Item Name is a copy of the name on the bar's own layer, as the bar covers Blizzard's.
 - The BiS Flash plays once per roll (its `rollID`). Samples have none, so the preview and Test Rolls flash again on every repaint.
 - EllesmereUI's Blizzard Skin restyles the same popups a frame later, and the two looks mix. Its switch (Blizzard Skin > Loot Roll Popups) is the saved key `EllesmereUIDB.reskinLootRoll`, read when it loads, false being off. Turn Off EllesmereUI's Popup Skin writes false and keeps the value it had in `lootRollBarsEuiWas` to put back; either change needs a reload.
+
+### Alert Pop-ups
+- Off by default (`moveAlerts`): no hook and no frame until it is first turned on.
+- The game stacks every pop-up (loot won, achievements, recipes, honor) in one column up from `AlertFrame`, so they move together. Moving only the loot ones would leave the others anchored on top of them.
+- `AlertFrame` itself is not moved. While a roll popup or the talking head is up, the game starts the column on that instead, so moving `AlertFrame` would leave the pop-ups jumping between two spots, and with Roll Bars moved they would hang over an empty `GroupLootContainer`. After the game anchors the column (`AlertFrame:UpdateAnchors`), its first pop-up is put on our anchor; the rest are anchored to that one and follow.
+- The first pop-up is the first active one in `alertFrameSubSystems`, which `UpdateAnchors` has just sorted into the order it anchors them in; `GetNextActive` gives the same frame its own loop starts with.
+- While a full-screen shop has the pop-ups (`baseAnchorFrame` is not `AlertFrame`) they are left in it.
+- The default spot is where the game puts the first pop-up with no roll up: `AlertFrame` sits 128 from the bottom, is 10 tall, and the game leaves 10 above it. The box is a loot pop-up's size (`LootWonAlertFrameTemplate`).
+- EllesmereUI's own Alert Toasts mover moves `AlertFrame`, so with both on this one decides.
 
 ### XP Bar
 - Its colors: Naowh's blue for the fill, his logo's gold for quest XP, a darker blue for rested. A color the player picked wins; an unset one follows the theme, and the shipped one while the theme leaves the accent alone. `FILL_DARK` is how dark the fill's left end is against its color, `RESTED_DARK` how dark rested is against a theme's changed accent. A theme turns quest XP to its lighter accent, which reads apart from the fill, and the black border to its line color. Incomplete quests, unpicked, are the completed quests color faded over the background (`OPEN_ALPHA`), as its swatch shows it.

@@ -40,6 +40,8 @@ local TEXT_TOP_UP_TIP = ns.L("Deposits more of what your bank already holds. Pro
 local TEXT_GROUPS = ns.L("Bank by Group")
 local TEXT_ACCOUNT = ns.L("Account")
 local TEXT_CHARACTER = ns.L("Bank")
+local TEXT_BY_TYPE, TEXT_BY_BAG = ns.L("By Type"), ns.L("By Bag")
+local TEXT_VIEW_TIP = ns.L("Switches your bank between one grid and category sections.")
 local TEXT_ACCOUNT_TIP = ns.L("Switches between your bank and the account bank.")
 local SUMMARY = { C.BAG_TOGGLE }
 local PAD, ROW_H = C.BAG_PAD, C.BAG_PAD + C.BAR_SLOT
@@ -48,8 +50,9 @@ local EVENTS = { "BAG_UPDATE", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "PLAYE
     "EQUIPMENT_SETS_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED",
     "TRANSMOG_COLLECTION_SOURCE_ADDED", "TRANSMOG_COLLECTION_SOURCE_REMOVED" }
 local LOOK_EVENT = "^TRANSMOG"
+local CURSOR = "CURSOR_CHANGED"
 
-local window, content, events, bar, sortButton, typeButton, view, listener
+local window, content, events, bar, sortButton, viewButton, typeButton, view, listener
 local actions, withdraw, quests, trade, topUp, groups, search, buy
 local summary, arrow, expanded
 local own = {}
@@ -61,7 +64,11 @@ local Bank = {}
 B.BankWindow = Bank
 
 local function Columns()
-    return math.max(C.MIN_COLUMNS, math.min(C.MAX_COLUMNS, S.Get("columns")))
+    return math.max(C.MIN_COLUMNS, math.min(C.MAX_COLUMNS, B.ViewSetting(SORT_KIND, "columns")))
+end
+
+local function ByType()
+    return B.ViewSetting(SORT_KIND, "categories")
 end
 
 local function AccountOpen()
@@ -125,6 +132,13 @@ local function Expand(show)
     search:SetPoint("RIGHT", edge, "LEFT", -PAD, 0)
 end
 
+local function Painted()
+    ns.Shared.Bags.OwnUpdated(own)
+    if not S.Get("hideEmpty") then return end
+    B.Tray.Update(view)
+    Layout.Leave(view)
+end
+
 local function Draw(drawn)
     local columns = Columns()
     local top = PAD
@@ -136,7 +150,7 @@ local function Draw(drawn)
     for _, bag in ipairs(C.ACCOUNT_BAGS) do
         if not mine[bag] then Grid.Hide(bag) end
     end
-    if S.Get("categories") then
+    if ByType() then
         top = top + Layout.Categories(view, list, columns, top, only, drawn)
     elseif only then
         top = top + Layout.Plain(view, list, columns, top, only, drawn)
@@ -156,7 +170,7 @@ local function Draw(drawn)
     topUp:SetShown(character)
     groups:SetShown(grouped)
     groups:SetPoint("LEFT", character and topUp or trade, "RIGHT", C.BAR_GAP, 0)
-    ns.Shared.Bags.OwnUpdated(own)
+    Painted()
 end
 
 local function SizesChanged()
@@ -180,31 +194,37 @@ local function Relayout()
     SizesChanged()
     if only and (not mine[only] or sizes[only] == 0) then only = nil end
     bar.only = only
+    if S.Get("hideEmpty") then events:RegisterEvent(CURSOR) else events:UnregisterEvent(CURSOR) end
     BagBar.Set(summary, SUMMARY, nil, true)
     BagBar.Set(bar, bags, bought, true)
     Expand(expanded == true)
     window.title:SetText(bankType == ACCOUNT and TEXT_ACCOUNT_TITLE or TEXT_TITLE)
     typeButton.label:SetText(bankType == ACCOUNT and TEXT_CHARACTER or TEXT_ACCOUNT)
     typeButton:SetShown(account)
+    viewButton:SetShown(S.Get("bankView"))
+    viewButton.label:SetText(ByType() and TEXT_BY_BAG or TEXT_BY_TYPE)
+    local beside = S.Get("bankView") and viewButton or sortButton
+    typeButton:SetPoint("RIGHT", beside, "LEFT", -C.BAR_GAP, 0)
     buy:ClearAllPoints()
-    buy:SetPoint("RIGHT", account and typeButton or sortButton, "LEFT", -C.BAR_GAP, 0)
+    buy:SetPoint("RIGHT", account and typeButton or beside, "LEFT", -C.BAR_GAP, 0)
     Draw()
 end
 
 local function Still()
-    return not S.Get("categories") and not only and B.Sections.Any(SORT_KIND)
+    return not ByType() and not only and B.Sections.Any(SORT_KIND)
 end
 
 local function RedrawInPlace()
     for bag in pairs(dirty) do Grid.Redraw(bag) end
     Layout.Dim(view)
     PaintBar()
-    ns.Shared.Bags.OwnUpdated(own)
+    Painted()
 end
 
 local function Redraw()
     queued = false
     if not (window and window:IsShown()) then return wipe(dirty) end
+    if Sorter.Running(SORT_KIND) then return end
     if SizesChanged() or relayout then
         relayout = false
         wipe(dirty)
@@ -224,10 +244,12 @@ local function OnEvent(_, event, bag, slot)
     if event == "BAG_UPDATE" then
         if mine[bag] then dirty[bag] = true end
     elseif event == "ITEM_LOCK_CHANGED" then
-        local button = bag and slot and Grid.At(bag, slot)
+        local button = bag and slot and not Sorter.Running(SORT_KIND) and Grid.At(bag, slot)
         if button then Button.Locked(button) end
+    elseif event == CURSOR then
+        B.Tray.Update(view)
     elseif event == "BAG_UPDATE_COOLDOWN" then
-        Grid.Each(Button.Cooldown, mine)
+        if not Sorter.Running(SORT_KIND) then Grid.Each(Button.Cooldown, mine) end
     elseif event == "BAG_UPDATE_DELAYED" then
         RedrawSoon()
     elseif event == "GET_ITEM_INFO_RECEIVED" or event == "PLAYER_LEVEL_CHANGED" then
@@ -257,6 +279,7 @@ local function Refresh()
 end
 
 local function Sorted()
+    Layout.Freeze(view, false)
     Layout.Forget(view)
     Refresh()
 end
@@ -269,6 +292,7 @@ local function Sort()
         return Sorter.AfterGame(Sorted)
     end
     Sorter.Run(SORT_KIND, bags, Sorted)
+    Layout.Freeze(view, Sorter.Running(SORT_KIND))
 end
 
 local function CanUndo()
@@ -280,6 +304,7 @@ local function SortClick(_, mouse)
     if not CanUndo() then return end
     Layout.Forget(view)
     Sorter.Undo(SORT_KIND, Sorted)
+    Layout.Freeze(view, Sorter.Running(SORT_KIND))
 end
 
 local function WithdrawTip()
@@ -352,6 +377,10 @@ local function FlipType()
     Relayout()
 end
 
+local function FlipView()
+    S.Set("bankCategories", not ByType())
+end
+
 local function TipEnter(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText(self.tipTitle)
@@ -370,6 +399,10 @@ end
 
 local function AccountTip()
     return TEXT_ACCOUNT_TIP
+end
+
+local function ViewTip()
+    return TEXT_VIEW_TIP
 end
 
 local function ToggleBar()
@@ -414,6 +447,7 @@ end
 
 local function OnHide()
     events:UnregisterAllEvents()
+    if S.Get("hideEmpty") then Layout.Closed(view) end
     B.focus = nil
     only, expanded = nil, false
     if bankOpen and not closing then C_Bank.CloseBankFrame() end
@@ -454,6 +488,7 @@ end
 
 local function Build()
     window = Parts.Window(START_W, START_H, POSITION, SPOT)
+    B.Tray.Avoid(window)
     window.backdrop:Paint(1)
     B.Themes.Paint(window)
     local close = Parts.TitleBar(window, TEXT_TITLE, "", PAGE)
@@ -464,8 +499,12 @@ local function Build()
     sortButton:SetScript("OnClick", SortClick)
     sortButton:SetScript("OnEnter", SortEnter)
     sortButton:SetScript("OnLeave", GameTooltip_Hide)
+    viewButton = ns.Button(window, TEXT_BY_TYPE, BUTTON_W, BUTTON_H, FlipView)
+    viewButton:SetPoint("RIGHT", sortButton, "LEFT", -C.BAR_GAP, 0)
+    viewButton.tipTitle, viewButton.tipText = TEXT_BY_TYPE, ViewTip
+    viewButton:SetScript("OnEnter", TipEnter)
+    viewButton:SetScript("OnLeave", GameTooltip_Hide)
     typeButton = ns.Button(window, TEXT_ACCOUNT, BUTTON_W, BUTTON_H, FlipType)
-    typeButton:SetPoint("RIGHT", sortButton, "LEFT", -C.BAR_GAP, 0)
     typeButton.tipTitle, typeButton.tipText = TEXT_ACCOUNT, AccountTip
     typeButton:SetScript("OnEnter", TipEnter)
     typeButton:SetScript("OnLeave", GameTooltip_Hide)
@@ -479,10 +518,12 @@ local function Build()
     content = CreateFrame("Frame", nil, window)
     content:SetPoint("TOPLEFT", 0, -(HEADER + ROW_H))
     view = Layout.New(content, SORT_KIND, PAD)
+    view.Redraw = RedrawSoon
     BuildTools()
     function own.IsShown() return window:IsShown() end
     function own.EnumerateValidItems() return ipairs(Layout.Placed(view)) end
     own.LevelFont = Button.LevelFont
+    own.PlaceMarks = Button.PlaceMarks
     ns.Shared.Bags.AddOwn(own)
     events = CreateFrame("Frame")
     events:SetScript("OnEvent", OnEvent)
@@ -544,6 +585,10 @@ end
 
 function Bank.Type()
     return bankType
+end
+
+function Bank.View()
+    return window and window:IsShown() and view or nil
 end
 
 function Bank.Bags()

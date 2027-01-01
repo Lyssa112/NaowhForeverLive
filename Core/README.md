@@ -381,13 +381,20 @@ Widgets
   pointed at another binding each time its panel opens; its `_refreshValue` shows the new one.
 
 HUD Editor
-- An element is placed CENTER on the screen centre in whole pixels. An anchor keeps, along the
-  target's side, a centre-to-centre offset and, across it, the gap between the facing edges, so a
-  target that grows pushes the element out. The offset along the side is taken from the target's
-  frame, not its plate: the Alerts plate grows from the bottom with every alert and with the HUD
-  Editor's previews, and an element off its side followed it up and down. Anchors are reapplied
-  parents first, after entering the world, every profile switch and combat (a protected element
-  waits for combat to end).
+- An element is placed by its centre in whole pixels, from the screen centre or, near an edge, from
+  that edge or corner (`H.Spot`). The UI scale changes how many units tall the screen is, so a
+  profile made on one scale and used on a larger one pushed everything along the top off the
+  screen, where it was held at the edge and piled up: the Biome Text landed on the Top Bar. Near is a
+  gap under a twelfth of the screen, how far a 20% larger scale moves the edge in; everything further
+  in keeps its place around the middle, with the unit frames. An element wide enough to be near both
+  edges stays in the middle across. A spot saved before this keeps the centre until it is next moved,
+  and a layout from before, with no edge, is read from the centre.
+- An anchor keeps, along the target's side, a centre-to-centre offset and, across it, the gap
+  between the facing edges, so a target that grows pushes the element out. The offset along the
+  side is taken from the target's frame, not its plate: the Alerts plate grows from the bottom
+  with every alert and with the HUD Editor's previews, and an element off its side followed it up
+  and down. Anchors are reapplied parents first, after entering the world, every profile switch
+  and combat (a protected element waits for combat to end).
 - Installs before 1.1.3 shipped the Loot Feed anchored to Alerts by accident, and players who
   moved it kept an anchor to Alerts, some on its top side where the growing plate still carried
   the feed. Each profile lets go of any Loot Feed anchor to Alerts once, in its saved layouts too
@@ -400,7 +407,8 @@ HUD Editor
   `UI.SetAnchor` anchors an element from its own settings (Reset Position), `UI.HasAnchor` asks.
 - An element its module keeps beside another (the Campfire Bag beside the Campfire) names it
   through `UI.SetMoverFollows` while it does, and counts as following it like an anchored one: a
-  drag of that element does not snap to it, and a selection of both moves it once.
+  drag of that element does not snap to it, and a selection of both moves it once. Undo and layouts
+  leave it out meanwhile: putting its spot back would save it and end the follow.
 - Size and position changes are queued and handled once a frame.
 - The eye beside each lock in Elements fades that element until the editor closes. Its row stays
   available to show it again. Session choices follow the label across view changes and rebinds,
@@ -693,6 +701,8 @@ Onboarding
   A character without a surname gets a numbered key if another GUID owns the same name. While the
   game hides a required GUID, the profile stays provisional and the old assignment stays in place.
   A module that loads later can check ownership before `ns.CharKey(store)` moves its data.
+- Characters on a deleted profile move to the account's default. When that is the one deleted, the
+  default becomes the profile the deleting character uses, else the first by name.
 - Deleting an active profile applies the fallback module switches. Deletion clears all specialization
   assignments to that name so another profile can safely reuse it.
 - Also Import covers automatic summons, resurrections, battleground releases and marked bank moves.
@@ -712,8 +722,11 @@ Onboarding
 - Same as switches only when the main's profile is not already this character's, and says so; either
   way the window closes. Set Up copies the character's current profile into one named after it
   (" 2", " 3" when taken), switches only this character to it and goes on to the profile step in
-  the same window, for this character alone; the profile picked there is applied to that new profile. `ns.CreateProfile` is not used: it switches every
-  character. A copy that fails changes nothing and the page stays.
+  the same window, for this character alone; the profile picked there is applied to that new profile.
+  `ns.CreateProfile` is not used: its profile starts empty. A copy that fails changes nothing and the
+  page stays.
+- New Profile on the Profiles page switches only this character to the new, empty profile. Other
+  characters and the account's default profile stay as they were.
 - The page is laid out as the welcome: its animated infinity sign near the top (spinning only while
   the page shows), then the head and muted body at the welcome's sizes and gaps, then the steps'
   own tiles (`Tile`, `LayoutTile`, `PaintTile`) with Core/Media's chain and wand as their icons.

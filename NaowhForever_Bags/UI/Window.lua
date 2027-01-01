@@ -58,6 +58,7 @@ local TEXT_TRADE = ns.L("Trade Matches")
 local TEXT_STOP, TEXT_STOP_TIP = ns.L("Stop"), ns.L("Stops moving items.")
 local TEXT_KEYRING = ns.L("Keyring")
 local TEXT_STEPPED = ns.L("Bags steps aside while %s is loaded.")
+local TEXT_OFF = ns.L("%s is switched off. Turn it on under Settings > Modules."):format(TEXT_TITLE)
 local EVENTS = { "BAG_UPDATE", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "PLAYER_MONEY",
     "MERCHANT_SHOW", "MERCHANT_CLOSED", "QUEST_ACCEPTED", "QUEST_REMOVED", "BAG_NEW_ITEMS_UPDATED",
     "PLAYER_REGEN_ENABLED", "EQUIPMENT_SETS_CHANGED", "MAIL_SHOW", "MAIL_CLOSED", "TRADE_SHOW", "TRADE_CLOSED",
@@ -67,12 +68,14 @@ local LOOK_EVENT = "^TRANSMOG"
 local CURSOR = "CURSOR_CHANGED"
 local READY_EVENTS = { "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED" }
 local RELAYOUT_KEYS = { compactHeader = true, showCharacters = true, showView = true, showSort = true,
-    quickShortcut = true, ammoBag = true, ammoFolded = true, showReals = true, balanceIDs = true,
+    quickShortcut = true, ammoBag = true, ammoFolded = true, ammoSign = true, ammoStacks = true,
+    soulBag = true, soulFolded = true, soulSign = true, soulStacks = true, showReals = true, balanceIDs = true,
     bagCorner = true, bagX = true, bagY = true, barMode = true, goldPosition = true, mainFree = true, goldSize = true, categorySize = true, freeSize = true, bagCountSize = true,
     specialtyColors = true, reagentColor = true, ammoColor = true, soulColor = true, otherColor = true, columns = true, reagentSection = true, keyringSection = true, categories = true, splitSets = true, holdPlaces = true,
-    layout = true, foldEmpty = true, combineStacks = true, fillTopDown = true, markLevel = true, markBound = true, markJunk = true,
-    markLock = true, markLook = true, quickActions = true, catOrder = true, catHidden = true, catFolded = true, catNames = true, catCustom = true,
-    catPins = true, catBreak = true, catSpots = true, sortOrder = true, questLast = true, bagSections = true, bagPins = true,
+    layout = true, foldEmpty = true, hideEmpty = true, combineStacks = true, fillTopDown = true, markLevel = true, markBound = true, markJunk = true,
+    markLock = true, markLook = true, markUnusable = true, levelCorner = true, boundCorner = true, junkCorner = true,
+    lockCorner = true, lookCorner = true, starCorner = true, upgradeCorner = true, quickActions = true, catOrder = true, catHidden = true, catFolded = true, catNames = true, catCustom = true,
+    bankView = true, bankCategories = true, bankLayout = true, catPins = true, catBreak = true, catSpots = true, sortOrder = true, questLast = true, bagSections = true, bagPins = true,
     catChecks = true, bagChecks = true, catGroups = true, catGroup = true, catSplit = true }
 local RESIZE_KEYS = { squareIcons = true, font = true, stackSize = true, markSize = true, cooldownSize = true,
     slotSize = true, spacing = true }
@@ -86,7 +89,7 @@ MINE[C.KEYRING] = true
 local window, content, events, search, bar, viewButton, flyout, flyoutView, view, listener
 local actions, sellJunk, moveMatches, firstTitleButton, titleNeed
 local queued, relayout, sizes, dirty, barBags = false, false, {}, {}, {}
-local ammoBags, hasAmmo = {}, false
+local pouches, hasPouch = {}, false
 local only, expanded, summary, arrow, brand, footerHeight, goldWidth
 local barMode, collapsePending, carrying
 local titleButtons, balances, tracked = {}, {}, {}
@@ -333,20 +336,23 @@ end
 
 local function SizesChanged()
     local changed = false
-    hasAmmo = false
+    hasPouch = false
     for bag in pairs(MINE) do
         local size = Grid.Size(bag)
-        local ammo = size > 0 and Layout.IsAmmoBag(bag)
-        if sizes[bag] ~= size or ammoBags[bag] ~= ammo then
-            sizes[bag], ammoBags[bag], changed = size, ammo, true
+        local pouch = size > 0 and Layout.PouchOf(bag) or nil
+        if sizes[bag] ~= size or pouches[bag] ~= pouch then
+            sizes[bag], pouches[bag], changed = size, pouch, true
         end
-        hasAmmo = hasAmmo or ammo
+        hasPouch = hasPouch or pouch ~= nil and S.Get(pouch.key)
     end
     return changed
 end
 
 local function Painted()
     Shared.Bags.OwnUpdated(own)
+    if not S.Get("hideEmpty") then return end
+    B.Tray.Update(view)
+    Layout.Leave(view)
 end
 
 function Window.UpdateDock()
@@ -383,8 +389,8 @@ local function Draw(drawn)
     elseif only then
         top = top + Layout.Plain(view, ALL_BAGS, columns, top, only, drawn, combine)
     else
-        local reagents = Grid.Size(C.REAGENT_BAG) > 0
-            and S.Get(Layout.IsAmmoBag(C.REAGENT_BAG) and "ammoBag" or "reagentSection")
+        local pouch = Layout.PouchOf(C.REAGENT_BAG)
+        local reagents = Grid.Size(C.REAGENT_BAG) > 0 and S.Get(pouch and pouch.key or "reagentSection")
         if not reagents then Grid.Hide(C.REAGENT_BAG) end
         top = top + Layout.ByBag(view, C.BAGS, columns, top, drawn, reagents and REAGENT_LIST or nil, combine)
     end
@@ -438,7 +444,7 @@ local function LeaveBar()
 end
 
 local function Combines()
-    return S.Get("combineStacks") or (hasAmmo and not S.Get("categories") and S.Get("ammoBag") and S.Get("ammoFolded"))
+    return S.Get("combineStacks") or Layout.AnyJoined()
 end
 
 local function Relayout()
@@ -446,7 +452,7 @@ local function Relayout()
     Chrome()
     local mode = S.Get("barMode")
     if barMode ~= mode then barMode, expanded, only = mode, mode == "always", nil end
-    if Combines() then events:RegisterEvent(CURSOR) else events:UnregisterEvent(CURSOR) end
+    if Combines() or S.Get("hideEmpty") then events:RegisterEvent(CURSOR) else events:UnregisterEvent(CURSOR) end
     wipe(barBags)
     barBags[1] = C.BAG_TOGGLE
     if S.Get("keyringSection") and Grid.Size(C.KEYRING) > 0 then barBags[2] = C.KEYRING end
@@ -466,12 +472,13 @@ end
 local function Redraw()
     queued = false
     if not (window and window:IsShown()) then return wipe(dirty) end
+    if Sorter.Running(SORT_KIND) then return end
     if SizesChanged() or relayout then
         relayout = false
         wipe(dirty)
         return Relayout()
     end
-    if S.Get("categories") or S.Get("combineStacks") or (not only and hasAmmo and S.Get("ammoBag"))
+    if S.Get("categories") or S.Get("combineStacks") or (not only and hasPouch)
         or (Still() and Layout.NeedsPlace(view, dirty)) then
         Draw(dirty)
     else
@@ -511,6 +518,7 @@ local function Refresh()
 end
 
 local function Sorted()
+    Layout.Freeze(view, false)
     Layout.Forget(view)
     Refresh()
 end
@@ -518,6 +526,7 @@ end
 local function Sort()
     Layout.Forget(view)
     Sorter.Run(SORT_KIND, ALL_BAGS, Sorted)
+    Layout.Freeze(view, Sorter.Running(SORT_KIND))
 end
 
 local function SortClick(_, mouse)
@@ -525,6 +534,7 @@ local function SortClick(_, mouse)
     if not Sorter.CanUndo(SORT_KIND) then return end
     Layout.Forget(view)
     Sorter.Undo(SORT_KIND, Sorted)
+    Layout.Freeze(view, Sorter.Running(SORT_KIND))
 end
 
 local function UpdateGold()
@@ -545,14 +555,16 @@ local function CursorChanged()
     local was = carrying
     carrying = GetCursorInfo() == "item"
     if was and not carrying then Restack() end
-    if window:IsShown() then Layout.Catch(view) end
+    if not window:IsShown() then return end
+    Layout.Catch(view)
+    if S.Get("hideEmpty") then B.Tray.Update(view) end
 end
 
 local function OnEvent(_, event, bag, slot)
     if event == "BAG_UPDATE" then
         if MINE[bag] then dirty[bag] = true end
     elseif event == "ITEM_LOCK_CHANGED" then
-        local button = bag and slot and Grid.At(bag, slot)
+        local button = bag and slot and not Sorter.Running(SORT_KIND) and Grid.At(bag, slot)
         if button then
             Button.Locked(button)
             if button.facts and Layout.Stacks(button.facts) then Restack() end
@@ -560,7 +572,7 @@ local function OnEvent(_, event, bag, slot)
     elseif event == CURSOR then
         CursorChanged()
     elseif event == "BAG_UPDATE_COOLDOWN" then
-        Grid.Each(Button.Cooldown, MINE)
+        if not Sorter.Running(SORT_KIND) then Grid.Each(Button.Cooldown, MINE) end
     elseif event == "PLAYER_MONEY" or event == "CURRENCY_DISPLAY_UPDATE" then
         UpdateGold()
     elseif event == "BAG_UPDATE_DELAYED" then
@@ -601,8 +613,10 @@ end
 
 local function OnHide()
     events:UnregisterAllEvents()
+    if S.Get("hideEmpty") then Layout.Closed(view) end
     Grid.Each(ClearNew, MINE)
     Layout.EachBehind(view, ClearNew)
+    B.News.Remember(MINE)
     B.focus = nil
     B.QuickBar.Reset()
     if barMode == "hover" then expanded = false end
@@ -611,7 +625,7 @@ local function OnHide()
         relayout = true
     end
     if B.Dock then B.Dock.Detach() end
-    if S.Get("autoSort") and not Sorter.Blocked() then Sorter.Run(SORT_KIND, ALL_BAGS) end
+    if S.Get("autoSort") and not Sorter.Blocked() then Sort() end
 end
 
 local function OnKey(self, key)
@@ -757,7 +771,7 @@ local function More(self)
             end
         end
         root:CreateButton(TEXT_CLEAR_NEW, function() B.News.Clear(MINE) end):SetEnabled(B.News.Any(MINE))
-        B.ViewOptions(root)
+        B.ViewOptions(root, view)
         B.HeaderOptions(root)
         root:CreateButton(TEXT_SETTINGS, function() ns.OpenOptionsWindow(PAGE) end)
     end)
@@ -790,6 +804,7 @@ local function BuildFlyout()
     B.Themes.Paint(flyout)
     flyout:Hide()
     flyoutView = Layout.New(flyout)
+    B.Tray.Avoid(flyout)
 end
 
 local function BuildActions()
@@ -826,6 +841,7 @@ end
 
 local function Build()
     window = Parts.Window(START_W, START_H, POSITION, SPOT)
+    B.Tray.Avoid(window)
     window.backdrop:Paint(1)
     B.Themes.Paint(window)
     window:SetScript("OnKeyDown", OnKey)
@@ -857,6 +873,7 @@ local function Build()
     content = CreateFrame("Frame", nil, window)
     content:SetPoint("TOPLEFT", 0, -(HEADER + ROW_H))
     view = Layout.New(content, SORT_KIND, PAD)
+    view.Redraw = RedrawSoon
     BuildFlyout()
     BuildActions()
     events = CreateFrame("Frame")
@@ -870,6 +887,7 @@ local function Build()
     function own.IsShown() return window:IsShown() end
     own.EnumerateValidItems = EnumerateOwn
     own.LevelFont = Button.LevelFont
+    own.PlaceMarks = Button.PlaceMarks
     own.Fronts = Layout.Fronts
     Shared.Bags.AddOwn(own)
     PaintViewButton()
@@ -928,6 +946,19 @@ function ns.ToggleBagsWindow()
     if other then return ns.Print(TEXT_STEPPED:format(other)) end
     if not B.On() then return end
     if Window.IsShown() then Window.Close() else Window.Open() end
+end
+
+local function FocusSearch()
+    search:SetFocus()
+    search:HighlightText()
+end
+
+function NaowhForever_BagSearch()
+    local other = B.Other()
+    if other then return ns.Print(TEXT_STEPPED:format(other)) end
+    if not B.On() then return ns.Print(TEXT_OFF) end
+    if not Window.IsShown() then Window.Open() end
+    C_Timer.After(0, FocusSearch)
 end
 
 Window.Refresh = Refresh

@@ -1,4 +1,4 @@
--- Sorter.lua: NF's own sort: merges part stacks, packs everything to the front (or the back), then orders it a batch of moves at a time, fills special bags and the reagent bag with what they take, never moves an item into a bag that refuses it, a locked item or one in a section set to Ignore Sort, and keeps the last sort to undo (Bags.Sorter).
+-- Sorter.lua: NF's own sort: merges part stacks, then puts every item in its place in two rounds of trades, fills special bags and the reagent bag with what they take, never moves an item into a bag that refuses it, a locked item or one in a section set to Ignore Sort, and keeps the last sort to undo (Bags.Sorter).
 local ns = _G.NaowhForever
 
 local GetContainerItemInfo = C_Container.GetContainerItemInfo
@@ -36,12 +36,12 @@ local TEXT_STOPPED = ns.L("Sort stopped: combat, a vendor, mailbox or trade wind
 local TEXT_NOTHING = ns.L("Nothing to undo.")
 local TEXT_STUCK = ns.L("Sort stopped: %s wouldn't move.")
 local TEXT_AN_ITEM = ns.L("an item")
-local SLOT_KEY = "%d:%d"
+local SLOT_KEY, LOCKED_KEY = "%d:%d", "%d:%d locked"
 
 local running, ticker, waitedFor, onDone, events
 local slots, targets, phase, passes = {}, {}, nil, 0
-local snapshot, moving, busy = {}, {}, {}
-local taken = {}
+local snapshot, moving, busy, later, planned = {}, {}, {}, {}, {}
+local taken, families, reagents = {}, {}, {}
 local settled, sentAt, lastLink, lastLayout, tries
 
 local Sorter = {}
@@ -68,8 +68,8 @@ function Sorter.Blocked()
         or (MailFrame and MailFrame:IsShown()) or (TradeFrame and TradeFrame:IsShown())
 end
 
-function Sorter.Running()
-    return running == true
+function Sorter.Running(kind)
+    return running ~= nil and (kind == nil or running == kind)
 end
 
 local function Kept(kind, info, bag, slot)
@@ -110,15 +110,21 @@ local function Read(bags, kind)
 end
 
 local function Reagent(id)
-    return select(CRAFTING_REAGENT, GetItemInfo(id)) == true
+    if reagents[id] == nil and GetItemInfo(id) then reagents[id] = select(CRAFTING_REAGENT, GetItemInfo(id)) == true end
+    return reagents[id] == true
+end
+
+local function ItemFamily(id)
+    if not families[id] then
+        families[id] = BAGS[select(ITEM_CLASS, GetItemInfoInstant(id))] and PLAIN or GetItemFamily(id)
+    end
+    return families[id] or PLAIN
 end
 
 local function Fits(id, family)
     if family == PLAIN then return true end
     if family == REAGENTS_ONLY then return id ~= nil and (taken[id] or Reagent(id)) end
-    if not id or BAGS[select(ITEM_CLASS, GetItemInfoInstant(id))] then return false end
-    local itemFamily = GetItemFamily(id)
-    return itemFamily ~= nil and bit.band(itemFamily, family) ~= 0
+    return id ~= nil and bit.band(ItemFamily(id), family) ~= 0
 end
 
 function Sorter.FreeSlot(bags, id, skip)
@@ -186,7 +192,7 @@ end
 local function FillReagents(items, used)
     local free, stays = 0, {}
     for _, s in ipairs(slots) do
-        if s.family == REAGENTS_ONLY then free = free + 1 end
+        if s.family == REAGENTS_ONLY and not s.locked then free = free + 1 end
     end
     for _, item in ipairs(items) do
         if item.reagents then free = free - 1 end
@@ -201,7 +207,7 @@ local function FillReagents(items, used)
     end
     local at = 0
     for i, s in ipairs(slots) do
-        if s.family == REAGENTS_ONLY then
+        if s.family == REAGENTS_ONLY and not s.locked then
             at = at + 1
             targets[i] = stays[at]
         end
@@ -213,13 +219,13 @@ local function Plan()
     local order = ORDERS[S.Get("sortOrder")] or ORDERS.type
     local items = {}
     for _, s in ipairs(slots) do
-        if s.link then items[#items + 1] = { link = s.link, id = s.id, count = s.count, key = Key(order, s),
+        if s.link and not s.locked then items[#items + 1] = { link = s.link, id = s.id, count = s.count, key = Key(order, s),
             reagents = s.family == REAGENTS_ONLY } end
     end
     table.sort(items, Before)
     local used = {}
     for i, s in ipairs(slots) do
-        if s.family ~= PLAIN and s.family ~= REAGENTS_ONLY then
+        if s.family ~= PLAIN and s.family ~= REAGENTS_ONLY and not s.locked then
             for j, item in ipairs(items) do
                 if not used[j] and not item.reagents and Fits(item.id, s.family) then
                     used[j], targets[i] = true, item
@@ -231,7 +237,7 @@ local function Plan()
     FillReagents(items, used)
     local j = 1
     for i, s in ipairs(slots) do
-        if s.family == PLAIN then
+        if s.family == PLAIN and not s.locked then
             while used[j] do j = j + 1 end
             if items[j] then
                 used[j], targets[i] = true, items[j]
@@ -241,13 +247,39 @@ local function Plan()
     end
 end
 
+local function Restore()
+    wipe(targets)
+    for i, s in ipairs(slots) do
+        local link = snapshot.at[SLOT_KEY:format(s.bag, s.slot)]
+        targets[i] = link and { link = link } or nil
+    end
+end
+
+local function SlotsChanged()
+    local changed = #slots ~= #planned
+    for i, s in ipairs(slots) do
+        local key = (s.locked and LOCKED_KEY or SLOT_KEY):format(s.bag, s.slot)
+        if planned[i] ~= key then planned[i], changed = key, true end
+    end
+    for i = #planned, #slots + 1, -1 do planned[i] = nil end
+    return changed
+end
+
+local function Landing()
+    if passes > 0 or GetTime() - sentAt > SETTLE then return false end
+    for _, s in ipairs(slots) do
+        if s.locked then return true end
+    end
+    return false
+end
+
 local function Busy()
-    if GetCursorInfo() then return true end
+    if GetCursorInfo() or (not settled and GetTime() - sentAt < SETTLE) then return true end
     for _, s in pairs(moving) do
         local info = GetContainerItemInfo(s.bag, s.slot)
         if info and info.isLocked then return true end
     end
-    return not settled and GetTime() - sentAt < SETTLE
+    return false
 end
 
 local function Stuck()
@@ -263,7 +295,6 @@ end
 
 local function Sent(from, to)
     lastLink = lastLink or from.link
-    busy[from], busy[to] = true, true
     moving[#moving + 1], moving[#moving + 2] = from, to
 end
 
@@ -299,45 +330,122 @@ local function MergeAll()
     end
 end
 
-local function PackAll()
-    local plain = {}
-    for _, s in ipairs(slots) do
-        if s.family == PLAIN and not s.locked then plain[#plain + 1] = s end
-    end
-    local front, back = 1, #plain
-    while true do
-        while plain[front] and plain[front].link do front = front + 1 end
-        while plain[back] and not plain[back].link do back = back - 1 end
-        if not (plain[front] and plain[back]) or front >= back then return end
-        Move(plain[back], plain[front])
-        front, back = front + 1, back - 1
-    end
-end
-
 local function Has(s, want)
     return want ~= nil and s.link == want.link and (want.count == nil or s.count == want.count)
 end
 
-local function OrderAll()
+local function Sources()
+    local spare, source = {}, {}
+    for i, s in ipairs(slots) do
+        if s.link and not s.locked and not Has(s, targets[i]) then
+            spare[s.link] = spare[s.link] or {}
+            table.insert(spare[s.link], i)
+        end
+    end
     for i, s in ipairs(slots) do
         local want = targets[i]
-        if want and not Has(s, want) and not s.locked and not busy[s] then
-            for j, other in ipairs(slots) do
-                if j ~= i and not busy[other] and not other.locked and Has(other, want) and not Has(other, targets[j])
-                    and (not s.link or Fits(s.id, other.family)) then
-                    Move(other, s)
-                    break
-                end
+        local list = want and not s.locked and not Has(s, want) and spare[want.link]
+        for n = 1, list and #list or 0 do
+            if Has(slots[list[n]], want) then
+                source[i] = table.remove(list, n)
+                break
             end
+        end
+    end
+    return source
+end
+
+local function Loops()
+    local source, goesTo, loops, seen = Sources(), {}, {}, {}
+    for i, j in pairs(source) do goesTo[j] = i end
+    for i = 1, #slots do
+        if source[i] and not seen[i] then
+            local first = i
+            while source[first] and source[first] ~= i do first = source[first] end
+            local loop, at = {}, first
+            repeat
+                loop[#loop + 1], seen[at] = at, true
+                at = goesTo[at]
+            until not at or at == first
+            loops[#loops + 1] = loop
+        end
+    end
+    return loops
+end
+
+local function Trades(a, b)
+    return not a.locked and not b.locked and (not a.link or Fits(a.id, b.family)) and (not b.link or Fits(b.id, a.family))
+end
+
+local function Trade(a, b)
+    if not Trades(a, b) or (a.link == b.link and (snapshot.at or a.count == b.count)) then return end
+    if a.link then Move(a, b) else Move(b, a) end
+end
+
+local function Partner(loop, k, turn)
+    return loop[(turn - k + 1) % #loop + 1]
+end
+
+local function Turn(loop)
+    local first, last = slots[loop[1]], slots[loop[#loop]]
+    if last.link and not Fits(last.id, first.family) then return nil end
+    for turn = 1, #loop do
+        local all = true
+        for k, i in ipairs(loop) do
+            local j = Partner(loop, k, turn)
+            if i < j and not Trades(slots[i], slots[j]) then
+                all = false
+                break
+            end
+        end
+        if all then return turn end
+    end
+end
+
+local function Straight(loop)
+    for k, i in ipairs(loop) do
+        local j = loop[k % #loop + 1]
+        local from, to = slots[i], slots[j]
+        if Has(from, targets[j]) and not busy[from] and not busy[to] and Trades(from, to) then
+            busy[from], busy[to] = true, true
+            Move(from, to)
         end
     end
 end
 
-local PHASES = { merge = MergeAll, pack = PackAll, order = OrderAll }
-local NEXT = { merge = "pack", pack = "order" }
+local function Arrange()
+    for _, loop in ipairs(Loops()) do
+        local turn = Turn(loop)
+        if turn then
+            for k, i in ipairs(loop) do
+                local now, after = Partner(loop, k, turn), Partner(loop, k, turn + 1)
+                if i < now then Trade(slots[i], slots[now]) end
+                if i < after then later[#later + 1] = { i, after } end
+            end
+        else
+            Straight(loop)
+        end
+    end
+end
+
+local function Finish()
+    for _, pair in ipairs(later) do
+        local i, j = pair[1], pair[2]
+        local a, b = slots[i], slots[j]
+        if Has(a, targets[j]) or Has(b, targets[i]) then Trade(a, b) end
+    end
+    wipe(later)
+end
+
+local function OrderAll()
+    Finish()
+    if #moving > 0 then return end
+    Arrange()
+    if #moving == 0 then Finish() end
+end
 
 local function Stop(message)
-    running, phase = false, nil
+    running, phase = nil, nil
     if ticker then ticker:Cancel() end
     ticker = nil
     if events then events:UnregisterAllEvents() end
@@ -355,6 +463,7 @@ local function Step()
     end
     waitedFor = GetTime()
     Read(snapshot.bags, snapshot.kind)
+    if Landing() then return end
     local layout = Layout()
     if #moving > 0 then
         tries = layout == lastLayout and tries + 1 or 0
@@ -366,14 +475,19 @@ local function Step()
     wipe(moving)
     wipe(busy)
     lastLink = nil
-    PHASES[phase]()
-    if #moving > 0 then
-        settled, sentAt = false, GetTime()
-        return
+    if phase == "merge" then
+        MergeAll()
+        if #moving == 0 then phase = "order" end
     end
-    if not NEXT[phase] then return Stop() end
-    phase = NEXT[phase]
-    if phase == "order" and not snapshot.undoing then Plan() end
+    if phase == "order" then
+        if SlotsChanged() then
+            wipe(later)
+            if snapshot.at then Restore() else Plan() end
+        end
+        OrderAll()
+    end
+    if #moving == 0 then return Stop() end
+    settled, sentAt = false, GetTime()
 end
 
 local function Tick()
@@ -397,10 +511,13 @@ local function Remember(kind, bags, keep)
     char.undo[kind] = { bags = bags, at = at, keep = keep }
 end
 
-local function Start(bags, first, done, keep)
-    running, passes, phase, onDone = true, 0, first, done
-    settled, sentAt, lastLink, lastLayout, tries = true, 0, nil, nil, 0
+local function Start(kind, bags, first, done, keep)
+    running, passes, phase, onDone = kind, 0, first, done
+    settled, sentAt, lastLink, lastLayout, tries = true, GetTime(), nil, nil, 0
     wipe(moving)
+    wipe(planned)
+    wipe(families)
+    wipe(reagents)
     snapshot.bags, snapshot.kind = bags, keep
     waitedFor = GetTime()
     if not events then
@@ -425,13 +542,13 @@ function Sorter.Run(kind, bags, done)
     snapshot.fromEnd = S.Get("sortFromEnd")
     Read(bags, keep)
     Remember(kind, bags, keep)
-    snapshot.undoing = false
+    snapshot.at = nil
     if game then
         if kind == "bank" then C_Container.SortBank(Enum.BankType.Character) else C_Container.SortBags() end
         if done then Sorter.AfterGame(done) end
         return
     end
-    Start(bags, "merge", done, keep)
+    Start(kind, bags, "merge", done, keep)
 end
 
 function Sorter.CanUndo(kind)
@@ -447,15 +564,8 @@ function Sorter.Undo(kind, done)
     if not record then return ns.Print(TEXT_NOTHING) end
     char.undo[kind] = nil
     local keep = record.keep and kind or nil
-    Read(record.bags, keep)
-    wipe(targets)
-    local at = record.at or {}
-    for i, s in ipairs(slots) do
-        local link = at[SLOT_KEY:format(s.bag, s.slot)]
-        targets[i] = link and { link = link } or nil
-    end
-    snapshot.undoing = true
-    Start(record.bags, "order", done, keep)
+    snapshot.at = record.at or {}
+    Start(kind, record.bags, "order", done, keep)
 end
 
 function Sorter.Stop()

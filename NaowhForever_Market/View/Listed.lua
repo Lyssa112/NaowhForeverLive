@@ -35,9 +35,12 @@ local TEXT_BUY_TOTAL_SHORT = ns.L("Total %s: more than you have")
 local TEXT_QUOTING = ns.L("Getting the price")
 local TEXT_BOUGHT = ns.L("Bought %d.")
 local TEXT_BUY_FAILED = ns.L("The purchase did not go through.")
+local TEXT_BUY_UNSURE = ns.L("Not confirmed yet. Check your mail.")
 local TEXT_NO_MONEY = ERR_NOT_ENOUGH_MONEY
 local TEXT_CANCEL_ASK = ns.L("Cancel %s? It costs %s, and the items come back by mail.")
 local TEXT_CANCEL_FREE = ns.L("Cancel %s? The items come back by mail.")
+local TEXT_NO_FEE = ns.L("Cancel fee unavailable. Refresh My Auctions.")
+local TEXT_FEE_CHANGED = ns.L("Cancel fee changed. Check the listing again.")
 local STATUS = { searching = ns.L("Checking"), waiting = ns.L("Checking"), noanswer = ns.L("No answer") }
 
 local pane, redraw, lines
@@ -109,14 +112,16 @@ local function Quoted(itemID, count, total)
     asking = dimmer
 end
 
-local function Bought(ok, count)
+local function Bought(ok, count, unsure)
     local entry = pane.focus()
     CloseAsk()
     if ok then
         Listings.Again()
         if entry and pane.bought then pane.bought(entry, count) end
     end
-    if entry then return Note(entry, ok and TEXT_BOUGHT:format(count) or TEXT_BUY_FAILED) end
+    if entry then
+        return Note(entry, ok and TEXT_BOUGHT:format(count) or unsure and TEXT_BUY_UNSURE or TEXT_BUY_FAILED)
+    end
     redraw()
 end
 
@@ -198,11 +203,11 @@ local function Cancel(index)
     local row = Listings.rows[index]
     local auctionID, name = row.ownID, Name(entry, row.ownLink)
     local cost = C_AuctionHouse.GetCancelCost(auctionID)
-    if cost == nil then return ns.Print("Cancel fee unavailable. Refresh My Auctions.") end
+    if cost == nil then return ns.Print(TEXT_NO_FEE) end
     local text = cost and cost > 0 and TEXT_CANCEL_ASK:format(name, Coins(cost)) or TEXT_CANCEL_FREE:format(name)
     local _, dimmer = ns.Confirm(text, function()
         asking = nil
-        if C_AuctionHouse.GetCancelCost(auctionID) ~= cost then return ns.Print("Cancel fee changed. Check the listing again.") end
+        if C_AuctionHouse.GetCancelCost(auctionID) ~= cost then return ns.Print(TEXT_FEE_CHANGED) end
         Market.Auctions.Cancel(auctionID)
     end, AskClosed, nil, nil, true)
     asking = dimmer
