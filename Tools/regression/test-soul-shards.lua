@@ -90,6 +90,7 @@ local function Fixture(opts)
         QoLConstants = { PLAIN_BAG = PLAIN },
         OnApply = function(fn) applies[#applies + 1] = fn end,
         BagSpace = opts.ignored and { Ignored = function() return opts.ignored end } or nil,
+        ItemLocked = opts.locked and function(id) return opts.locked[id] == true end or nil,
         BagSpaceRescan = function() rescans = rescans + 1 end,
         DestroyCheapest = opts.frames and { TRANSFER_FRAMES = opts.frames } or nil,
         Shared = { ItemBar = ItemBar, Parts = { Press = function(button) button.pressed = true end },
@@ -401,6 +402,17 @@ do
     Check("a shard on Bag Space's Ignore List is not deleted, and it says why",
         t.Count(6265) .. " " .. t.printed[#t.printed], "3 Soul Shard is on Bag Space's ignore list, so it is not deleted.")
 
+    t = Fixture({ settings = ON, locked = { [6265] = true }, bags = { [0] = Bag(16, Shards(3)) } })
+    t.Click()
+    Check("a Soul Shard protected in Bags is not deleted, and it says why",
+        t.Count(6265) .. " " .. t.printed[#t.printed], "3 Soul Shard is protected in Bags, so it is not deleted.")
+    t.env.NaowhForever_DeleteSoulShard()
+    Check("the key binding leaves it alone too", t.Count(6265) .. " " .. t.printed[#t.printed],
+        "3 Soul Shard is protected in Bags, so it is not deleted.")
+    t = Fixture({ settings = ON, locked = { [1] = true }, bags = { [0] = Bag(16, Shards(3, { 1, 3 })) } })
+    t.Click()
+    Check("another item protected in Bags does not stop a shard", t.Count(6265), 2)
+
     t = Fixture({ settings = ON, bags = { [0] = Bag(16, Shards(3)) } })
     t.behave.locked = 3
     t.Click()
@@ -486,6 +498,8 @@ do
         "Soul Shards|7 carried, keeping 3.|4 past the number. Click to delete one.")
     t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), ignored = { [6265] = 1 }, bags = { [0] = Bag(16, Shards(5)) } })
     Check("an ignored shard is said on it", t.Tip():find("ignore list", 1, true) ~= nil, true)
+    t = Fixture({ settings = With({ bagSpaceShardsKeep = 3 }), locked = { [6265] = true }, bags = { [0] = Bag(16, Shards(5)) } })
+    Check("a protected shard is said on it", t.Tip():find("protected in Bags", 1, true) ~= nil, true)
 end
 
 -- The card: its own, on the Bags & Junk page's source page, with the switch and the rows.
@@ -502,8 +516,11 @@ do
         if row.key then rows[row.key] = row end
     end
     local sizeRow, hideRow = rows.soulShardsButtonSize, rows.soulShardsButtonHide
-    Check("no number or switch of its own: Bag Space's number and the card's switch are the ones",
-        rows.bagSpaceShardsKeep == nil and rows.soulShardsKeep == nil and rows.soulShardsButton == nil, true)
+    local keepRow = rows.bagSpaceShardsKeep
+    Check("no number or switch of its own: a row for Bag Space's number, free of Extra Soul Shards First, and the card's switch",
+        keepRow and keepRow.label == "Soul Shards to Keep" and keepRow.needs == nil
+        and keepRow.slider[1] .. "," .. keepRow.slider[2] .. "," .. keepRow.slider[3] == "1,60,1"
+        and rows.soulShardsKeep == nil and rows.soulShardsButton == nil, true)
     Check("its size", sizeRow and sizeRow.label == "Icon Size" and sizeRow.needs == nil
         and sizeRow.slider[1] .. sizeRow.slider[2] .. sizeRow.slider[3] == "20701", true)
     Check("and whether it hides", hideRow and hideRow.label == "Only When Past the Number"
@@ -513,10 +530,10 @@ do
         if #row.help >= 100 or row.help:find("%. %u") then short = false end
     end
     Check("their help is one short sentence each", short, true)
-    local keyRow = card.rows[3]
+    local keyRow = card.rows[4]
     Check("and a key binding for the same click", keyRow and keyRow.label == "Delete Extra Soul Shard"
         and keyRow.binding == "NAOWHFOREVER_SOULSHARDS_DELETE" and keyRow.key == nil, true)
-    Check("there is nothing else in it", #card.rows, 3)
+    Check("there is nothing else in it", #card.rows, 4)
     local defaults = assert(io.open("Core/Settings.lua", "rb"))
     local defaultText = defaults:read("*a")
     defaults:close()

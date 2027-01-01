@@ -15,6 +15,7 @@ local CARD = PAGE .. ":soulShards"
 local PREFIX = "soulShardsButton"
 local DEFAULT_Y = -270
 local SIZE_RANGE = { 20, 70, 1 }
+local KEEP_RANGE = { 1, 60, 1 }
 local DIALOGS = { "DELETE_ITEM", "DELETE_QUEST_ITEM", "DELETE_GOOD_ITEM", "DELETE_GOOD_QUEST_ITEM" }
 local NONE = {}
 local TEXT_HELP = "A movable button that deletes one Soul Shard past the number you keep in Bag Space, for each click."
@@ -26,6 +27,7 @@ local TEXT = {
     DELETED = ns.L("deleted %s: past the %d Soul Shards you keep."),
     NOTHING = ns.L("no Soul Shard is past the number you keep."),
     IGNORED = ns.L("Soul Shard is on Bag Space's ignore list, so it is not deleted."),
+    PROTECTED = ns.L("Soul Shard is protected in Bags, so it is not deleted."),
     BUSY = ns.L("not now: you are in combat, hold something on the cursor, or have a vendor, bank, mail or trade "
         .. "window open."),
     CURSOR = ns.L("the game did not delete that Soul Shard, so it is back in your bags."),
@@ -62,6 +64,10 @@ end
 local function Ignored()
     local list = ns.BagSpace and ns.BagSpace.Ignored and ns.BagSpace.Ignored()
     return list and list[SOUL_SHARD]
+end
+
+local function Protected()
+    return ns.ItemLocked and ns.ItemLocked(SOUL_SHARD)
 end
 
 local function Past()
@@ -112,6 +118,7 @@ end
 local function Click()
     if Busy() then return ns.Print(TEXT.BUSY) end
     if Ignored() then return ns.Print(TEXT.IGNORED) end
+    if Protected() then return ns.Print(TEXT.PROTECTED) end
     local bag, slot = LastExtra()
     if not bag then return ns.Print(TEXT.NOTHING) end
     local link = C_Container.GetContainerItemLink(bag, slot)
@@ -142,6 +149,7 @@ local function Tip(button)
     GameTooltip:AddLine(TEXT.CARRIED:format(carried, Keep()), 1, 1, 1)
     GameTooltip:AddLine(extra > 0 and TEXT.CLICK:format(extra) or TEXT.NONE_PAST, 1, 1, 1)
     if Ignored() then GameTooltip:AddLine(TEXT.IGNORED, 1, 1, 1) end
+    if Protected() then GameTooltip:AddLine(TEXT.PROTECTED, 1, 1, 1) end
     GameTooltip:Show()
 end
 
@@ -220,6 +228,8 @@ if not Settings then return end
 Settings.Page(PAGE, S):Card({
     id = "soulShards", name = "Soul Shards Button", order = 63, switch = "soulShards", help = TEXT_HELP,
     rows = {
+        { key = "bagSpaceShardsKeep", label = "Soul Shards to Keep", slider = KEEP_RANGE,
+          help = "The same number as in Bag Space, and shards in a Soul Bag count towards it." },
         { key = "soulShardsButtonSize", label = "Icon Size", slider = SIZE_RANGE, help = "How big each button is." },
         { key = "soulShardsButtonHide", label = "Only When Past the Number", toggle = true,
           help = "Hides the button until you carry more Soul Shards than you keep." },

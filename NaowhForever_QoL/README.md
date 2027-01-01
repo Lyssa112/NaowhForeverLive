@@ -1401,31 +1401,27 @@ NaowhForever_QoL/
   deleting a Mining Pick. Enchanting materials (trade goods subclass 12: dusts, essences, shards,
   Nexus Crystals, rods and wizard oils) are kept too, after a row filled with nothing else.
 - The Soul Shards Button (a card on Bags & Junk, off to start) is the other way to delete the Soul Shards Bag Space
-  offers, added after Bag Space's own Extra Soul Shards First. It keeps no number of its own: it reads Bag Space's
-  Soul Shards to Keep (`bagSpaceShardsKeep`), which is only adjustable while Extra Soul Shards First is on, and it does
-  not need that switch itself. It is a small bar made with `ItemBar.Frame`, so it has a mover in the HUD Editor and is
-  placed with `ItemBar.Put`, low on the screen to start. It shows the shard icon and how many shards can go (`Past`):
-  the plain-bag shards past the number, the Soul Bags counted first, so twelve in a Soul Bag with ten to keep and two
-  in the plain bags is two, not four. It is hidden until one is past the number, unless Only When Past the Number is
-  off, and always shown while the HUD Editor is open. A left click deletes the last one past the number
-  (`LastExtra`): the slot is read at the click, the shard put on the cursor and `DeleteCursorItem` called in that same
-  click, as Bag Space's Ctrl-click does, so the game sees a real click. It says why when it does nothing (combat,
-  something on the cursor, a vendor, bank, mail or trade window open, Soul Shard on Bag Space's Ignore List, none past
-  the number), and if the game keeps the shard on the cursor or opens a confirmation it closes the dialog, puts the
-  shard back and says which of the two it was. Its events (`BAG_UPDATE_DELAYED`, `PLAYER_ENTERING_WORLD`) are
-  registered only while it is on, and a changed number in Bag Space redraws it.
+  offers, added after Bag Space's own Extra Soul Shards First. It keeps no number of its own: it uses Bag Space's Soul
+  Shards to Keep (`bagSpaceShardsKeep`), and the card has a row for that same setting, free of the Extra Soul Shards
+  First switch, so the number can be set here without it. It is a small bar made with `ItemBar.Frame`, so it has a
+  mover in the HUD Editor and is placed with `ItemBar.Put`, low on the screen to start. It shows the shard icon and
+  how many shards can go (`Past`): the plain-bag shards past the number, the Soul Bags counted first, so twelve in a
+  Soul Bag with ten to keep and two in the plain bags is two, not four. It is hidden until one is past the number,
+  unless Only When Past the Number is off, and always shown while the HUD Editor is open. A left click deletes the
+  last one past the number (`LastExtra`): the slot is read at the click, the shard put on the cursor and
+  `DeleteCursorItem` called in that same click, as Bag Space's Ctrl-click does, so the game sees a real click. It says
+  why when it does nothing (combat, something on the cursor, a vendor, bank, mail or trade window open, Soul Shard on
+  Bag Space's Ignore List or protected in Bags (`ns.ItemLocked`), none past the number), and if the game keeps the
+  shard on the cursor or opens a confirmation it closes the dialog, puts the shard back and says which of the two it
+  was. Its events (`BAG_UPDATE_DELAYED`, `PLAYER_ENTERING_WORLD`) are registered only while it is on, and a changed
+  number in Bag Space redraws it.
 - The key binding (Delete Extra Soul Shard, unbound to start, a row in the card) is the same click without the
   button: `NAOWHFOREVER_SOULSHARDS_DELETE` in Bindings.xml calls `NaowhForever_DeleteSoulShard`, which does nothing
   while the feature is off, and its name and a "switched off" stand-in live in `Core/Commands.lua`, as Bag Space's
-  key does. One press deletes one shard, so it is a delete the player asked for with a key chosen for it, not a hook
-  on every key. Whether Forever lets `DeleteCursorItem` run from a binding is not settled: Bag Space's notes above
-  found it blocked, while Soul Shards Forever and Soul Shard Auto Deleter run theirs from a key press. The binding
-  does not rely on either: if the game keeps the shard on the cursor or asks to confirm, the shard is put back and
-  the same two lines say which.
+  key does. One press is one `Click`, with the same checks and the same put-back as the button: if the game refuses
+  the delete from a key press, the shard is put back and the same two lines say which.
 - There is no delete by itself, on purpose. The game lets an addon delete an item only inside a real click on the
-  item, one item for each, so the delete is a click on the button or Bag Space's Ctrl-click. Other shard addons get a
-  delete by hooking any key press or click in the world and deleting inside it; that hijacks input the player did
-  not give for it, so it is not done here.
+  item, one item for each, so the delete is a click on the button (or a press of its key), or Bag Space's Ctrl-click.
 - An item's worth is its vendor price, or its auction price when higher (the last Scan Prices,
   else TradeSkillMaster), so an item worth listing sorts behind ones only a vendor wants.
   Anything an unfinished quest in your log still asks for goes last, matched by item name from
